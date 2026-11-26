@@ -4,8 +4,10 @@ import type { OrderRow } from "./types.js";
 /**
  * Works out which cells to change in a firm's sync tab. Pure: no network.
  *
- * - Rows are matched by Sub-order ID. New sub-orders are appended.
- * - The Date column is written only on new rows.
+ * - Rows are matched by Sub-order ID. New sub-orders are appended with every column.
+ * - A row already in the sheet only gets its status columns updated (Status,
+ *   Notes, delivery, return and claim columns). Price, SKU, product, size,
+ *   quantity, dates and the rest stay as the sheet has them.
  * - A blank value never clears a cell the sheet already has.
  * - Notes are only replaced when the cell is empty or still holds what the
  *   server wrote last time, so notes typed by hand stay.
@@ -18,11 +20,12 @@ interface Column {
   header: string;
   kind: Kind;
   value: (o: OrderRow, firm: string) => string | number | null;
-  appendOnly?: boolean;
+  /** Also updated on rows already in the sheet (the order's status columns). */
+  status?: boolean;
 }
 
 export const COLUMNS: Column[] = [
-  { header: "Date", kind: "date", value: (o) => o.orderDate, appendOnly: true },
+  { header: "Date", kind: "date", value: (o) => o.orderDate },
   { header: "Firm", kind: "text", value: (_o, firm) => firm },
   { header: "Platform", kind: "text", value: () => "Meesho" },
   { header: "Sub-order ID", kind: "text", value: (o) => o.subOrderId },
@@ -32,14 +35,14 @@ export const COLUMNS: Column[] = [
   { header: "Qty", kind: "number", value: (o) => o.qty },
   { header: "Price (Rs)", kind: "number", value: (o) => o.price },
   { header: "Dispatch Date", kind: "date", value: (o) => o.dispatchDate },
-  { header: "Status", kind: "text", value: (o) => o.status },
-  { header: "Notes", kind: "text", value: (o) => composeNotes(o) || null },
-  { header: "Delivery Status", kind: "text", value: (o) => o.deliveryStatus },
-  { header: "Return Type", kind: "text", value: (o) => o.returnType },
-  { header: "Courier Return Charge (Rs)", kind: "number", value: (o) => o.courierReturnCharge },
-  { header: "Customer Return Charge (Rs)", kind: "number", value: (o) => o.customerReturnCharge },
-  { header: "Claim Raised", kind: "text", value: (o) => o.claimRaised },
-  { header: "Claim Status", kind: "text", value: (o) => o.claimStatus },
+  { header: "Status", kind: "text", value: (o) => o.status, status: true },
+  { header: "Notes", kind: "text", value: (o) => composeNotes(o) || null, status: true },
+  { header: "Delivery Status", kind: "text", value: (o) => o.deliveryStatus, status: true },
+  { header: "Return Type", kind: "text", value: (o) => o.returnType, status: true },
+  { header: "Courier Return Charge (Rs)", kind: "number", value: (o) => o.courierReturnCharge, status: true },
+  { header: "Customer Return Charge (Rs)", kind: "number", value: (o) => o.customerReturnCharge, status: true },
+  { header: "Claim Raised", kind: "text", value: (o) => o.claimRaised, status: true },
+  { header: "Claim Status", kind: "text", value: (o) => o.claimStatus, status: true },
 ];
 
 /** Keeps text as text when the sheet parses input (IDs like 00123, values starting with =). */
@@ -117,7 +120,7 @@ export function buildSheetPlan(
     }
     const existing = sheet[idx] ?? [];
     for (const c of COLUMNS) {
-      if (c.appendOnly) continue;
+      if (!c.status) continue;
       const ci = colIndex.get(c.header.toLowerCase());
       if (ci === undefined) continue;
       const v = c.value(o, firm);

@@ -110,6 +110,45 @@ describe("buildSheetPlan", () => {
     }).row;
     expect(buildSheetPlan(sheet, [same], "Key2Global", "26-Nov-2026").updates).toEqual([]);
   });
+
+  it("changes only the status of an order already in the sheet; its price and details stay", () => {
+    // Row 2 has price 699, SKU VESTI-1, size XXL, dispatch 27-Nov-2026, status Pending.
+    const moved = mergeOrder(emptyOrder("Key2Global", "357217363061089932_1"), {
+      subOrderId: "357217363061089932_1",
+      status: "Shipped",
+      price: 750,
+      sku: "VESTI-NEW",
+      product: "Renamed product",
+      size: "XL",
+      dispatchDate: "30-Nov-2026",
+      returnType: "Courier return (RTO)",
+    }).row;
+    const plan = buildSheetPlan(sheet, [{ ...moved, sheetNotes: "Breaching Soon" }], "Key2Global", "26-Nov-2026");
+    const cols = plan.updates.map((u) => HEADER[u.col]);
+    expect(cols).toContain("Status");
+    expect(cols).toContain("Return Type");
+    for (const fixed of ["Price (Rs)", "SKU ID", "Product", "Size", "Dispatch Date", "Date", "Qty", "Firm"]) {
+      expect(cols).not.toContain(fixed);
+    }
+    expect(plan.appends).toEqual([]);
+  });
+
+  it("writes every column for a new order", () => {
+    const fresh = mergeOrder(emptyOrder("Key2Global", "NEW_99"), {
+      subOrderId: "NEW_99",
+      status: "Pending",
+      sku: "SKU-9",
+      product: "New saree",
+      size: "Free Size",
+      qty: 1,
+      price: 899,
+      dispatchDate: "28-Nov-2026",
+    }).row;
+    const row = buildSheetPlan(sheet, [fresh], "Key2Global", "26-Nov-2026").appends[0]!;
+    expect(row.slice(0, 11)).toEqual([
+      "26-Nov-2026", "Key2Global", "Meesho", "NEW_99", "SKU-9", "New saree", "Free Size", 1, 899, "28-Nov-2026", "Pending",
+    ]);
+  });
 });
 
 describe("composeNotes", () => {

@@ -284,12 +284,11 @@ async function runSync(trigger, requestedMode = "recent") {
           "Couldn't find your Meesho store id. Open the Meesho supplier panel's Orders page in this Chrome profile (reload it if it was already open), then click Sync now. Or enter the store id for this firm on the admin page under Firms.",
         );
       }
-      const priceSkus = config.priceSearchPath && Array.isArray(config.priceLookups) ? config.priceLookups : [];
       // In a recent sync, pages set to "skip" are left for the full sync.
       const pages = config.pages
         .map((p) => ({ ...p, how: mode === "full" ? "all" : p.recent || "top" }))
         .filter((p) => p.how !== "skip");
-      const total = pages.length + priceSkus.length;
+      let total = pages.length;
       for (const [i, page] of pages.entries()) {
         checkStop();
         await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
@@ -339,7 +338,21 @@ async function runSync(trigger, requestedMode = "recent") {
       }
 
       // Meesho's order lists carry no price, so read it from the inventory
-      // search page for each SKU the server is still missing a price for.
+      // search page. Only for new orders (not in the sheet yet): orders already
+      // in the sheet keep their price and only their status is updated. The
+      // list is asked for after this sync's orders reach the server, so new
+      // orders get their price before they are first written. Same in full
+      // and recent syncs.
+      let priceSkus = [];
+      if (config.priceSearchPath) {
+        await setProgress({ phase: "Sending orders to the server…" });
+        await wait(2000); // let the last responses arrive
+        clearTimeout(flushTimer);
+        await flush();
+        checkStop();
+        priceSkus = (await serverFetch("/api/price-lookups").catch(() => ({ skus: [] }))).skus || [];
+        total = pages.length + priceSkus.length;
+      }
       const looked = [];
       for (const [i, sku] of priceSkus.entries()) {
         checkStop();

@@ -64,14 +64,15 @@ const PRICE_LOOKUPS_PER_SYNC = 30;
 const PRICE_RETRY_HOURS = 24;
 
 /**
- * SKUs of this firm's orders that still have no price, open orders first,
- * leaving out ones searched in the last day (Meesho may not list them).
+ * SKUs of this firm's new orders (never written to the sheet yet) that have no
+ * price, open orders first, leaving out ones searched in the last day. Orders
+ * already in the sheet keep the price the sheet has; only their status changes.
  */
 async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const since = new Date(Date.now() - PRICE_RETRY_HOURS * 3_600_000).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
-     WHERE o.firm = ?1 AND o.price IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
+     WHERE o.firm = ?1 AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
@@ -182,6 +183,10 @@ async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Res
     const { storeId } = await body<{ storeId?: string }>(req);
     if (storeId) await rememberStoreId(env.DB, device.firm, storeId);
     return json({ ok: true });
+  }
+  if (url.pathname === "/api/price-lookups" && req.method === "GET") {
+    // Asked after the order pages are read, so this sync's new orders are included.
+    return json({ skus: await skusNeedingPrice(env, device.firm) });
   }
   if (url.pathname === "/api/price-lookups" && req.method === "POST") {
     const { skus } = await body<{ skus?: unknown }>(req);
