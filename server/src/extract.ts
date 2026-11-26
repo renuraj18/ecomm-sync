@@ -15,6 +15,7 @@ export type PageKind =
   | { kind: "returns"; tab: string }
   | { kind: "claims" }
   | { kind: "inventory" }
+  | { kind: "ticket" }
   | { kind: "other" };
 
 export function pageKindFromUrl(pageUrl: string): PageKind {
@@ -25,6 +26,9 @@ export function pageKindFromUrl(pageUrl: string): PageKind {
     /* keep as given */
   }
   const p = path.toLowerCase();
+  // A support ticket's title is the issue and its status ("Closed") isn't the
+  // claim decision; the claims list carries both properly, so tickets are skipped.
+  if (/\/support\/ticket/.test(p)) return { kind: "ticket" };
   const returnTab = p.match(/returntracking-([a-z_-]+)/);
   if (returnTab) return { kind: "returns", tab: returnTab[1]!.replace(/_/g, "-") };
   if (/\/returns?(\/|$)/.test(p)) return { kind: "returns", tab: "unknown" };
@@ -91,7 +95,7 @@ const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
 const KEYS = {
   subOrder: ["subordernum", "subordernumber", "suborderid", "suborderno", "subordercode", "suborder"],
   sku: ["suppliersku", "supplierskuid", "skuid", "sku", "productsku", "skucode", "sellersku"],
-  product: ["productname", "producttitle", "catalogname", "productdisplayname", "title", "name"],
+  product: ["productname", "producttitle", "catalogname", "productdisplayname", "name"],
   size: ["variation", "variationname", "size", "sizename", "productsize", "variant"],
   qty: ["quantity", "qty", "orderquantity", "itemquantity"],
   price: [
@@ -225,6 +229,7 @@ export interface Extracted {
 
 export function extract(body: unknown, pageUrl: string): Extracted {
   const page = pageKindFromUrl(pageUrl);
+  if (page.kind === "ticket") return { patches: [], prices: [] };
   const lines: Fields[] = [];
   collect(body, new Map(), lines);
   const patches = dedupeById(lines).map((f) => toPatch(f, page));

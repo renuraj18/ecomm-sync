@@ -180,6 +180,22 @@ describe("extract", () => {
     expect(prices.some((p) => p.sku === "None")).toBe(false);
   });
 
+  it("takes nothing from a support ticket (its title is the issue, not the product)", () => {
+    // Shape recorded from /api/experience/support/fetchTicket.
+    const body = parseJsonSafe(`{"meta": {"status": "SUCCESS"}, "data": {"ticket_id": "793876225282",
+      "title": "I have received used product as return", "status": "Closed",
+      "details": [{"key": "sub_order_number", "value": "345016650220249472_1"}],
+      "subOrderNum": "345016650220249472_1", "category_title": "Returns/RTO & Exchange"}}`);
+    const url = "https://supplier.meesho.com/panel/v3/new/experience/abc/support/ticket/793876225282";
+    expect(pageKindFromUrl(url)).toEqual({ kind: "ticket" });
+    expect(extract(body, url).patches).toEqual([]);
+  });
+
+  it("never uses a bare title as the product name", () => {
+    const body = { rows: [{ sub_order_num: "357000000000000001_1", title: "Some heading", status: "pending" }] };
+    expect(extract(body, `${PANEL}/orders/pending`).patches[0]!.product).toBeNull();
+  });
+
   it("ignores responses without orders", () => {
     expect(extract({ user: { id: 1, name: "x" } }, `${PANEL}/orders/pending`).patches).toHaveLength(0);
   });
