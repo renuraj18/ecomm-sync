@@ -80,7 +80,8 @@ If a panel page has moved, change its path under **Extension** on the admin page
 ## Development
 
 ```bash
-cp .dev.vars.example .dev.vars        # local ADMIN_TOKEN and Google key
+cp .dev.vars.example .dev.vars        # local ADMIN_TOKEN
+pnpm dev:key path/to/service-account.json   # puts the Google key into .dev.vars on one line
 pnpm db:migrate:local
 pnpm dev                              # http://localhost:8787/admin
 pnpm test
@@ -99,5 +100,15 @@ To point the extension at the local server, pair it with `http://localhost:8787`
 | `POST /api/sync` | extension | Writes this firm's changed orders to the sheet |
 | `GET /api/status` | extension | Order counts and the last sheet write |
 | `/admin/api/*` | admin page | Settings, firms, browsers, syncs, stored responses |
+
+## Google key errors
+
+| Message | Fix |
+|---|---|
+| `GOOGLE_SERVICE_ACCOUNT_JSON is not set` | Set the secret (deployed) or run `pnpm dev:key <file>` (local). |
+| `... is not valid JSON ... must be on one line` | Locally, run `pnpm dev:key <file>` instead of pasting by hand. Deployed, run `npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON < <file>`. |
+| `private_key ... is incomplete` / `changed or cut` | The key was cut while pasting. Use the file itself with one of the commands above. |
+| `old RSA format` | Make a new JSON key for the service account in Google Cloud. |
+| `Google Sheets 403 ... share the sheet` | Share the sheet with the service account email as an Editor. |
 
 Device keys and pairing codes are stored only as SHA-256 hashes. Removing a browser on the admin page cuts it off at once.

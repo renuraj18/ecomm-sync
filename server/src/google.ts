@@ -16,9 +16,30 @@ function b64url(data: ArrayBuffer | string): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function pemToDer(pem: string): ArrayBuffer {
-  const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
-  const bin = atob(body);
+/**
+ * Turns the key file's private_key into DER bytes. Accepts the key as Google
+ * writes it, and also with its line breaks left as the two characters "\n"
+ * (which happens when the JSON was escaped twice on the way in).
+ */
+export function privateKeyDer(pem: string): ArrayBuffer {
+  const text = pem.replace(/\\r/g, "").replace(/\\n/g, "\n").trim();
+  if (/BEGIN RSA PRIVATE KEY/.test(text)) {
+    throw new Error(
+      "This private key is in the old RSA format. Download a new JSON key for the service account in Google Cloud and use that file.",
+    );
+  }
+  if (!/BEGIN PRIVATE KEY/.test(text) || !/END PRIVATE KEY/.test(text)) {
+    throw new Error(
+      "The private_key in GOOGLE_SERVICE_ACCOUNT_JSON is incomplete (it should run from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----). Use the whole JSON key file from Google Cloud.",
+    );
+  }
+  const body = text.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  let bin: string;
+  try {
+    bin = atob(body);
+  } catch {
+    throw new Error("The private_key in GOOGLE_SERVICE_ACCOUNT_JSON has been changed or cut. Use the whole JSON key file from Google Cloud.");
+  }
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
@@ -26,10 +47,17 @@ function pemToDer(pem: string): ArrayBuffer {
 
 export function parseServiceAccount(json: string): ServiceAccount {
   let sa: Partial<ServiceAccount>;
+  const text = (json ?? "").trim();
+  if (!text) throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is not set. Add the service account key file as that secret.");
   try {
-    sa = JSON.parse(json) as Partial<ServiceAccount>;
+    // Also accept the value wrapped in quotes, as some editors save it.
+    const unwrapped = /^'.*'$/s.test(text) ? text.slice(1, -1) : text;
+    const parsed = JSON.parse(unwrapped) as unknown;
+    sa = (typeof parsed === "string" ? JSON.parse(parsed) : parsed) as Partial<ServiceAccount>;
   } catch {
-    throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON. Paste the whole key file.");
+    throw new Error(
+      "GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON. Use the whole key file; in .dev.vars it must be on one line.",
+    );
   }
   if (!sa.client_email || !sa.private_key) {
     throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is missing client_email or private_key.");
@@ -52,17 +80,14 @@ export async function getAccessToken(saJson: string): Promise<string> {
       exp: now + 3600,
     }),
   );
+  const der = privateKeyDer(sa.private_key);
   let key: CryptoKey;
   try {
-    key = await crypto.subtle.importKey(
-      "pkcs8",
-      pemToDer(sa.private_key),
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
+    key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, [
+      "sign",
+    ]);
   } catch {
-    throw new Error("The private_key in GOOGLE_SERVICE_ACCOUNT_JSON can't be read. Paste the whole key file again.");
+    throw new Error("The private_key in GOOGLE_SERVICE_ACCOUNT_JSON can't be read. Use the whole JSON key file from Google Cloud.");
   }
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claims}`));
   const res = await fetch("https://oauth2.googleapis.com/token", {
