@@ -1,0 +1,333 @@
+import ADMIN_HTML from "./admin.html";
+import {
+  getExtensionSettings,
+  getFirm,
+  getSheetId,
+  getSheetWrites,
+  listFirms,
+  rememberStoreId,
+  saveFirm,
+  saveSettings,
+} from "./config.js";
+import {
+  applyPatches,
+  applyPrices,
+  createDevice,
+  findDevice,
+  pairDevice,
+  renewPairCode,
+  sha256Hex,
+  storeCapture,
+  type Device,
+} from "./db.js";
+import { UserError } from "./errors.js";
+import { extract, parseJsonSafe } from "./extract.js";
+import { parseServiceAccount } from "./google.js";
+import { syncAll, syncFirm, testSheet } from "./sync.js";
+import type { Env } from "./types.js";
+
+const MAX_CAPTURES = 40;
+const MAX_BODY_CHARS = 1_500_000;
+const KEEP_CAPTURES_DAYS = 21;
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+
+const fail = (status: number, message: string) => json({ error: message }, status);
+
+function bearer(req: Request): string | null {
+  const m = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i);
+  return m ? m[1]!.trim() : null;
+}
+
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const [ha, hb] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
+  let diff = 0;
+  for (let i = 0; i < ha.length; i++) diff |= ha.charCodeAt(i) ^ hb.charCodeAt(i);
+  return diff === 0;
+}
+
+async function body<T>(req: Request): Promise<T> {
+  try {
+    return (await req.json()) as T;
+  } catch {
+    throw new UserError("Request body must be JSON.");
+  }
+}
+
+/* ---------------- extension API ---------------- */
+
+async function extensionConfig(env: Env, device: Device) {
+  const firm = await getFirm(env.DB, device.firm);
+  const settings = await getExtensionSettings(env.DB);
+  return {
+    firm: device.firm,
+    device: device.label,
+    sheetTab: firm?.sheetTab ?? null,
+    storeId: firm?.storeId ?? null,
+    active: firm?.active ?? false,
+    ...settings,
+  };
+}
+
+interface CaptureIn {
+  pageUrl?: unknown;
+  apiUrl?: unknown;
+  text?: unknown;
+}
+
+async function handleCapture(req: Request, env: Env, device: Device): Promise<Response> {
+  const data = await body<{ captures?: CaptureIn[] }>(req);
+  const captures = Array.isArray(data.captures) ? data.captures : null;
+  if (!captures) return fail(400, "Send { captures: [{ pageUrl, apiUrl, text }] }.");
+  if (captures.length > MAX_CAPTURES) return fail(413, `Send at most ${MAX_CAPTURES} captures per request.`);
+
+  let stored = 0;
+  let duplicates = 0;
+  let ordersChanged = 0;
+  let ordersSeen = 0;
+  for (const c of captures) {
+    if (typeof c.text !== "string" || typeof c.pageUrl !== "string") continue;
+    if (!/^https:\/\/supplier\.meesho\.com\//.test(c.pageUrl) || c.text.length > MAX_BODY_CHARS) continue;
+    const id = await storeCapture(env.DB, {
+      firm: device.firm,
+      deviceId: device.id,
+      pageUrl: c.pageUrl.slice(0, 500),
+      apiUrl: typeof c.apiUrl === "string" ? c.apiUrl.slice(0, 500) : "",
+      body: c.text,
+      hash: await sha256Hex(c.text),
+    });
+    if (id === null) {
+      duplicates++;
+      continue;
+    }
+    stored++;
+    const parsed = parseJsonSafe(c.text);
+    if (parsed === null) continue;
+    const { patches, prices } = extract(parsed, c.pageUrl);
+    ordersSeen += patches.length;
+    ordersChanged += await applyPatches(env.DB, device.firm, patches);
+    await applyPrices(env.DB, device.firm, prices);
+    await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
+  }
+  return json({ firm: device.firm, stored, duplicates, ordersSeen, ordersChanged });
+}
+
+async function firmStatus(env: Env, firm: string) {
+  const counts = await env.DB.prepare(
+    "SELECT COALESCE(status, 'Unknown') AS status, COUNT(*) AS n FROM orders WHERE firm = ? GROUP BY status",
+  )
+    .bind(firm)
+    .all<{ status: string; n: number }>();
+  const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND dirty = 1")
+    .bind(firm)
+    .first<{ n: number }>();
+  const lastRun = await env.DB.prepare(
+    "SELECT trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs WHERE firm = ? ORDER BY id DESC LIMIT 1",
+  )
+    .bind(firm)
+    .first();
+  const lastCapture = await env.DB.prepare("SELECT MAX(created_at) AS at FROM captures WHERE firm = ?")
+    .bind(firm)
+    .first<{ at: string | null }>();
+  return {
+    firm,
+    statusCounts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
+    waitingForSheet: waiting?.n ?? 0,
+    lastSheetSync: lastRun ?? null,
+    lastCaptureAt: lastCapture?.at ?? null,
+  };
+}
+
+async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === "/api/pair" && req.method === "POST") {
+    const { code } = await body<{ code?: string }>(req);
+    const paired = code ? await pairDevice(env.DB, code) : null;
+    if (!paired) return fail(400, "That pairing code is wrong, used or expired. Make a new one on the admin page.");
+    return json({ key: paired.key, firm: paired.device.firm, device: paired.device.label });
+  }
+
+  const key = bearer(req);
+  const device = key ? await findDevice(env.DB, key) : null;
+  if (!device) return fail(401, "This browser is not paired, or its pairing was removed. Pair it again.");
+
+  if (url.pathname === "/api/config" && req.method === "GET") return json(await extensionConfig(env, device));
+  if (url.pathname === "/api/store" && req.method === "POST") {
+    const { storeId } = await body<{ storeId?: string }>(req);
+    if (storeId) await rememberStoreId(env.DB, device.firm, storeId);
+    return json({ ok: true });
+  }
+  if (url.pathname === "/api/capture" && req.method === "POST") return handleCapture(req, env, device);
+  if (url.pathname === "/api/sync" && req.method === "POST") return json(await syncFirm(env, device.firm, "extension"));
+  if (url.pathname === "/api/status" && req.method === "GET") return json(await firmStatus(env, device.firm));
+  return fail(404, "Not found.");
+}
+
+/* ---------------- admin API ---------------- */
+
+function serviceAccountEmail(env: Env): string | null {
+  try {
+    return parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON ?? "").client_email;
+  } catch {
+    return null;
+  }
+}
+
+async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const token = bearer(req);
+  if (!env.ADMIN_TOKEN) return fail(500, "ADMIN_TOKEN is not set on the server. Run: npx wrangler secret put ADMIN_TOKEN");
+  if (!token || !(await sameSecret(token, env.ADMIN_TOKEN))) return fail(401, "Wrong admin password.");
+  const p = url.pathname.replace(/^\/admin\/api/, "");
+  const m = req.method;
+
+  if (p === "/overview" && m === "GET") {
+    const firms = await listFirms(env.DB);
+    const { results: devices } = await env.DB.prepare(
+      `SELECT id, firm, label, created_at, paired_at, last_seen_at, revoked_at, pair_expires_at
+       FROM devices ORDER BY created_at`,
+    ).all();
+    const { results: runs } = await env.DB.prepare(
+      "SELECT id, firm, trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs ORDER BY id DESC LIMIT 20",
+    ).all();
+    const status = [];
+    for (const f of firms) status.push(await firmStatus(env, f.name));
+    return json({
+      sheetId: await getSheetId(env.DB),
+      sheetWrites: await getSheetWrites(env.DB),
+      serviceAccountEmail: serviceAccountEmail(env),
+      extension: await getExtensionSettings(env.DB),
+      firms,
+      devices,
+      runs,
+      status,
+    });
+  }
+  if (p === "/settings" && m === "PUT") {
+    await saveSettings(env.DB, await body(req));
+    return json({ ok: true });
+  }
+  if (p === "/firms" && m === "POST") return json(await saveFirm(env.DB, await body(req)));
+  const firmDel = p.match(/^\/firms\/(.+)$/);
+  if (firmDel && m === "DELETE") {
+    const name = decodeURIComponent(firmDel[1]!);
+    const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM devices WHERE firm = ? AND revoked_at IS NULL")
+      .bind(name)
+      .first<{ n: number }>();
+    if (used?.n) return fail(400, "Remove this firm's devices first, or pause the firm instead.");
+    await env.DB.prepare("DELETE FROM firms WHERE name = ?").bind(name).run();
+    return json({ ok: true });
+  }
+  if (p === "/devices" && m === "POST") {
+    const { firm, label } = await body<{ firm?: string; label?: string }>(req);
+    if (!firm || !(await getFirm(env.DB, firm))) throw new UserError("Pick a firm that exists.");
+    return json(await createDevice(env.DB, firm, String(label ?? "").trim().slice(0, 80)));
+  }
+  const dev = p.match(/^\/devices\/([\w-]+)\/(revoke|repair)$/);
+  if (dev && m === "POST") {
+    if (dev[2] === "revoke") {
+      await env.DB.prepare("UPDATE devices SET revoked_at = ?, key_hash = NULL, pair_code_hash = NULL WHERE id = ?")
+        .bind(new Date().toISOString(), dev[1])
+        .run();
+      return json({ ok: true });
+    }
+    const renewed = await renewPairCode(env.DB, dev[1]!);
+    return renewed ? json(renewed) : fail(404, "No such device.");
+  }
+  if (p === "/test-sheet" && m === "POST") return json({ results: await testSheet(env) });
+  if (p === "/sync" && m === "POST") return json({ results: await syncAll(env, "admin") });
+  if (p === "/resync" && m === "POST") {
+    // Marks every order as changed so the next sync rewrites them all.
+    const { firm } = await body<{ firm?: string }>(req);
+    await env.DB.prepare("UPDATE orders SET dirty = 1 WHERE (?1 IS NULL OR firm = ?1)").bind(firm ?? null).run();
+    return json({ results: await syncAll(env, "admin") });
+  }
+  if (p === "/captures" && m === "GET") {
+    const firm = url.searchParams.get("firm");
+    const { results } = await env.DB.prepare(
+      `SELECT id, firm, page_url, api_url, orders_found, length(body) AS bytes, created_at FROM captures
+       WHERE (?1 IS NULL OR firm = ?1) ORDER BY id DESC LIMIT 100`,
+    )
+      .bind(firm)
+      .all();
+    return json({ captures: results });
+  }
+  const cap = p.match(/^\/captures\/(\d+)$/);
+  if (cap && m === "GET") {
+    const row = await env.DB.prepare("SELECT * FROM captures WHERE id = ?").bind(Number(cap[1])).first();
+    return row ? json(row) : fail(404, "No such capture.");
+  }
+  if (p === "/reextract" && m === "POST") {
+    const { results } = await env.DB.prepare("SELECT id, firm, page_url, body FROM captures ORDER BY id").all<{
+      id: number;
+      firm: string;
+      page_url: string;
+      body: string;
+    }>();
+    let changed = 0;
+    for (const c of results) {
+      const parsed = parseJsonSafe(c.body);
+      if (parsed === null) continue;
+      const { patches, prices } = extract(parsed, c.page_url);
+      changed += await applyPatches(env.DB, c.firm, patches);
+      await applyPrices(env.DB, c.firm, prices);
+      await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, c.id).run();
+    }
+    return json({ captures: results.length, ordersChanged: changed });
+  }
+  if (p === "/orders" && m === "GET") {
+    const firm = url.searchParams.get("firm");
+    const { results } = await env.DB.prepare(
+      `SELECT firm, sub_order_id, sku, product, size, price, status, dispatch_date, courier, dirty, updated_at
+       FROM orders WHERE (?1 IS NULL OR firm = ?1) ORDER BY updated_at DESC LIMIT 200`,
+    )
+      .bind(firm)
+      .all();
+    return json({ orders: results });
+  }
+  return fail(404, "Unknown admin route.");
+}
+
+/* ---------------- entry ---------------- */
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    try {
+      if (req.method === "OPTIONS") return new Response(null, { status: 204 });
+      if (url.pathname === "/health") return json({ ok: true, service: "seller-desk-sync" });
+      if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/") {
+        return new Response(ADMIN_HTML, {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            "content-security-policy":
+              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "x-content-type-options": "nosniff",
+            "referrer-policy": "no-referrer",
+          },
+        });
+      }
+      if (url.pathname.startsWith("/admin/api/")) return await handleAdminApi(req, env, url);
+      if (url.pathname.startsWith("/api/")) return await handleExtensionApi(req, env, url);
+      return fail(404, "Not found.");
+    } catch (err) {
+      if (err instanceof UserError) return fail(400, err.message);
+      console.error(err);
+      return fail(500, err instanceof Error ? err.message : "Server error.");
+    }
+  },
+
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      (async () => {
+        const results = await syncAll(env, "schedule");
+        for (const r of results) if ("error" in r) console.error(`Sheet sync failed for ${r.firm}: ${r.error}`);
+        const cutoff = new Date(Date.now() - KEEP_CAPTURES_DAYS * 86_400_000).toISOString();
+        await env.DB.prepare("DELETE FROM captures WHERE created_at < ?").bind(cutoff).run();
+      })(),
+    );
+  },
+} satisfies ExportedHandler<Env>;

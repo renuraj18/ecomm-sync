@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Seller Desk Sync</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --fg: #1d2430; --muted: #5f6b7a; --line: #e2e6ec;
+    --accent: #3c5f90; --accent-fg: #ffffff; --ok: #067647; --ok-bg: #dcfae6; --warn: #93370d; --warn-bg: #fef0c7;
+    --bad: #b42318; --bad-bg: #fee4e2; --code: #eef1f5;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --panel: #1a2029; --fg: #e6eaf0; --muted: #9aa5b4; --line: #2b3340;
+      --accent: #7fa3d6; --accent-fg: #0d1218; --ok: #6ce9a6; --ok-bg: #0f2e1f; --warn: #fdb022; --warn-bg: #33260b;
+      --bad: #fda29b; --bad-bg: #3a1513; --code: #222a35;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)); }
+  .bar { display: flex; align-items: center; gap: 16px; padding-block: 12px; flex-wrap: wrap; }
+  .bar h1 { font-size: 17px; margin: 0; }
+  .bar .who { margin-left: auto; color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 4px; overflow-x: auto; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+  nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+  main { padding-block: 20px 48px; display: grid; gap: 16px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; min-width: 0; }
+  section.card h2 { font-size: 15px; margin: 0 0 4px; }
+  .hint { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
+  label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); min-width: 0; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .row > label { flex: 1 1 180px; }
+  .btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  .btn.secondary { background: transparent; color: var(--accent); }
+  .btn.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
+  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.muted { background: var(--code); color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat .s { color: var(--muted); font-size: 13px; }
+  code, .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .paircode { font-size: 26px; letter-spacing: .12em; font-weight: 700; padding: 10px 16px; display: inline-block; }
+  .toast { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); right: 16px; left: 16px; max-width: 440px; margin-left: auto; padding: 10px 14px; border-radius: 8px; background: var(--fg); color: var(--bg); box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+  .toast.bad { background: var(--bad); color: #fff; }
+  #login { max-width: 380px; margin: 12vh auto 0; }
+  pre.raw { max-height: 420px; overflow: auto; background: var(--code); padding: 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pages-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) auto; gap: 8px; margin-bottom: 8px; }
+  @media (max-width: 560px) { .pages-row { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
+</style>
+</head>
+<body>
+<div id="login" class="wrap" hidden>
+  <section class="card">
+    <h2>Seller Desk Sync</h2>
+    <p class="hint">Enter the admin password (the <code>ADMIN_TOKEN</code> secret set on the server).</p>
+    <form id="login-form" class="row">
+      <label>Admin password <input id="login-token" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Open</button>
+    </form>
+  </section>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="wrap">
+      <div class="bar">
+        <h1>Seller Desk Sync</h1>
+        <span class="who" id="sa-email"></span>
+        <button class="btn secondary small" id="logout" type="button">Lock</button>
+      </div>
+      <nav role="tablist">
+        <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="sheet">Google Sheet</button>
+        <button role="tab" data-tab="firms">Firms</button>
+        <button role="tab" data-tab="devices">Browsers</button>
+        <button role="tab" data-tab="extension">Extension</button>
+        <button role="tab" data-tab="activity">Activity</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Overview -->
+    <div data-panel="overview">
+      <section class="card" id="review-banner" hidden style="border-color:var(--warn);margin-bottom:16px">
+        <h2>Review mode: nothing is written to the sheet yet</h2>
+        <p class="hint" style="margin:0">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
+      </section>
+      <section class="card">
+        <h2>Firms</h2>
+        <p class="hint">Orders the server knows about, and what is still waiting to be written to the sheet.</p>
+        <div class="grid" id="overview-firms"></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2>Sheet sync</h2>
+            <p class="hint" style="margin:0">Changed orders are written every 15 minutes. You can also write them now.</p>
+          </div>
+          <div class="row">
+            <button class="btn" id="sync-now" type="button">Write to sheet now</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Sheet -->
+    <div data-panel="sheet" hidden>
+      <section class="card" id="writes-card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2>Writing to the sheet: <span id="writes-state"></span></h2>
+            <p class="hint" style="margin:0" id="writes-hint"></p>
+          </div>
+          <button class="btn" id="writes-toggle" type="button"></button>
+        </div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Google Sheet</h2>
+        <p class="hint">Paste the sheet link. The server writes each firm's orders to that firm's tab. Combined Orders and the Dashboard update from those tabs by themselves.</p>
+        <form id="sheet-form" class="row">
+          <label>Sheet link or id <input id="sheet-id" required></label>
+          <button class="btn" type="submit">Save</button>
+        </form>
+        <p class="hint" style="margin-top:14px" id="sheet-link"></p>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Google access</h2>
+        <p class="hint" id="sa-help"></p>
+        <button class="btn secondary" id="test-sheet" type="button">Test sheet access</button>
+        <div class="scroll" style="margin-top:12px"><table id="test-results" hidden><thead><tr><th>Firm</th><th>Tab</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+      </section>
+    </div>
+
+    <!-- Firms -->
+    <div data-panel="firms" hidden>
+      <section class="card">
+        <h2>Firms</h2>
+        <p class="hint">One firm per Meesho account. The store id is filled in by the extension the first time it sees the panel.</p>
+        <div class="scroll"><table id="firms-table"><thead><tr><th>Firm</th><th>Sheet tab</th><th>Meesho store id</th><th>State</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2 id="firm-form-title">Add a firm</h2>
+        <form id="firm-form" class="row">
+          <label>Firm name <input id="firm-name" required maxlength="80"></label>
+          <label>Sheet tab <input id="firm-tab" required maxlength="100"></label>
+          <label>Meesho store id <input id="firm-store" maxlength="64" placeholder="optional"></label>
+          <label>State
+            <select id="firm-active"><option value="1">Active</option><option value="0">Paused</option></select>
+          </label>
+          <button class="btn" type="submit">Save firm</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Devices -->
+    <div data-panel="devices" hidden>
+      <section class="card">
+        <h2>Add a browser</h2>
+        <p class="hint">Each Chrome profile that is signed in to a Meesho account gets its own pairing. Pick the firm, then enter the code in the extension within 30 minutes.</p>
+        <form id="device-form" class="row">
+          <label>Firm <select id="device-firm" required></select></label>
+          <label>Name <input id="device-label" placeholder="e.g. Office Mac, Chrome profile 2" maxlength="80"></label>
+          <button class="btn" type="submit">Make pairing code</button>
+        </form>
+        <div id="pair-result" hidden style="margin-top:16px">
+          <p class="hint" style="margin-bottom:6px">Pairing code for <strong id="pair-for"></strong>. Enter it in the extension with this server address: <code id="pair-server"></code></p>
+          <span class="paircode code" id="pair-code"></span>
+          <p class="hint" id="pair-exp" style="margin-top:6px"></p>
+        </div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Browsers</h2>
+        <div class="scroll"><table id="devices-table"><thead><tr><th>Name</th><th>Firm</th><th>State</th><th>Last seen</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+    </div>
+
+    <!-- Extension -->
+    <div data-panel="extension" hidden>
+      <section class="card">
+        <h2>Extension settings</h2>
+        <p class="hint">Every paired browser reads these from the server. During a sync the extension opens each page below in a background tab, records the data Meesho loads, and closes the tab. It never clicks anything on Meesho.</p>
+        <form id="ext-form">
+          <div class="row">
+            <label>Automatic sync every (minutes, 0 = off) <input id="ext-minutes" type="number" min="0" max="1440" step="1" required></label>
+            <label>Wait on each page (seconds) <input id="ext-wait" type="number" min="3" max="60" step="1" required></label>
+            <label>Scroll tables to load all rows
+              <select id="ext-scroll"><option value="1">Yes</option><option value="0">No</option></select>
+            </label>
+          </div>
+          <h2 style="margin-top:18px">Panel pages</h2>
+          <p class="hint"><code>{store}</code> is replaced with the firm's Meesho store id.</p>
+          <div id="pages"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn secondary small" id="add-page" type="button">Add page</button>
+            <button class="btn" type="submit" style="margin-left:auto">Save settings</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Activity -->
+    <div data-panel="activity" hidden>
+      <section class="card">
+        <h2>Sheet syncs</h2>
+        <div class="scroll"><table id="runs-table"><thead><tr><th>When</th><th>Firm</th><th>By</th><th class="num">Cells</th><th class="num">New rows</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Orders read from Meesho</h2>
+        <p class="hint">The latest 200 orders the server has. Check these look right before turning on writing to the sheet.</p>
+        <div class="scroll"><table id="orders-table"><thead><tr><th>Firm</th><th>Sub-order ID</th><th>SKU</th><th>Product</th><th>Size</th><th class="num">Price</th><th>Status</th><th>Dispatch</th><th>Courier</th><th>Sheet</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2>Data received from Meesho</h2>
+            <p class="hint" style="margin:0">Each row is one response the extension recorded. "Orders" is how many order lines the server found in it.</p>
+          </div>
+          <button class="btn secondary small" id="reextract" type="button">Read all again</button>
+        </div>
+        <div class="scroll" style="margin-top:12px"><table id="captures-table"><thead><tr><th>When</th><th>Firm</th><th>Page</th><th class="num">Orders</th><th class="num">Size</th><th></th></tr></thead><tbody></tbody></table></div>
+        <pre class="raw" id="capture-raw" hidden></pre>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "sds-admin-token";
+  var token = null;
+  try { token = sessionStorage.getItem(KEY); } catch (e) {}
+  var state = null;
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function el(tag, props, children) {
+    var n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      if (k === "text") n.textContent = props[k];
+      else if (k === "class") n.className = props[k];
+      else if (k.indexOf("on") === 0) n.addEventListener(k.slice(2), props[k]);
+      else n.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(function (c) { if (c != null) n.append(c); });
+    return n;
+  }
+  function pill(text, kind) { return el("span", { class: "pill " + kind, text: text }); }
+  function when(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso);
+    return d.toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  var toastTimer;
+  function toast(msg, bad) {
+    var t = $("#toast");
+    t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, bad ? 7000 : 3500);
+  }
+
+  async function api(method, path, body) {
+    var res = await fetch("/admin/api" + path, {
+      method: method,
+      headers: Object.assign({ authorization: "Bearer " + token }, body ? { "content-type": "application/json" } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (res.status === 401) { lock(); throw new Error(data.error || "Wrong admin password."); }
+    if (!res.ok) throw new Error(data.error || ("Request failed (" + res.status + ")."));
+    return data;
+  }
+  async function act(button, fn) {
+    if (button) button.disabled = true;
+    try { await fn(); } catch (e) { toast(e.message, true); } finally { if (button) button.disabled = false; }
+  }
+
+  function lock() {
+    token = null; try { sessionStorage.removeItem(KEY); } catch (e) {}
+    $("#app").hidden = true; $("#login").hidden = false; $("#login-token").focus();
+  }
+
+  $("#login-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    token = $("#login-token").value.trim();
+    try {
+      await load();
+      try { sessionStorage.setItem(KEY, token); } catch (e) {}
+      $("#login").hidden = true; $("#app").hidden = false; $("#login-token").value = "";
+    } catch (e) { toast(e.message, true); }
+  });
+  $("#logout").addEventListener("click", lock);
+
+  $all("nav button").forEach(function (b) {
+    b.addEventListener("click", function () { showTab(b.dataset.tab); });
+  });
+  function showTab(name) {
+    $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
+    $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+    if (name === "activity") loadCaptures();
+    if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  }
+
+  async function load() {
+    state = await api("GET", "/overview");
+    render();
+  }
+
+  function render() {
+    $("#sa-email").textContent = state.serviceAccountEmail ? "Google: " + state.serviceAccountEmail : "Google access not set";
+
+    // Overview
+    var ov = $("#overview-firms"); ov.replaceChildren();
+    state.status.forEach(function (s) {
+      var firm = state.firms.find(function (f) { return f.name === s.firm; });
+      var total = Object.values(s.statusCounts).reduce(function (a, b) { return a + b; }, 0);
+      var parts = Object.keys(s.statusCounts).sort().map(function (k) { return k + " " + s.statusCounts[k]; }).join(" · ");
+      var last = s.lastSheetSync;
+      ov.append(el("div", { class: "stat" }, [
+        el("div", { class: "k", text: s.firm + (firm && !firm.active ? " (paused)" : "") }),
+        el("div", { class: "v", text: String(total) + " orders" }),
+        el("div", { class: "s", text: parts || "Nothing received yet." }),
+        el("div", { class: "s", text: "Waiting for sheet: " + s.waitingForSheet }),
+        el("div", { class: "s", text: "Last data from Meesho: " + when(s.lastCaptureAt) }),
+        el("div", { class: "s" }, [
+          document.createTextNode("Last sheet write: " + (last ? when(last.started_at) + " " : "never ")),
+          last ? (last.error ? pill("failed", "bad") : pill("ok", "ok")) : null
+        ])
+      ]));
+    });
+    if (!state.status.length) ov.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
+
+    // Writing switch
+    $("#review-banner").hidden = state.sheetWrites;
+    $("#writes-state").textContent = state.sheetWrites ? "On" : "Off";
+    $("#writes-hint").textContent = state.sheetWrites
+      ? "Changed orders are written every 15 minutes and after each extension sync."
+      : "Review mode. Orders are kept on the server but not written. Turn this on once the orders on the Activity tab look right.";
+    $("#writes-toggle").textContent = state.sheetWrites ? "Turn off" : "Turn on writing";
+    $("#writes-toggle").className = state.sheetWrites ? "btn danger" : "btn";
+
+    // Sheet
+    $("#sheet-id").value = state.sheetId || "";
+    var link = $("#sheet-link"); link.replaceChildren();
+    if (state.sheetId) {
+      link.append(el("a", { href: "https://docs.google.com/spreadsheets/d/" + state.sheetId + "/edit", target: "_blank", rel: "noopener", text: "Open the sheet" }));
+    }
+    var help = $("#sa-help"); help.replaceChildren();
+    if (state.serviceAccountEmail) {
+      help.append("The server signs in to Google as ", el("code", { text: state.serviceAccountEmail }),
+        ". Share the sheet with this email as an Editor. The key itself is a Cloudflare secret and is not shown here.");
+    } else {
+      help.append("No Google key is set. Run ", el("code", { text: "npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON" }),
+        " and paste the service account key file.");
+    }
+
+    // Firms
+    var ft = $("#firms-table tbody"); ft.replaceChildren();
+    state.firms.forEach(function (f) {
+      ft.append(el("tr", null, [
+        el("td", { text: f.name }), el("td", { text: f.sheetTab }),
+        el("td", null, [f.storeId ? el("code", { text: f.storeId }) : el("span", { class: "hint", text: "not seen yet" })]),
+        el("td", null, [f.active ? pill("Active", "ok") : pill("Paused", "muted")]),
+        el("td", null, [
+          el("button", { class: "btn secondary small", type: "button", text: "Edit", onclick: function () { editFirm(f); } }), " ",
+          el("button", { class: "btn danger small", type: "button", text: "Delete", onclick: function (ev) {
+            act(ev.target, async function () { await api("DELETE", "/firms/" + encodeURIComponent(f.name)); toast("Firm deleted."); await load(); });
+          } })
+        ])
+      ]));
+    });
+    var sel = $("#device-firm"); var keep = sel.value; sel.replaceChildren();
+    state.firms.forEach(function (f) { sel.append(el("option", { value: f.name, text: f.name })); });
+    if (keep) sel.value = keep;
+
+    // Devices
+    var dt = $("#devices-table tbody"); dt.replaceChildren();
+    state.devices.forEach(function (d) {
+      var st = d.revoked_at ? pill("Removed", "muted")
+        : d.paired_at ? pill("Paired", "ok")
+        : (d.pair_expires_at && new Date(d.pair_expires_at) > new Date()) ? pill("Waiting for code", "warn")
+        : pill("Code expired", "bad");
+      dt.append(el("tr", null, [
+        el("td", { text: d.label || "Unnamed" }), el("td", { text: d.firm }), el("td", null, [st]),
+        el("td", { text: when(d.last_seen_at) }),
+        el("td", null, [
+          el("button", { class: "btn secondary small", type: "button", text: "New code", onclick: function (ev) {
+            act(ev.target, async function () { var r = await api("POST", "/devices/" + d.id + "/repair"); showPair(d.label || d.firm, r); await load(); });
+          } }), " ",
+          d.revoked_at ? null : el("button", { class: "btn danger small", type: "button", text: "Remove", onclick: function (ev) {
+            act(ev.target, async function () { await api("POST", "/devices/" + d.id + "/revoke"); toast("Browser removed. It can no longer send data."); await load(); });
+          } })
+        ])
+      ]));
+    });
+    if (!state.devices.length) dt.append(el("tr", null, [el("td", { colspan: "5", class: "hint", text: "No browsers yet. Make a pairing code above." })]));
+
+    // Extension
+    var x = state.extension;
+    $("#ext-minutes").value = x.autoSyncMinutes; $("#ext-wait").value = x.pageWaitSeconds; $("#ext-scroll").value = x.scrollPages ? "1" : "0";
+    var pages = $("#pages"); pages.replaceChildren();
+    x.pages.forEach(function (p) { addPageRow(p); });
+
+    // Activity
+    var rt = $("#runs-table tbody"); rt.replaceChildren();
+    state.runs.forEach(function (r) {
+      rt.append(el("tr", null, [
+        el("td", { text: when(r.started_at) }), el("td", { text: r.firm }), el("td", { text: r.trigger }),
+        el("td", { class: "num", text: String(r.cells_updated) }), el("td", { class: "num", text: String(r.rows_appended) }),
+        el("td", null, [r.error ? el("span", { class: "pill bad", text: r.error }) : (r.finished_at ? pill("ok", "ok") : pill("running", "warn"))])
+      ]));
+    });
+    if (!state.runs.length) rt.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "No sheet writes yet." })]));
+  }
+
+  function addPageRow(p) {
+    var row = el("div", { class: "pages-row" }, [
+      el("input", { "aria-label": "Page name", value: p ? p.label : "", required: "", maxlength: "60", "data-f": "label" }),
+      el("input", { "aria-label": "Page path", value: p ? p.path : "/panel/v3/new/fulfillment/{store}/", required: "", "data-f": "path" }),
+      el("button", { class: "btn danger small", type: "button", text: "Remove", onclick: function () { row.remove(); } })
+    ]);
+    $("#pages").append(row);
+  }
+  $("#add-page").addEventListener("click", function () { addPageRow(null); });
+
+  function editFirm(f) {
+    $("#firm-form-title").textContent = "Edit " + f.name;
+    $("#firm-name").value = f.name; $("#firm-tab").value = f.sheetTab; $("#firm-store").value = f.storeId || "";
+    $("#firm-active").value = f.active ? "1" : "0"; $("#firm-name").focus();
+  }
+
+  function showPair(name, r) {
+    $("#pair-result").hidden = false;
+    $("#pair-for").textContent = name;
+    $("#pair-server").textContent = location.origin;
+    $("#pair-code").textContent = r.pairCode;
+    $("#pair-exp").textContent = "Works once, until " + when(r.expiresAt) + ".";
+    showTab("devices");
+  }
+
+  $("#sheet-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    act(ev.submitter, async function () { await api("PUT", "/settings", { sheetId: $("#sheet-id").value }); toast("Sheet saved."); await load(); });
+  });
+  $("#test-sheet").addEventListener("click", function (ev) {
+    act(ev.target, async function () {
+      var r = await api("POST", "/test-sheet");
+      var t = $("#test-results"); var tb = $("tbody", t); tb.replaceChildren(); t.hidden = false;
+      r.results.forEach(function (x) {
+        var res = x.error ? el("span", { class: "pill bad", text: x.error })
+          : x.ok ? pill("OK · " + x.rows + " rows", "ok")
+          : el("span", { class: "pill warn", text: "Missing columns: " + x.missing.join(", ") });
+        tb.append(el("tr", null, [el("td", { text: x.firm }), el("td", { text: x.tab }), el("td", null, [res])]));
+      });
+    });
+  });
+  $("#firm-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    act(ev.submitter, async function () {
+      await api("POST", "/firms", { name: $("#firm-name").value, sheetTab: $("#firm-tab").value, storeId: $("#firm-store").value, active: $("#firm-active").value === "1" });
+      ev.target.reset(); $("#firm-form-title").textContent = "Add a firm"; toast("Firm saved."); await load();
+    });
+  });
+  $("#device-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    act(ev.submitter, async function () {
+      var name = $("#device-label").value.trim();
+      var r = await api("POST", "/devices", { firm: $("#device-firm").value, label: name });
+      showPair(name || $("#device-firm").value, r); $("#device-label").value = ""; await load();
+    });
+  });
+  $("#ext-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var pages = $all(".pages-row").map(function (r) { return { label: $('[data-f="label"]', r).value, path: $('[data-f="path"]', r).value }; });
+    act(ev.submitter, async function () {
+      await api("PUT", "/settings", { extension: {
+        autoSyncMinutes: Number($("#ext-minutes").value), pageWaitSeconds: Number($("#ext-wait").value),
+        scrollPages: $("#ext-scroll").value === "1", pages: pages } });
+      toast("Settings saved. Browsers pick them up on their next sync."); await load();
+    });
+  });
+  $("#writes-toggle").addEventListener("click", function (ev) {
+    act(ev.target, async function () {
+      await api("PUT", "/settings", { sheetWrites: !state.sheetWrites });
+      toast(state.sheetWrites ? "Writing turned off." : "Writing turned on. Use Write to sheet now on the Overview tab.");
+      await load();
+    });
+  });
+  $("#sync-now").addEventListener("click", function (ev) {
+    act(ev.target, async function () {
+      var r = await api("POST", "/sync");
+      var msg = r.results.map(function (x) {
+        return x.error ? x.firm + ": " + x.error : x.firm + ": " + x.cellsUpdated + " cells, " + x.rowsAppended + " new rows";
+      }).join(" · ");
+      toast(msg || "Nothing to write.", r.results.some(function (x) { return x.error; })); await load();
+    });
+  });
+  $("#reextract").addEventListener("click", function (ev) {
+    act(ev.target, async function () { var r = await api("POST", "/reextract"); toast("Read " + r.captures + " responses; " + r.ordersChanged + " orders changed."); await load(); loadCaptures(); });
+  });
+
+  async function loadOrders() {
+    var r = await api("GET", "/orders");
+    var tb = $("#orders-table tbody"); tb.replaceChildren();
+    r.orders.forEach(function (o) {
+      tb.append(el("tr", null, [
+        el("td", { text: o.firm }), el("td", null, [el("code", { text: o.sub_order_id })]),
+        el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
+        el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }), el("td", { text: o.status || "—" }),
+        el("td", { text: o.dispatch_date || "—" }), el("td", { text: o.courier || "—" }),
+        el("td", null, [o.dirty ? pill("waiting", "warn") : pill("written", "ok")])
+      ]));
+    });
+    if (!r.orders.length) tb.append(el("tr", null, [el("td", { colspan: "10", class: "hint", text: "No orders yet." })]));
+  }
+
+  async function loadCaptures() {
+    try {
+      await loadOrders();
+      var r = await api("GET", "/captures");
+      var tb = $("#captures-table tbody"); tb.replaceChildren();
+      r.captures.forEach(function (c) {
+        var page = c.page_url.replace(/^https:\/\/supplier\.meesho\.com/, "");
+        tb.append(el("tr", null, [
+          el("td", { text: when(c.created_at) }), el("td", { text: c.firm }),
+          el("td", null, [el("code", { text: page })]),
+          el("td", { class: "num" }, [c.orders_found ? document.createTextNode(String(c.orders_found)) : pill("0", "muted")]),
+          el("td", { class: "num", text: Math.round(c.bytes / 1024) + " KB" }),
+          el("td", null, [el("button", { class: "btn secondary small", type: "button", text: "View", onclick: function (ev) {
+            act(ev.target, async function () {
+              var full = await api("GET", "/captures/" + c.id); var pre = $("#capture-raw");
+              var text = full.body; try { text = JSON.stringify(JSON.parse(full.body), null, 2); } catch (e) {}
+              pre.textContent = "API: " + full.api_url + "\n\n" + text.slice(0, 200000); pre.hidden = false; pre.scrollIntoView({ block: "nearest" });
+            });
+          } })])
+        ]));
+      });
+      if (!r.captures.length) tb.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "Nothing received yet. Run a sync from the extension." })]));
+    } catch (e) { toast(e.message, true); }
+  }
+
+  if (token) {
+    load().then(function () {
+      $("#app").hidden = false;
+      var t = location.hash.slice(1); if (t && $('[data-panel="' + t + '"]')) showTab(t);
+    }).catch(function () { lock(); });
+  } else { lock(); }
+})();
+</script>
+</body>
+</html>

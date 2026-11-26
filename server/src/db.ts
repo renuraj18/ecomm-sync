@@ -1,0 +1,283 @@
+import { emptyOrder, mergeOrder } from "./merge.js";
+import type { OrderPatch, OrderRow, PricePatch } from "./types.js";
+
+const nowIso = () => new Date().toISOString();
+
+export async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export interface Device {
+  id: string;
+  firm: string;
+  label: string;
+}
+
+export async function findDevice(db: D1Database, key: string): Promise<Device | null> {
+  const hash = await sha256Hex(key);
+  const row = await db
+    .prepare("SELECT id, firm, label FROM devices WHERE key_hash = ? AND revoked_at IS NULL")
+    .bind(hash)
+    .first<Device>();
+  if (row) {
+    await db.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(nowIso(), row.id).run();
+  }
+  return row ?? null;
+}
+
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function randomCode(length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+}
+
+/** Adds a device and returns a one-time pairing code, valid for 30 minutes. */
+export async function createDevice(
+  db: D1Database,
+  firm: string,
+  label: string,
+): Promise<{ id: string; pairCode: string; expiresAt: string }> {
+  const raw = randomCode(10);
+  const pairCode = `${raw.slice(0, 5)}-${raw.slice(5)}`;
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+  await db
+    .prepare(
+      "INSERT INTO devices (id, firm, label, pair_code_hash, pair_expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, firm, label, await sha256Hex(raw), expiresAt, nowIso())
+    .run();
+  return { id, pairCode, expiresAt };
+}
+
+/** A new pairing code for an existing device (its old key stops working once the code is used). */
+export async function renewPairCode(db: D1Database, id: string): Promise<{ pairCode: string; expiresAt: string } | null> {
+  const raw = randomCode(10);
+  const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+  const res = await db
+    .prepare("UPDATE devices SET pair_code_hash = ?, pair_expires_at = ?, revoked_at = NULL WHERE id = ?")
+    .bind(await sha256Hex(raw), expiresAt, id)
+    .run();
+  return res.meta.changes ? { pairCode: `${raw.slice(0, 5)}-${raw.slice(5)}`, expiresAt } : null;
+}
+
+/** Trades a pairing code for a device key. The code works once. */
+export async function pairDevice(db: D1Database, code: string): Promise<{ key: string; device: Device } | null> {
+  const raw = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (raw.length !== 10) return null;
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const key = `sdk_${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  const row = await db
+    .prepare(
+      `UPDATE devices SET key_hash = ?, pair_code_hash = NULL, pair_expires_at = NULL, paired_at = ?, last_seen_at = ?
+       WHERE pair_code_hash = ? AND pair_expires_at > ? AND revoked_at IS NULL
+       RETURNING id, firm, label`,
+    )
+    .bind(await sha256Hex(key), nowIso(), nowIso(), await sha256Hex(raw), nowIso())
+    .first<Device>();
+  return row ? { key, device: row } : null;
+}
+
+/** Stores a raw capture once. Returns false when the same response was already stored. */
+export async function storeCapture(
+  db: D1Database,
+  c: { firm: string; deviceId: string; pageUrl: string; apiUrl: string; body: string; hash: string },
+): Promise<number | null> {
+  const res = await db
+    .prepare(
+      `INSERT INTO captures (firm, device_id, page_url, api_url, body_hash, body, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (firm, body_hash) DO NOTHING RETURNING id`,
+    )
+    .bind(c.firm, c.deviceId, c.pageUrl, c.apiUrl, c.hash, c.body, nowIso())
+    .first<{ id: number }>();
+  return res?.id ?? null;
+}
+
+interface DbOrder {
+  firm: string;
+  sub_order_id: string;
+  sku: string | null;
+  product: string | null;
+  size: string | null;
+  qty: number | null;
+  price: number | null;
+  order_date: string | null;
+  dispatch_date: string | null;
+  status: string | null;
+  status_rank: number;
+  courier: string | null;
+  awb: string | null;
+  ad_order: number;
+  breaching: number;
+  delivery_status: string | null;
+  return_type: string | null;
+  courier_return_charge: number | null;
+  customer_return_charge: number | null;
+  claim_raised: string | null;
+  claim_status: string | null;
+  sheet_notes: string | null;
+}
+
+function fromDb(r: DbOrder): OrderRow {
+  return {
+    firm: r.firm,
+    subOrderId: r.sub_order_id,
+    sku: r.sku,
+    product: r.product,
+    size: r.size,
+    qty: r.qty,
+    price: r.price,
+    orderDate: r.order_date,
+    dispatchDate: r.dispatch_date,
+    status: r.status,
+    statusRank: r.status_rank,
+    courier: r.courier,
+    awb: r.awb,
+    adOrder: r.ad_order === 1,
+    breaching: r.breaching === 1,
+    deliveryStatus: r.delivery_status,
+    returnType: r.return_type,
+    courierReturnCharge: r.courier_return_charge,
+    customerReturnCharge: r.customer_return_charge,
+    claimRaised: r.claim_raised,
+    claimStatus: r.claim_status,
+    sheetNotes: r.sheet_notes,
+  };
+}
+
+function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO orders (firm, sub_order_id, sku, product, size, qty, price, order_date, dispatch_date,
+         status, status_rank, courier, awb, ad_order, breaching, delivery_status, return_type,
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, dirty, sheet_notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (firm, sub_order_id) DO UPDATE SET
+         sku = excluded.sku, product = excluded.product, size = excluded.size, qty = excluded.qty,
+         price = excluded.price, order_date = excluded.order_date, dispatch_date = excluded.dispatch_date,
+         status = excluded.status, status_rank = excluded.status_rank, courier = excluded.courier,
+         awb = excluded.awb, ad_order = excluded.ad_order, breaching = excluded.breaching,
+         delivery_status = excluded.delivery_status, return_type = excluded.return_type,
+         courier_return_charge = excluded.courier_return_charge,
+         customer_return_charge = excluded.customer_return_charge,
+         claim_raised = excluded.claim_raised, claim_status = excluded.claim_status,
+         dirty = 1, updated_at = excluded.updated_at`,
+    )
+    .bind(
+      o.firm,
+      o.subOrderId,
+      o.sku,
+      o.product,
+      o.size,
+      o.qty,
+      o.price,
+      o.orderDate,
+      o.dispatchDate,
+      o.status,
+      o.statusRank,
+      o.courier,
+      o.awb,
+      o.adOrder ? 1 : 0,
+      o.breaching ? 1 : 0,
+      o.deliveryStatus,
+      o.returnType,
+      o.courierReturnCharge,
+      o.customerReturnCharge,
+      o.claimRaised,
+      o.claimStatus,
+      o.sheetNotes,
+      nowIso(),
+    );
+}
+
+async function loadOrders(db: D1Database, firm: string, ids: string[]): Promise<Map<string, OrderRow>> {
+  const out = new Map<string, OrderRow>();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const { results } = await db
+      .prepare(`SELECT * FROM orders WHERE firm = ? AND sub_order_id IN (${chunk.map(() => "?").join(",")})`)
+      .bind(firm, ...chunk)
+      .all<DbOrder>();
+    for (const r of results) out.set(r.sub_order_id, fromDb(r));
+  }
+  return out;
+}
+
+/** Merges patches into stored orders. Returns how many orders changed. */
+export async function applyPatches(db: D1Database, firm: string, patches: OrderPatch[]): Promise<number> {
+  if (patches.length === 0) return 0;
+  const existing = await loadOrders(db, firm, [...new Set(patches.map((p) => p.subOrderId))]);
+  const changed = new Map<string, OrderRow>();
+  for (const p of patches) {
+    const current = changed.get(p.subOrderId) ?? existing.get(p.subOrderId) ?? emptyOrder(firm, p.subOrderId);
+    const { row, changed: didChange } = mergeOrder(current, p);
+    if (didChange || !existing.has(p.subOrderId)) changed.set(p.subOrderId, row);
+  }
+  const rows = [...changed.values()];
+  for (let i = 0; i < rows.length; i += 50) {
+    await db.batch(rows.slice(i, i + 50).map((o) => upsertStatement(db, o)));
+  }
+  return rows.length;
+}
+
+export async function applyPrices(db: D1Database, firm: string, prices: PricePatch[]): Promise<void> {
+  if (prices.length === 0) return;
+  const stmts = prices.map((p) =>
+    db
+      .prepare(
+        `INSERT INTO prices (firm, sku, size, price, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (firm, sku, size) DO UPDATE SET price = excluded.price, updated_at = excluded.updated_at`,
+      )
+      .bind(firm, p.sku, p.size, p.price, nowIso()),
+  );
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  // Fill prices on orders that have none yet: same SKU, same size or a size-less price.
+  await db
+    .prepare(
+      `UPDATE orders SET dirty = 1, updated_at = ?, price = (
+         SELECT p.price FROM prices p WHERE p.firm = orders.firm AND p.sku = orders.sku
+           AND (p.size = COALESCE(orders.size, '') OR p.size = '') ORDER BY p.size = '' LIMIT 1)
+       WHERE firm = ? AND price IS NULL AND sku IN (SELECT sku FROM prices WHERE firm = ?)`,
+    )
+    .bind(nowIso(), firm, firm)
+    .run();
+}
+
+export async function dirtyOrders(db: D1Database, firm: string): Promise<OrderRow[]> {
+  const { results } = await db
+    .prepare("SELECT * FROM orders WHERE firm = ? AND dirty = 1 ORDER BY updated_at")
+    .bind(firm)
+    .all<DbOrder>();
+  return results.map(fromDb);
+}
+
+export async function markSynced(db: D1Database, firm: string, notes: Map<string, string | null>): Promise<void> {
+  const at = nowIso();
+  const stmts = [...notes].map(([id, n]) =>
+    db
+      .prepare("UPDATE orders SET dirty = 0, sheet_notes = ?, synced_at = ? WHERE firm = ? AND sub_order_id = ?")
+      .bind(n, at, firm, id),
+  );
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+}
+
+/** A short lease so the cron job and a manual sync never write the same tab at once. */
+export async function takeLock(db: D1Database, name: string, seconds: number): Promise<boolean> {
+  const now = new Date();
+  const until = new Date(now.getTime() + seconds * 1000).toISOString();
+  const row = await db
+    .prepare(
+      `INSERT INTO locks (name, until) VALUES (?, ?)
+       ON CONFLICT (name) DO UPDATE SET until = excluded.until WHERE locks.until < ?
+       RETURNING name`,
+    )
+    .bind(name, until, now.toISOString())
+    .first();
+  return row !== null;
+}
+
+export async function releaseLock(db: D1Database, name: string): Promise<void> {
+  await db.prepare("DELETE FROM locks WHERE name = ?").bind(name).run();
+}

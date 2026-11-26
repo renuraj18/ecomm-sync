@@ -1,0 +1,309 @@
+import { normalizeDate } from "./dates.js";
+import type { OrderPatch, PricePatch } from "./types.js";
+
+/**
+ * Turns a raw Meesho panel API response into order patches.
+ *
+ * The panel's response shapes are not documented, so this reads them
+ * loosely: any object with a sub-order id is an order line, and its other
+ * fields are picked by name. The panel page the response came from decides
+ * the status (Pending tab -> Pending, and so on).
+ */
+
+export type PageKind =
+  | { kind: "orders"; status: string | null }
+  | { kind: "returns"; tab: string }
+  | { kind: "claims" }
+  | { kind: "inventory" }
+  | { kind: "other" };
+
+export function pageKindFromUrl(pageUrl: string): PageKind {
+  let path = pageUrl;
+  try {
+    path = new URL(pageUrl).pathname;
+  } catch {
+    /* keep as given */
+  }
+  const p = path.toLowerCase();
+  const returnTab = p.match(/returntracking-([a-z_-]+)/);
+  if (returnTab) return { kind: "returns", tab: returnTab[1]!.replace(/_/g, "-") };
+  if (/\/returns?(\/|$)/.test(p)) return { kind: "returns", tab: "unknown" };
+  if (/\/claims?(\/|$)/.test(p)) return { kind: "claims" };
+  if (/\/inventory(\/|$)/.test(p)) return { kind: "inventory" };
+  const tab = p.match(/\/orders\/([a-z_-]+)/);
+  if (tab) return { kind: "orders", status: statusFromText(tab[1]!) };
+  if (/\/orders?(\/|$)/.test(p)) return { kind: "orders", status: null };
+  return { kind: "other" };
+}
+
+/** Maps a tab name or a raw status word to the sheet's order statuses. */
+export function statusFromText(text: string): string | null {
+  const t = text.toLowerCase().replace(/[_-]+/g, " ");
+  if (/cancel/.test(t)) return "Cancelled";
+  if (/ready to ship|readytoship|\brts\b|packed|manifest/.test(t)) return "Ready to Ship";
+  if (/pending|new order|to accept|accepted/.test(t)) return "Pending";
+  if (/shipped|in transit|dispatched|delivered|out for delivery/.test(t)) return "Shipped";
+  return null;
+}
+
+const RETURN_STATUS: Record<string, string> = {
+  "in-transit": "Return in transit",
+  "intransit": "Return in transit",
+  "out-for-delivery": "Return in transit",
+  "outfordelivery": "Return in transit",
+  delivered: "Returned",
+  lost: "Return lost",
+  "no-return-no-charge": "Return cancelled (no charge)",
+  noreturnnocharge: "Return cancelled (no charge)",
+  disposed: "Return disposed",
+};
+
+/** Status order: a later stage is never replaced by an earlier one. */
+export function statusRank(status: string | null | undefined): number {
+  if (!status) return 0;
+  if (status === "Pending") return 1;
+  if (status === "Ready to Ship") return 2;
+  if (status === "Shipped" || status === "Cancelled") return 3;
+  if (status === "Return in transit") return 4;
+  if (status.startsWith("Return")) return 5;
+  if (status.startsWith("Claim")) return 6;
+  return 1;
+}
+
+/**
+ * Parses response text without losing digits: Meesho ids such as
+ * 357119381779228288 are longer than a JS number can hold exactly.
+ */
+export function parseJsonSafe(text: string): unknown {
+  const quoted = text.replace(/([:\[,]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"$2"');
+  try {
+    return JSON.parse(quoted);
+  } catch {
+    return null;
+  }
+}
+
+type Scalar = string | number | boolean;
+type Fields = Map<string, Scalar>;
+
+const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const KEYS = {
+  subOrder: ["subordernum", "subordernumber", "suborderid", "suborderno", "subordercode", "suborder"],
+  sku: ["suppliersku", "supplierskuid", "skuid", "sku", "productsku", "skucode", "sellersku"],
+  product: ["productname", "producttitle", "catalogname", "productdisplayname", "title", "name"],
+  size: ["variation", "variationname", "size", "sizename", "productsize", "variant"],
+  qty: ["quantity", "qty", "orderquantity", "itemquantity"],
+  price: [
+    "meeshoprice",
+    "supplierprice",
+    "supplierlistedprice",
+    "transferprice",
+    "sellingprice",
+    "productprice",
+    "itemprice",
+    "price",
+  ],
+  dispatch: [
+    "dispatchdate",
+    "dispatchby",
+    "dispatchbydate",
+    "expecteddispatchdate",
+    "slabreachdate",
+    "sladate",
+    "shipbydate",
+    "sladuedate",
+  ],
+  orderDate: ["orderdate", "ordercreatedat", "orderedat", "orderplacedat", "createddate", "createdat", "createdon"],
+  courier: [
+    "couriername",
+    "courier",
+    "courierpartner",
+    "shippingpartner",
+    "logisticspartner",
+    "carriername",
+    "carrier",
+    "transportername",
+  ],
+  awb: ["awbnumber", "awbno", "awb", "trackingid", "trackingnumber"],
+  status: ["suborderstatus", "orderstatus", "status", "claimstatus", "ticketstatus", "returnstatus"],
+  returnType: ["returntype", "returncategory", "returnsubtype"],
+  returnReason: ["returnreason", "reason", "returnreasonname"],
+  returnFee: ["returnshippingfee", "returnshippingcharge", "returnfee", "returncharge", "reverseshippingcharge"],
+  deliveryStatus: ["deliverystatus", "returndeliverystatus", "trackingstatus", "shipmentstatus"],
+  ticket: ["ticketid", "ticketno", "ticketnumber", "claimid", "claimticketid"],
+  claimAmount: ["claimamount", "approvedamount", "paidamount", "amountpaid", "settledamount", "settlementamount"],
+};
+
+function pick(fields: Fields, names: string[]): Scalar | undefined {
+  for (const n of names) {
+    const v = fields.get(n);
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return undefined;
+}
+
+const str = (v: Scalar | undefined): string | null =>
+  v === undefined || typeof v === "boolean" ? null : String(v).trim() || null;
+
+function num(v: Scalar | undefined): number | null {
+  if (v === undefined || typeof v === "boolean") return null;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/[₹,\s]|Rs\.?/gi, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Scalar fields of an object, nested objects included, arrays left out. Shallow keys win. */
+function flatten(obj: Record<string, unknown>, out: Fields = new Map(), depth = 0): Fields {
+  const nested: Record<string, unknown>[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined) continue;
+    if (typeof v === "object") {
+      if (!Array.isArray(v) && depth < 3) nested.push(v as Record<string, unknown>);
+      continue;
+    }
+    const key = norm(k);
+    if (!out.has(key)) out.set(key, v as Scalar);
+  }
+  for (const n of nested) flatten(n, out, depth + 1);
+  return out;
+}
+
+function hasSubOrder(obj: Record<string, unknown>): boolean {
+  return Object.entries(obj).some(
+    ([k, v]) => KEYS.subOrder.includes(norm(k)) && (typeof v === "string" || typeof v === "number") && String(v).length > 3,
+  );
+}
+
+/** Collects order-line objects, each with the scalar fields of the objects around it. */
+function collect(node: unknown, ctx: Fields, out: Fields[], depth = 0): void {
+  if (depth > 12 || node === null || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) collect(item, ctx, out, depth + 1);
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  const own = flatten(obj);
+  const merged: Fields = new Map([...ctx, ...own]);
+  if (hasSubOrder(obj)) out.push(merged);
+  for (const v of Object.values(obj)) {
+    if (v && typeof v === "object") collect(v, merged, out, depth + 1);
+  }
+}
+
+/** Order lines inside an order line (sub-orders of an order) are returned, the parent is not. */
+function dedupeById(lines: Fields[]): Fields[] {
+  const byId = new Map<string, Fields>();
+  for (const f of lines) {
+    const id = str(pick(f, KEYS.subOrder));
+    if (!id) continue;
+    byId.set(id, new Map([...(byId.get(id) ?? []), ...f]));
+  }
+  return [...byId.values()];
+}
+
+function anyText(fields: Fields, re: RegExp): boolean {
+  for (const v of fields.values()) if (typeof v === "string" && re.test(v)) return true;
+  return false;
+}
+
+function adFlag(fields: Fields): boolean {
+  for (const [k, v] of fields) {
+    if (/^(isad|adorder|isadorder|isboosted|boosted|adsorder)$/.test(k) && (v === true || v === 1 || v === "true")) {
+      return true;
+    }
+  }
+  return anyText(fields, /^ad order$/i);
+}
+
+export interface Extracted {
+  patches: OrderPatch[];
+  prices: PricePatch[];
+}
+
+export function extract(body: unknown, pageUrl: string): Extracted {
+  const page = pageKindFromUrl(pageUrl);
+  const lines: Fields[] = [];
+  collect(body, new Map(), lines);
+  const patches = dedupeById(lines).map((f) => toPatch(f, page));
+  const prices = page.kind === "inventory" ? extractPrices(body) : [];
+  return { patches, prices };
+}
+
+function toPatch(f: Fields, page: PageKind): OrderPatch {
+  const patch: OrderPatch = {
+    subOrderId: str(pick(f, KEYS.subOrder))!,
+    sku: str(pick(f, KEYS.sku)),
+    product: str(pick(f, KEYS.product)),
+    size: str(pick(f, KEYS.size)),
+    qty: num(pick(f, KEYS.qty)),
+    price: num(pick(f, KEYS.price)),
+    orderDate: normalizeDate(pick(f, KEYS.orderDate)),
+    dispatchDate: normalizeDate(pick(f, KEYS.dispatch)),
+    courier: str(pick(f, KEYS.courier)),
+    awb: str(pick(f, KEYS.awb)),
+    adOrder: adFlag(f),
+    breaching: anyText(f, /breach/i),
+  };
+  const rawStatus = str(pick(f, KEYS.status));
+
+  if (page.kind === "orders") {
+    patch.status = page.status ?? (rawStatus ? statusFromText(rawStatus) : null);
+  } else if (page.kind === "returns") {
+    const fee = num(pick(f, KEYS.returnFee));
+    const reason = str(pick(f, KEYS.returnReason));
+    const type = str(pick(f, KEYS.returnType));
+    const isCourierReturn = /rto|courier/i.test(type ?? "") || (!reason || /^n\/?a$/i.test(reason)) && !fee;
+    patch.status = RETURN_STATUS[page.tab] ?? "Return in transit";
+    patch.returnType = isCourierReturn
+      ? "Courier return (RTO)"
+      : `Customer return${reason ? ` (${reason})` : ""}`;
+    if (fee !== null) {
+      if (isCourierReturn) patch.courierReturnCharge = fee;
+      else patch.customerReturnCharge = fee;
+    }
+    patch.deliveryStatus = str(pick(f, KEYS.deliveryStatus)) ?? (page.tab === "delivered" ? "Delivered" : "In transit");
+  } else if (page.kind === "claims") {
+    const word = (rawStatus ?? "").toLowerCase();
+    const label = /approv|accept|resolved|paid|settled/.test(word)
+      ? "Approved"
+      : /reject|declin|closed/.test(word)
+        ? "Rejected"
+        : "Open";
+    const ticket = str(pick(f, KEYS.ticket));
+    const amount = num(pick(f, KEYS.claimAmount));
+    patch.status = `Claim ${label.toLowerCase()}`;
+    patch.claimRaised = "Yes";
+    patch.claimStatus = [
+      `${label}${ticket ? ` (ticket ${ticket})` : ""}`,
+      amount !== null && label === "Approved" ? `Rs ${amount} paid` : null,
+    ]
+      .filter(Boolean)
+      .join("; ");
+  } else if (rawStatus) {
+    patch.status = statusFromText(rawStatus);
+  }
+  return patch;
+}
+
+function extractPrices(body: unknown): PricePatch[] {
+  const out: PricePatch[] = [];
+  const walk = (node: unknown, ctx: Fields, depth: number) => {
+    if (depth > 12 || node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((n) => walk(n, ctx, depth + 1));
+      return;
+    }
+    const own = flatten(node as Record<string, unknown>);
+    const merged: Fields = new Map([...ctx, ...own]);
+    const sku = str(pick(merged, KEYS.sku));
+    const price = num(pick(own, ["meeshoprice", "supplierprice", "sellingprice", "price"]));
+    if (sku && price !== null && price > 0) {
+      out.push({ sku, size: str(pick(own, KEYS.size)) ?? "", price });
+    }
+    for (const v of Object.values(node as Record<string, unknown>)) {
+      if (v && typeof v === "object") walk(v, merged, depth + 1);
+    }
+  };
+  walk(body, new Map(), 0);
+  return out;
+}

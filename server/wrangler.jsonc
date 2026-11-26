@@ -1,0 +1,22 @@
+{
+  // Seller Desk sync server: receives Meesho panel data from the Chrome
+  // extension, keeps it in D1 and writes it to the Google Sheet.
+  // Sheet, firms, devices and extension settings are edited on /admin.
+  "name": "seller-desk-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "seller-desk-sync",
+      // Replace with the id printed by: npx wrangler d1 create seller-desk-sync
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Secrets (set with `npx wrangler secret put <NAME>`):
+  //   ADMIN_TOKEN                   – the admin page password (long random string)
+  //   GOOGLE_SERVICE_ACCOUNT_JSON   – the service account key file contents
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true }
+}

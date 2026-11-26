@@ -1,0 +1,185 @@
+import { UserError } from "./errors.js";
+
+/**
+ * Configuration kept in D1 and edited on the admin page. The extension reads
+ * its part through /api/config, so nothing is set inside the extension
+ * except the server address and its pairing.
+ */
+
+export interface PanelPage {
+  label: string;
+  /** Path on supplier.meesho.com. {store} is replaced with the firm's Meesho store id. */
+  path: string;
+}
+
+export interface ExtensionSettings {
+  /** Minutes between automatic syncs while Chrome is open. 0 turns automatic sync off. */
+  autoSyncMinutes: number;
+  /** How long the extension waits on each panel page for data to load. */
+  pageWaitSeconds: number;
+  /** Scroll each table to load every row (the panel loads rows as you scroll). */
+  scrollPages: boolean;
+  /** Open the pages in a background tab during a sync. */
+  pages: PanelPage[];
+}
+
+export interface Firm {
+  name: string;
+  sheetTab: string;
+  storeId: string | null;
+  active: boolean;
+}
+
+export const DEFAULT_EXTENSION: ExtensionSettings = {
+  autoSyncMinutes: 30,
+  pageWaitSeconds: 8,
+  scrollPages: true,
+  pages: [
+    { label: "Pending", path: "/panel/v3/new/fulfillment/{store}/orders/pending" },
+    { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship" },
+    { label: "Shipped", path: "/panel/v3/new/fulfillment/{store}/orders/shipped" },
+    { label: "Cancelled", path: "/panel/v3/new/fulfillment/{store}/orders/cancelled" },
+    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit" },
+    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery" },
+    { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered" },
+    { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost" },
+    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims" },
+  ],
+};
+
+const now = () => new Date().toISOString();
+
+async function getSetting<T>(db: D1Database, key: string): Promise<T | null> {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first<{ value: string }>();
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function putSetting(db: D1Database, key: string, value: unknown): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(key, JSON.stringify(value), now())
+    .run();
+}
+
+export async function getSheetId(db: D1Database): Promise<string | null> {
+  return getSetting<string>(db, "sheet_id");
+}
+
+/** Off until the admin checks the first orders read from Meesho. */
+export async function getSheetWrites(db: D1Database): Promise<boolean> {
+  return (await getSetting<boolean>(db, "sheet_writes")) === true;
+}
+
+export async function getExtensionSettings(db: D1Database): Promise<ExtensionSettings> {
+  const saved = await getSetting<Partial<ExtensionSettings>>(db, "extension");
+  return { ...DEFAULT_EXTENSION, ...(saved ?? {}) };
+}
+
+/** Accepts a sheet link or a bare id. */
+export function parseSheetId(input: string): string | null {
+  const s = input.trim();
+  const fromUrl = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/);
+  if (fromUrl) return fromUrl[1]!;
+  return /^[a-zA-Z0-9_-]{20,}$/.test(s) ? s : null;
+}
+
+export function validateExtensionSettings(input: unknown): ExtensionSettings {
+  const v = (input ?? {}) as Partial<ExtensionSettings>;
+  const minutes = Number(v.autoSyncMinutes);
+  const wait = Number(v.pageWaitSeconds);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+    throw new UserError("Auto-sync minutes must be a whole number from 0 to 1440.");
+  }
+  if (!Number.isFinite(wait) || wait < 3 || wait > 60) {
+    throw new UserError("Page wait must be between 3 and 60 seconds.");
+  }
+  if (!Array.isArray(v.pages) || v.pages.length === 0 || v.pages.length > 30) {
+    throw new UserError("Add between 1 and 30 panel pages.");
+  }
+  const pages = v.pages.map((p, i) => {
+    const label = String(p?.label ?? "").trim();
+    const path = String(p?.path ?? "").trim();
+    if (!label) throw new UserError(`Page ${i + 1} needs a name.`);
+    if (!path.startsWith("/") || /\s/.test(path)) {
+      throw new UserError(`Page "${label}" needs a path starting with / (no spaces).`);
+    }
+    return { label: label.slice(0, 60), path: path.slice(0, 300) };
+  });
+  if (minutes !== 0 && minutes < 10) throw new UserError("Auto-sync can run at most every 10 minutes.");
+  return { autoSyncMinutes: minutes, pageWaitSeconds: wait, scrollPages: Boolean(v.scrollPages), pages };
+}
+
+export async function saveSettings(
+  db: D1Database,
+  input: { sheetId?: unknown; extension?: unknown; sheetWrites?: unknown },
+): Promise<void> {
+  if (input.sheetWrites !== undefined) {
+    await putSetting(db, "sheet_writes", input.sheetWrites === true);
+  }
+  if (input.sheetId !== undefined) {
+    const id = parseSheetId(String(input.sheetId));
+    if (!id) throw new UserError("That doesn't look like a Google Sheet link or id.");
+    await putSetting(db, "sheet_id", id);
+  }
+  if (input.extension !== undefined) {
+    await putSetting(db, "extension", validateExtensionSettings(input.extension));
+  }
+}
+
+interface DbFirm {
+  name: string;
+  sheet_tab: string;
+  store_id: string | null;
+  active: number;
+}
+
+export async function listFirms(db: D1Database, activeOnly = false): Promise<Firm[]> {
+  const { results } = await db
+    .prepare(`SELECT name, sheet_tab, store_id, active FROM firms ${activeOnly ? "WHERE active = 1" : ""} ORDER BY name`)
+    .all<DbFirm>();
+  return results.map((r) => ({ name: r.name, sheetTab: r.sheet_tab, storeId: r.store_id, active: r.active === 1 }));
+}
+
+export async function getFirm(db: D1Database, name: string): Promise<Firm | null> {
+  const r = await db
+    .prepare("SELECT name, sheet_tab, store_id, active FROM firms WHERE name = ?")
+    .bind(name)
+    .first<DbFirm>();
+  return r ? { name: r.name, sheetTab: r.sheet_tab, storeId: r.store_id, active: r.active === 1 } : null;
+}
+
+export async function saveFirm(
+  db: D1Database,
+  input: { name?: unknown; sheetTab?: unknown; storeId?: unknown; active?: unknown },
+): Promise<Firm> {
+  const name = String(input.name ?? "").trim();
+  const sheetTab = String(input.sheetTab ?? "").trim();
+  const storeId = String(input.storeId ?? "").trim() || null;
+  if (!name || name.length > 80) throw new UserError("Firm name is required (up to 80 characters).");
+  if (!sheetTab || sheetTab.length > 100) throw new UserError("Sheet tab name is required.");
+  if (storeId && !/^[A-Za-z0-9_-]{2,64}$/.test(storeId)) throw new UserError("Store id can use letters, digits, - and _.");
+  const active = input.active === undefined ? true : Boolean(input.active);
+  await db
+    .prepare(
+      `INSERT INTO firms (name, sheet_tab, store_id, active, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (name) DO UPDATE SET sheet_tab = excluded.sheet_tab, store_id = excluded.store_id,
+         active = excluded.active`,
+    )
+    .bind(name, sheetTab, storeId, active ? 1 : 0, now())
+    .run();
+  return { name, sheetTab, storeId, active };
+}
+
+/** The extension reports the store id it sees in the panel address; kept only if none is set. */
+export async function rememberStoreId(db: D1Database, firm: string, storeId: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{2,64}$/.test(storeId)) return;
+  await db.prepare("UPDATE firms SET store_id = ? WHERE name = ? AND store_id IS NULL").bind(storeId, firm).run();
+}

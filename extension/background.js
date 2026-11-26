@@ -1,0 +1,250 @@
+// Background worker: gets its settings from the Seller Desk server, collects
+// panel data from bridge.js, sends it to the server, and runs scheduled syncs
+// that open the configured panel pages in a background tab.
+
+const PANEL = "https://supplier.meesho.com";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- stored state ---------- */
+
+async function getState() {
+  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync"]);
+}
+async function setState(patch) {
+  await chrome.storage.local.set(patch);
+}
+
+async function serverFetch(path, init = {}) {
+  const { server, key } = await getState();
+  if (!server || !key) throw new Error("This browser is not paired. Open the extension settings to pair it.");
+  const res = await fetch(server + path, {
+    ...init,
+    headers: { authorization: `Bearer ${key}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    await setState({ key: null });
+    throw new Error(data.error || "The server no longer accepts this browser. Pair it again.");
+  }
+  if (!res.ok) throw new Error(data.error || `Server error ${res.status}.`);
+  return data;
+}
+
+/* ---------- configuration from the server ---------- */
+
+async function refreshConfig() {
+  const config = await serverFetch("/api/config");
+  await setState({ config, firm: config.firm, device: config.device });
+  await scheduleAlarms(config);
+  return config;
+}
+
+async function scheduleAlarms(config) {
+  await chrome.alarms.clear("auto-sync");
+  if (config && config.active && config.autoSyncMinutes > 0) {
+    chrome.alarms.create("auto-sync", { periodInMinutes: Math.max(10, config.autoSyncMinutes), delayInMinutes: 1 });
+  }
+  chrome.alarms.create("config", { periodInMinutes: 60 });
+}
+
+/* ---------- captures ---------- */
+
+let queue = [];
+let flushTimer = null;
+const seen = new Set();
+
+async function hashText(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function addCapture(c) {
+  const { key } = await getState();
+  if (!key) return;
+  const h = await hashText(c.text);
+  if (seen.has(h)) return;
+  seen.add(h);
+  if (seen.size > 2000) seen.clear();
+  queue.push({ pageUrl: c.pageUrl, apiUrl: c.apiUrl, text: c.text });
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => flush().catch((e) => console.warn("Send failed:", e.message)), 2500);
+}
+
+let flushing = Promise.resolve({ stored: 0, ordersSeen: 0 });
+function flush() {
+  flushing = flushing.then(async () => {
+    const totals = { stored: 0, ordersSeen: 0, ordersChanged: 0 };
+    while (queue.length) {
+      // Keep each request well under the server's limits.
+      const batch = [];
+      let size = 0;
+      while (queue.length && batch.length < 20 && size < 4_000_000) {
+        const c = queue.shift();
+        size += c.text.length;
+        batch.push(c);
+      }
+      try {
+        const r = await serverFetch("/api/capture", { method: "POST", body: JSON.stringify({ captures: batch }) });
+        totals.stored += r.stored || 0;
+        totals.ordersSeen += r.ordersSeen || 0;
+        totals.ordersChanged += r.ordersChanged || 0;
+      } catch (e) {
+        queue.unshift(...batch);
+        throw e;
+      }
+    }
+    return totals;
+  });
+  return flushing;
+}
+
+async function notePage(url) {
+  const m = url.match(/\/fulfillment\/([A-Za-z0-9_-]+)\//) || url.match(/\/services\/([A-Za-z0-9_-]+)\//);
+  if (!m) return;
+  const { storeId, key, config } = await getState();
+  if (storeId === m[1]) return;
+  await setState({ storeId: m[1] });
+  if (key && config && !config.storeId) {
+    await serverFetch("/api/store", { method: "POST", body: JSON.stringify({ storeId: m[1] }) }).catch(() => {});
+  }
+}
+
+/* ---------- sync run ---------- */
+
+let running = null;
+
+function waitForLoad(tabId, timeoutMs) {
+  return new Promise((resolve) => {
+    const done = () => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      clearTimeout(timer);
+      resolve();
+    };
+    const listener = (id, info) => {
+      if (id === tabId && info.status === "complete") done();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+async function setBadge(text, color) {
+  await chrome.action.setBadgeText({ text });
+  if (color) await chrome.action.setBadgeBackgroundColor({ color });
+}
+
+async function runSync(trigger) {
+  if (running) return running;
+  running = (async () => {
+    const started = new Date().toISOString();
+    let tabId = null;
+    const pagesDone = [];
+    try {
+      await setBadge("…", "#3c5f90");
+      const config = await refreshConfig();
+      if (!config.active) throw new Error(`${config.firm} is paused on the admin page.`);
+      const { storeId: seenStore } = await getState();
+      const storeId = config.storeId || seenStore;
+      if (!storeId) {
+        throw new Error("Open the Meesho supplier panel once in this Chrome profile so the extension can learn your store id.");
+      }
+      for (const page of config.pages) {
+        const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
+        if (tabId === null) {
+          const tab = await chrome.tabs.create({ url, active: false });
+          tabId = tab.id;
+        } else {
+          await chrome.tabs.update(tabId, { url });
+        }
+        await waitForLoad(tabId, 30_000);
+        const tab = await chrome.tabs.get(tabId);
+        if (!tab.url || !tab.url.startsWith(PANEL + "/panel")) {
+          throw new Error("Meesho is not signed in in this Chrome profile. Sign in to the supplier panel and sync again.");
+        }
+        if (config.scrollPages) {
+          await chrome.tabs
+            .sendMessage(tabId, { type: "scroll", seconds: config.pageWaitSeconds })
+            .catch(() => sleep(config.pageWaitSeconds * 1000));
+          await sleep(1500);
+        } else {
+          await sleep(config.pageWaitSeconds * 1000);
+        }
+        pagesDone.push(page.label);
+      }
+      await sleep(3000); // let the last responses arrive
+      clearTimeout(flushTimer);
+      const sent = await flush();
+      const sheet = await serverFetch("/api/sync", { method: "POST" });
+      const lastSync = { at: started, trigger, ok: true, pages: pagesDone, sent, sheet };
+      await setState({ lastSync });
+      await setBadge("", null);
+      return lastSync;
+    } catch (e) {
+      const lastSync = { at: started, trigger, ok: false, pages: pagesDone, error: e.message };
+      await setState({ lastSync });
+      await setBadge("!", "#b42318");
+      return lastSync;
+    } finally {
+      if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
+      running = null;
+    }
+  })();
+  return running;
+}
+
+/* ---------- wiring ---------- */
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || typeof msg !== "object") return false;
+  if (msg.type === "capture" && sender.tab && typeof msg.text === "string") {
+    if (typeof msg.pageUrl === "string" && msg.pageUrl.startsWith(PANEL + "/")) addCapture(msg);
+    return false;
+  }
+  if (msg.type === "page" && sender.tab && typeof msg.url === "string") {
+    notePage(msg.url);
+    return false;
+  }
+  // The rest come from the popup and settings page only.
+  if (sender.id !== chrome.runtime.id || sender.tab) return false;
+  if (msg.type === "syncNow") {
+    runSync("manual").then(reply);
+    return true;
+  }
+  if (msg.type === "paired") {
+    refreshConfig().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
+    return true;
+  }
+  if (msg.type === "status") {
+    (async () => {
+      const state = await getState();
+      let server = null;
+      let error = null;
+      if (state.key) {
+        try {
+          server = await serverFetch("/api/status");
+        } catch (e) {
+          error = e.message;
+        }
+      }
+      const st = await getState();
+      reply({ paired: Boolean(st.key), running: Boolean(running), state: st, server, error });
+    })();
+    return true;
+  }
+  return false;
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "auto-sync") runSync("schedule");
+  if (alarm.name === "config") refreshConfig().catch(() => {});
+});
+
+chrome.runtime.onInstalled.addListener(async () => {
+  const { key } = await getState();
+  if (key) refreshConfig().catch(() => {});
+  else chrome.runtime.openOptionsPage();
+});
+chrome.runtime.onStartup.addListener(async () => {
+  const { key } = await getState();
+  if (key) refreshConfig().catch(() => {});
+});

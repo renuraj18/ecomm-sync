@@ -1,0 +1,3 @@
+ADMIN_TOKEN=change-me-local-only
+# Paste the service account key file on one line:
+GOOGLE_SERVICE_ACCOUNT_JSON={"client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"}

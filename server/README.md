@@ -1,0 +1,103 @@
+# Server (Cloudflare Worker)
+
+Keeps the order tracker Google Sheet up to date from the Meesho supplier panel, without Claude driving a browser.
+
+```
+Chrome profile (Meesho account)          Cloudflare Worker + D1                 Google Sheet
+┌──────────────────────────────┐  data  ┌────────────────────────────────┐ API ┌──────────────────────────┐
+│ Meesho Sync extension        │ ─────► │ /api/capture → orders table    │ ──► │ <firm> Meesho Sync tab   │
+│ reads what the panel loads   │ ◄───── │ /api/config  (settings)        │     │ Combined Orders (VSTACK) │
+└──────────────────────────────┘ config │ /admin       (admin page)      │     │ Dashboard                │
+                                        └────────────────────────────────┘     └──────────────────────────┘
+```
+
+- **The extension** (`extension/`) is installed in each Chrome profile that is signed in to a Meesho account. It records the JSON the panel loads for itself, drops customer details (names, addresses, phone numbers and so on), and sends the rest to the server. During a sync it opens the configured panel pages in a background tab and scrolls them so every row loads. It never clicks anything on Meesho.
+- **The server** keeps every order in D1, merges updates (a status only moves forward), and writes changed orders to the firm's tab in the sheet: after each extension sync and every 15 minutes.
+- **All settings live on the server's admin page** (`/admin`): the sheet, the firms and their tabs, which panel pages to read, how often to sync, and which browsers are paired. The extension only stores the server address and its own key.
+
+## One-time setup
+
+### 1. Google service account (lets the server write to the sheet)
+
+1. Open https://console.cloud.google.com, create a project (or pick one), and enable the **Google Sheets API** for it.
+2. Go to **IAM & Admin → Service Accounts → Create service account**. No roles are needed.
+3. Open the new account, **Keys → Add key → Create new key → JSON**. A `.json` file downloads. Keep it private.
+4. Open the order tracker sheet, click **Share**, and add the service account's email (it ends in `iam.gserviceaccount.com`) as an **Editor**.
+
+### 2. Deploy to Cloudflare
+
+From the `server/` folder:
+
+```bash
+pnpm install
+npx wrangler login
+npx wrangler d1 create seller-desk-sync
+```
+
+Copy the `database_id` it prints into `wrangler.jsonc`, then:
+
+```bash
+pnpm db:migrate:remote
+npx wrangler secret put ADMIN_TOKEN
+npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON < path/to/service-account.json
+pnpm deploy
+```
+
+`ADMIN_TOKEN` is the admin page password; use a long random string (`openssl rand -hex 24` makes one). Wrangler prints the server address, for example `https://seller-desk-sync.<your-subdomain>.workers.dev`.
+
+### 3. Admin page
+
+Open `https://<server>/admin` and sign in with `ADMIN_TOKEN`.
+
+1. **Google Sheet:** check the sheet link, then **Test sheet access**. Each firm's tab should show OK.
+2. **Firms:** Shanthi Boutique and Key2Global are already set up with their tabs. Add a firm here when you add a Meesho account.
+3. **Browsers:** for each Chrome profile, pick its firm and click **Make pairing code**.
+
+### 4. Install the extension in each Chrome profile
+
+1. In that profile, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose this repo's `extension` folder.
+2. The settings page opens. Enter the server address and the pairing code, click **Pair**, and allow Chrome to reach the server.
+3. Open the Meesho supplier panel once in that profile so the extension learns the store id.
+
+### 5. First sync, then turn on writing
+
+The server starts in **review mode**: it keeps orders but does not write to the sheet.
+
+1. Click the extension icon, then **Sync now**.
+2. On the admin page, open **Activity** and check **Orders read from Meesho**: sub-order ids, SKUs, prices and statuses should match the panel.
+3. Turn on writing under **Google Sheet → Writing to the sheet**, then click **Write to sheet now** on **Overview**.
+
+## If orders are missing or wrong
+
+Meesho does not document its panel data, so the server reads it by field name (`src/extract.ts`). If a page shows 0 orders under **Activity → Data received from Meesho**, or a column is empty:
+
+1. Click **View** on that response to see what Meesho sent (customer details are already removed).
+2. Adjust the field names in `src/extract.ts` and add a test in `test/extract.test.ts`.
+3. `pnpm test && pnpm deploy`, then click **Read all again** on the Activity tab. Stored responses (kept 21 days) are read again with the new rules.
+
+If a panel page has moved, change its path under **Extension** on the admin page. No extension update is needed.
+
+## Development
+
+```bash
+cp .dev.vars.example .dev.vars        # local ADMIN_TOKEN and Google key
+pnpm db:migrate:local
+pnpm dev                              # http://localhost:8787/admin
+pnpm test
+pnpm typecheck
+```
+
+To point the extension at the local server, pair it with `http://localhost:8787`.
+
+## API
+
+| Route | Who | What |
+|---|---|---|
+| `POST /api/pair` | extension | Trades a one-time pairing code for a device key |
+| `GET /api/config` | extension | Firm, store id, pages, timings |
+| `POST /api/capture` | extension | Up to 40 panel responses per call |
+| `POST /api/sync` | extension | Writes this firm's changed orders to the sheet |
+| `GET /api/status` | extension | Order counts and the last sheet write |
+| `/admin/api/*` | admin page | Settings, firms, browsers, syncs, stored responses |
+
+Device keys and pairing codes are stored only as SHA-256 hashes. Removing a browser on the admin page cuts it off at once.

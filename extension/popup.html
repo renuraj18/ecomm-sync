@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meesho Sync</title>
+<link rel="stylesheet" href="ui.css">
+<style>body { width: 320px; padding: 14px; }</style>
+</head>
+<body>
+<div class="stack">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+    <h1>Meesho Sync</h1>
+    <a href="options.html" target="_blank" id="settings">Settings</a>
+  </div>
+
+  <div id="unpaired" class="stack" hidden>
+    <p class="muted">This Chrome profile is not paired with your Seller Desk server yet.</p>
+    <button class="btn" id="pair" type="button">Pair this browser</button>
+  </div>
+
+  <div id="paired" class="stack" hidden>
+    <div class="box">
+      <dl>
+        <dt>Firm</dt><dd id="firm"></dd>
+        <dt>Sheet tab</dt><dd id="tab"></dd>
+        <dt>Store id</dt><dd id="store"></dd>
+        <dt>Auto sync</dt><dd id="auto"></dd>
+      </dl>
+    </div>
+    <div class="box">
+      <h2>Last sync</h2>
+      <p id="last" class="muted">Not run yet.</p>
+    </div>
+    <div class="box" id="counts-box" hidden>
+      <h2>On the server</h2>
+      <p id="counts" class="muted"></p>
+    </div>
+    <p class="err" id="error" hidden></p>
+    <button class="btn" id="sync" type="button">Sync now</button>
+    <p class="muted" style="font-size:12px">Opens your Meesho panel pages in a background tab, reads them, and closes the tab. Nothing on Meesho is clicked or changed.</p>
+  </div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

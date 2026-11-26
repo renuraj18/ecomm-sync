@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meesho Sync settings</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { padding: 32px max(16px, env(safe-area-inset-left)); }
+  main { max-width: 520px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<main class="stack">
+  <h1>Meesho Sync</h1>
+  <p class="muted">Everything else (sheet, firms, pages to read, how often to sync) is set on your Seller Desk server's admin page. Here you only pair this Chrome profile with the server.</p>
+
+  <section class="box stack" id="paired-box" hidden>
+    <h2>Paired</h2>
+    <dl>
+      <dt>Server</dt><dd><code id="p-server"></code></dd>
+      <dt>Firm</dt><dd id="p-firm"></dd>
+      <dt>Browser name</dt><dd id="p-device"></dd>
+    </dl>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn secondary" id="admin-link" target="_blank" rel="noopener">Open admin page</a>
+      <button class="btn secondary" id="unpair" type="button">Unpair</button>
+    </div>
+  </section>
+
+  <form class="box stack" id="pair-form">
+    <h2 id="pair-title">Pair this browser</h2>
+    <p class="muted">On the admin page, open Browsers, pick the firm this Chrome profile is signed in to, and make a pairing code.</p>
+    <label>Server address <input id="server" type="url" placeholder="https://seller-desk-sync.your-name.workers.dev" required></label>
+    <label>Pairing code <input id="code" placeholder="ABCDE-12345" autocomplete="off" required></label>
+    <button class="btn" type="submit" id="pair-btn">Pair</button>
+    <p class="err" id="error" hidden></p>
+  </form>
+</main>
+<script src="options.js"></script>
+</body>
+</html>
