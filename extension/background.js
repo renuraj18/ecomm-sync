@@ -98,14 +98,73 @@ function flush() {
   return flushing;
 }
 
-async function notePage(url) {
-  const m = url.match(/\/fulfillment\/([A-Za-z0-9_-]+)\//) || url.match(/\/services\/([A-Za-z0-9_-]+)\//);
-  if (!m) return;
-  const { storeId, key, config } = await getState();
-  if (storeId === m[1]) return;
-  await setState({ storeId: m[1] });
+// Panel addresses carry the store id, e.g. /panel/v3/new/fulfillment/<store>/orders/pending.
+const STORE_PATTERNS = [
+  /\/fulfillment\/([A-Za-z0-9_-]{3,})(?:\/|$)/,
+  /\/services\/([A-Za-z0-9_-]{3,})(?:\/|$)/,
+  /\/panel\/v\d+\/new\/[a-z_-]+\/([A-Za-z0-9_-]{3,})(?:\/|$)/i,
+];
+const NOT_A_STORE = /^(orders?|returns?|claims?|inventory|home|root|dashboard|login|signin|catalog|payments?|settings|new)$/i;
+
+function storeFromUrl(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname !== "supplier.meesho.com") return null;
+    for (const re of STORE_PATTERNS) {
+      const m = u.pathname.match(re);
+      if (m && !NOT_A_STORE.test(m[1])) return m[1];
+    }
+  } catch {
+    /* not a URL */
+  }
+  return null;
+}
+
+async function rememberStore(storeId) {
+  const { storeId: known, key, config } = await getState();
+  if (known === storeId) return;
+  await setState({ storeId });
   if (key && config && !config.storeId) {
-    await serverFetch("/api/store", { method: "POST", body: JSON.stringify({ storeId: m[1] }) }).catch(() => {});
+    await serverFetch("/api/store", { method: "POST", body: JSON.stringify({ storeId }) }).catch(() => {});
+  }
+}
+
+async function notePage(url) {
+  const storeId = storeFromUrl(url);
+  if (storeId) await rememberStore(storeId);
+}
+
+/**
+ * Works out the store id without the person doing anything: first from any
+ * Meesho tab already open, then by opening the panel in a background tab and
+ * following where Meesho sends it.
+ */
+async function findStoreId() {
+  const open = await chrome.tabs.query({ url: "https://supplier.meesho.com/*" });
+  for (const t of open) {
+    const s = storeFromUrl(t.url || "");
+    if (s) return s;
+  }
+  const tab = await chrome.tabs.create({ url: PANEL + "/panel/v3/new/root/home", active: false });
+  try {
+    const deadline = Date.now() + 25_000;
+    let lastUrl = "";
+    while (Date.now() < deadline) {
+      await sleep(1000);
+      const t = await chrome.tabs.get(tab.id).catch(() => null);
+      if (!t) break;
+      lastUrl = t.url || t.pendingUrl || "";
+      const s = storeFromUrl(lastUrl);
+      if (s) return s;
+      const { storeId } = await getState(); // bridge.js may have reported it
+      if (storeId) return storeId;
+    }
+    if (/login|signin|auth/i.test(lastUrl)) {
+      throw new Error("Meesho is not signed in in this Chrome profile. Sign in to the supplier panel, then click Sync now.");
+    }
+    return null;
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {});
   }
 }
 
@@ -144,9 +203,15 @@ async function runSync(trigger) {
       const config = await refreshConfig();
       if (!config.active) throw new Error(`${config.firm} is paused on the admin page.`);
       const { storeId: seenStore } = await getState();
-      const storeId = config.storeId || seenStore;
+      let storeId = config.storeId || seenStore;
       if (!storeId) {
-        throw new Error("Open the Meesho supplier panel once in this Chrome profile so the extension can learn your store id.");
+        storeId = await findStoreId();
+        if (storeId) await rememberStore(storeId);
+      }
+      if (!storeId) {
+        throw new Error(
+          "Couldn't find your Meesho store id. Open the Meesho supplier panel's Orders page in this Chrome profile (reload it if it was already open), then click Sync now. Or enter the store id for this firm on the admin page under Firms.",
+        );
       }
       for (const page of config.pages) {
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
