@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ---------- stored state ---------- */
 
 async function getState() {
-  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync"]);
+  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync", "authError"]);
 }
 async function setState(patch) {
   await chrome.storage.local.set(patch);
@@ -23,10 +23,14 @@ async function serverFetch(path, init = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
-    await setState({ key: null });
-    throw new Error(data.error || "The server no longer accepts this browser. Pair it again.");
+    // Keep the key (the server may have been reset or be the wrong one); say so and offer to pair again.
+    const msg = data.error || "The server no longer accepts this browser. Pair it again.";
+    await setState({ authError: msg });
+    throw new Error(msg);
   }
   if (!res.ok) throw new Error(data.error || `Server error ${res.status}.`);
+  const { authError } = await chrome.storage.local.get("authError");
+  if (authError) await chrome.storage.local.remove("authError");
   return data;
 }
 

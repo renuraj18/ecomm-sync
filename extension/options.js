@@ -55,6 +55,7 @@ $("pair-form").addEventListener("submit", async (ev) => {
       config: null,
       lastSync: null,
     });
+    await chrome.storage.local.remove("authError");
     const r = await chrome.runtime.sendMessage({ type: "paired" });
     if (r && r.ok === false) throw new Error(r.error);
     $("code").value = "";

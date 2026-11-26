@@ -82,8 +82,10 @@ async function refresh() {
     $("counts").textContent = (counts || "No orders yet.") + ` · waiting for sheet: ${r.server.waitingForSheet}`;
     $("counts-box").hidden = false;
   }
-  $("error").hidden = !r.error;
-  $("error").textContent = r.error || "";
+  const err = r.error || r.state.authError || "";
+  $("error").hidden = !err;
+  $("error").textContent = err;
+  $("repair").hidden = !r.state.authError;
 }
 
 // Live updates while the popup is open.

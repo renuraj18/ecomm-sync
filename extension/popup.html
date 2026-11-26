@@ -22,7 +22,8 @@
   </div>
 
   <div id="unpaired" class="stack" hidden>
-    <p class="muted">This Chrome profile is not paired with your Ecomm Sync server yet.</p>
+    <p class="muted">This Chrome profile is not paired with your Ecomm Sync server. If it was paired before, the extension was probably removed and added again, which clears its settings.</p>
+    <p class="muted small">On the admin page, open Browsers and click <strong>New code</strong> on this profile's row (or make a new code), then enter it here.</p>
     <button class="btn" id="pair" type="button">Pair this browser</button>
   </div>
 
@@ -56,6 +57,7 @@
       <p id="counts" class="muted"></p>
     </div>
     <p class="err" id="error" hidden></p>
+    <p id="repair" hidden><a href="options.html" target="_blank">Pair again</a></p>
     <button class="btn" id="sync" type="button">Sync now</button>
     <button class="btn stop" id="stop" type="button" hidden>Stop</button>
     <p class="muted small" id="hint">Opens your Meesho panel pages in a background tab, reads them, and closes the tab. Nothing on Meesho is clicked or changed. You can close this window; the sync keeps going.</p>
