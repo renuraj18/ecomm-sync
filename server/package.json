@@ -1,13 +1,13 @@
 {
-  "name": "meesho-sheet-sync-server",
+  "name": "ecomm-sync-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:migrate:local": "wrangler d1 migrations apply seller-desk-sync --local",
-    "db:migrate:remote": "wrangler d1 migrations apply seller-desk-sync --remote",
+    "db:migrate:local": "wrangler d1 migrations apply ecomm-sync --local",
+    "db:migrate:remote": "wrangler d1 migrations apply ecomm-sync --remote",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

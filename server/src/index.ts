@@ -297,7 +297,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (req.method === "OPTIONS") return new Response(null, { status: 204 });
-      if (url.pathname === "/health") return json({ ok: true, service: "seller-desk-sync" });
+      if (url.pathname === "/health") return json({ ok: true, service: "ecomm-sync" });
       if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/") {
         return new Response(ADMIN_HTML, {
           headers: {

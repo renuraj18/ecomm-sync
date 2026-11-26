@@ -1,4 +1,4 @@
-// Background worker: gets its settings from the Seller Desk server, collects
+// Background worker: gets its settings from the Ecomm Sync server, collects
 // panel data from bridge.js, sends it to the server, and runs scheduled syncs
 // that open the configured panel pages in a background tab.
 

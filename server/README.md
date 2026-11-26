@@ -31,7 +31,7 @@ From the `server/` folder:
 ```bash
 pnpm install
 npx wrangler login
-npx wrangler d1 create seller-desk-sync
+npx wrangler d1 create ecomm-sync
 ```
 
 Copy the `database_id` it prints into `wrangler.jsonc`, then:
@@ -43,7 +43,7 @@ npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON < path/to/service-account.js
 pnpm deploy
 ```
 
-`ADMIN_TOKEN` is the admin page password; use a long random string (`openssl rand -hex 24` makes one). Wrangler prints the server address, for example `https://seller-desk-sync.<your-subdomain>.workers.dev`.
+`ADMIN_TOKEN` is the admin page password; use a long random string (`openssl rand -hex 24` makes one). Wrangler prints the server address, for example `https://ecomm-sync.<your-subdomain>.workers.dev`.
 
 ### 3. Admin page
 

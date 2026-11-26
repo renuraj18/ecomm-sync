@@ -1,4 +1,4 @@
-# Meesho Sheet Sync
+# ecomm-sync
 
 Keeps the Shanthi Tex & Key2Global order tracker Google Sheet up to date from the Meesho supplier panel.
 
