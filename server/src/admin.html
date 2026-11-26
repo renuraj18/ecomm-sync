@@ -65,7 +65,9 @@
   .toast.bad { background: var(--bad); color: #fff; }
   #login { max-width: 380px; margin: 12vh auto 0; }
   pre.raw { max-height: 420px; overflow: auto; background: var(--code); padding: 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .pages-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) auto; gap: 8px; margin-bottom: 8px; }
+  .pages-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) minmax(150px, auto) auto; gap: 8px; margin-bottom: 8px; }
+  .pages-head { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) minmax(150px, auto) auto; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  @media (max-width: 560px) { .pages-head { display: none; } }
   @media (max-width: 560px) { .pages-row { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
 </style>
@@ -209,9 +211,14 @@
             <label>Scroll tables to load all rows
               <select id="ext-scroll"><option value="1">Yes</option><option value="0">No</option></select>
             </label>
+            <label>Automatic full sync every (hours, 0 = never)
+              <input id="ext-full-hours" type="number" min="0" max="720" step="1" required>
+            </label>
           </div>
+          <p class="hint" style="margin-top:10px">Automatic syncs read recent orders only. When the last full sync is older than the hours above, the next automatic sync is a full one. The extension also has a Full sync button.</p>
           <h2 style="margin-top:18px">Panel pages</h2>
-          <p class="hint"><code>{store}</code> is replaced with the firm's Meesho store id.</p>
+          <p class="hint"><code>{store}</code> is replaced with the firm's Meesho store id. A full sync reads every page to the end. In a recent-orders sync, each page follows its <strong>Recent sync</strong> setting: <em>Read all</em> loads the whole list, <em>First screen only</em> catches orders that just moved there without scrolling through old ones, and <em>Full sync only</em> skips the page.</p>
+          <div class="pages-head" aria-hidden="true"><span>Name</span><span>Path</span><span>Recent sync</span><span></span></div>
           <div id="pages"></div>
           <div class="row" style="margin-top:8px">
             <button class="btn secondary small" id="add-page" type="button">Add page</button>
@@ -422,6 +429,7 @@
     // Extension
     var x = state.extension;
     $("#ext-minutes").value = x.autoSyncMinutes; $("#ext-wait").value = x.pageWaitSeconds; $("#ext-scroll").value = x.scrollPages ? "1" : "0";
+    $("#ext-full-hours").value = x.fullSyncEveryHours;
     var pages = $("#pages"); pages.replaceChildren();
     x.pages.forEach(function (p) { addPageRow(p); });
 
@@ -438,9 +446,16 @@
   }
 
   function addPageRow(p) {
+    var recent = el("select", { "aria-label": "Recent sync", "data-f": "recent" }, [
+      el("option", { value: "all", text: "Read all" }),
+      el("option", { value: "top", text: "First screen only" }),
+      el("option", { value: "skip", text: "Full sync only" })
+    ]);
+    recent.value = p && p.recent ? p.recent : "top";
     var row = el("div", { class: "pages-row" }, [
       el("input", { "aria-label": "Page name", value: p ? p.label : "", required: "", maxlength: "60", "data-f": "label" }),
       el("input", { "aria-label": "Page path", value: p ? p.path : "/panel/v3/new/fulfillment/{store}/", required: "", "data-f": "path" }),
+      recent,
       el("button", { class: "btn danger small", type: "button", text: "Remove", onclick: function () { row.remove(); } })
     ]);
     $("#pages").append(row);
@@ -495,11 +510,13 @@
   });
   $("#ext-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var pages = $all(".pages-row").map(function (r) { return { label: $('[data-f="label"]', r).value, path: $('[data-f="path"]', r).value }; });
+    var pages = $all(".pages-row").map(function (r) {
+      return { label: $('[data-f="label"]', r).value, path: $('[data-f="path"]', r).value, recent: $('[data-f="recent"]', r).value };
+    });
     act(ev.submitter, async function () {
       await api("PUT", "/settings", { extension: {
         autoSyncMinutes: Number($("#ext-minutes").value), pageWaitSeconds: Number($("#ext-wait").value),
-        scrollPages: $("#ext-scroll").value === "1", pages: pages } });
+        scrollPages: $("#ext-scroll").value === "1", fullSyncEveryHours: Number($("#ext-full-hours").value), pages: pages } });
       toast("Settings saved. Browsers pick them up on their next sync."); await load();
     });
   });

@@ -6,10 +6,21 @@ import { UserError } from "./errors.js";
  * except the server address and its pairing.
  */
 
+/**
+ * How a page is read in a "recent orders" sync:
+ * - all: read the whole list (scrolling to load every row)
+ * - top: read only the first screen, enough to catch orders that just moved there
+ * - skip: read only in a full sync
+ * A full sync always reads every page in full.
+ */
+export type RecentMode = "all" | "top" | "skip";
+export const RECENT_MODES: RecentMode[] = ["all", "top", "skip"];
+
 export interface PanelPage {
   label: string;
   /** Path on supplier.meesho.com. {store} is replaced with the firm's Meesho store id. */
   path: string;
+  recent: RecentMode;
 }
 
 export interface ExtensionSettings {
@@ -21,6 +32,8 @@ export interface ExtensionSettings {
   scrollPages: boolean;
   /** Open the pages in a background tab during a sync. */
   pages: PanelPage[];
+  /** An automatic sync is a full sync when the last full one is older than this. 0 = automatic syncs are always recent. */
+  fullSyncEveryHours: number;
 }
 
 export interface Firm {
@@ -34,18 +47,27 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
   autoSyncMinutes: 30,
   pageWaitSeconds: 8,
   scrollPages: true,
+  fullSyncEveryHours: 24,
   pages: [
-    { label: "Pending", path: "/panel/v3/new/fulfillment/{store}/orders/pending" },
-    { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship" },
-    { label: "Shipped", path: "/panel/v3/new/fulfillment/{store}/orders/shipped" },
-    { label: "Cancelled", path: "/panel/v3/new/fulfillment/{store}/orders/cancelled" },
-    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit" },
-    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery" },
-    { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered" },
-    { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost" },
-    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims" },
+    { label: "Pending", path: "/panel/v3/new/fulfillment/{store}/orders/pending", recent: "all" },
+    { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship", recent: "all" },
+    { label: "Shipped", path: "/panel/v3/new/fulfillment/{store}/orders/shipped", recent: "top" },
+    { label: "Cancelled", path: "/panel/v3/new/fulfillment/{store}/orders/cancelled", recent: "top" },
+    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit", recent: "top" },
+    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery", recent: "top" },
+    { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered", recent: "skip" },
+    { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost", recent: "skip" },
+    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "top" },
   ],
 };
+
+/** A sensible recent-sync setting for a page saved before the setting existed. */
+export function defaultRecentFor(path: string): RecentMode {
+  const p = path.toLowerCase();
+  if (/pending|ready-to-ship|readytoship/.test(p)) return "all";
+  if (/delivered|lost|disposed/.test(p)) return "skip";
+  return "top";
+}
 
 const now = () => new Date().toISOString();
 
@@ -80,7 +102,14 @@ export async function getSheetWrites(db: D1Database): Promise<boolean> {
 
 export async function getExtensionSettings(db: D1Database): Promise<ExtensionSettings> {
   const saved = await getSetting<Partial<ExtensionSettings>>(db, "extension");
-  return { ...DEFAULT_EXTENSION, ...(saved ?? {}) };
+  const merged = { ...DEFAULT_EXTENSION, ...(saved ?? {}) };
+  return {
+    ...merged,
+    pages: merged.pages.map((p) => ({
+      ...p,
+      recent: RECENT_MODES.includes(p.recent) ? p.recent : defaultRecentFor(p.path),
+    })),
+  };
 }
 
 /** Accepts a sheet link or a bare id. */
@@ -95,6 +124,10 @@ export function validateExtensionSettings(input: unknown): ExtensionSettings {
   const v = (input ?? {}) as Partial<ExtensionSettings>;
   const minutes = Number(v.autoSyncMinutes);
   const wait = Number(v.pageWaitSeconds);
+  const fullHours = v.fullSyncEveryHours === undefined ? DEFAULT_EXTENSION.fullSyncEveryHours : Number(v.fullSyncEveryHours);
+  if (!Number.isInteger(fullHours) || fullHours < 0 || fullHours > 720) {
+    throw new UserError("Full sync interval must be a whole number of hours from 0 to 720.");
+  }
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
     throw new UserError("Auto-sync minutes must be a whole number from 0 to 1440.");
   }
@@ -111,10 +144,23 @@ export function validateExtensionSettings(input: unknown): ExtensionSettings {
     if (!path.startsWith("/") || /\s/.test(path)) {
       throw new UserError(`Page "${label}" needs a path starting with / (no spaces).`);
     }
-    return { label: label.slice(0, 60), path: path.slice(0, 300) };
+    const recent = (p as Partial<PanelPage>)?.recent;
+    if (recent !== undefined && !RECENT_MODES.includes(recent)) {
+      throw new UserError(`Page "${label}": recent sync must be all, top or skip.`);
+    }
+    return { label: label.slice(0, 60), path: path.slice(0, 300), recent: recent ?? defaultRecentFor(path) };
   });
+  if (!pages.some((p) => p.recent !== "skip")) {
+    throw new UserError("At least one page must be read in a recent sync.");
+  }
   if (minutes !== 0 && minutes < 10) throw new UserError("Auto-sync can run at most every 10 minutes.");
-  return { autoSyncMinutes: minutes, pageWaitSeconds: wait, scrollPages: Boolean(v.scrollPages), pages };
+  return {
+    autoSyncMinutes: minutes,
+    pageWaitSeconds: wait,
+    scrollPages: Boolean(v.scrollPages),
+    fullSyncEveryHours: fullHours,
+    pages,
+  };
 }
 
 export async function saveSettings(

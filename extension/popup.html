@@ -39,7 +39,7 @@
 
     <div class="box" id="progress-box" hidden aria-live="polite">
       <div class="row">
-        <h2 style="margin:0">Syncing</h2>
+        <h2 style="margin:0" id="p-title">Syncing</h2>
         <span class="muted small" id="p-elapsed"></span>
       </div>
       <div class="bar" role="progressbar" aria-label="Sync progress" aria-valuemin="0" id="p-bar-wrap"><span id="p-bar"></span></div>
@@ -58,9 +58,13 @@
     </div>
     <p class="err" id="error" hidden></p>
     <p id="repair" hidden><a href="options.html" target="_blank">Pair again</a></p>
-    <button class="btn" id="sync" type="button">Sync now</button>
+    <div class="stack" id="sync-buttons" style="gap:6px">
+      <button class="btn" id="sync" type="button">Sync recent orders</button>
+      <button class="btn secondary" id="sync-full" type="button">Full sync</button>
+      <p class="muted small" id="full-note"></p>
+    </div>
     <button class="btn stop" id="stop" type="button" hidden>Stop</button>
-    <p class="muted small" id="hint">Opens your Meesho panel pages in a background tab, reads them, and closes the tab. Nothing on Meesho is clicked or changed. You can close this window; the sync keeps going.</p>
+    <p class="muted small" id="hint"><strong>Recent orders</strong> reads Pending and Ready to Ship in full and only the newest Shipped, Cancelled, returns and claims. <strong>Full sync</strong> reads every page to the end. Nothing on Meesho is clicked or changed, and you can close this window while it runs.</p>
   </div>
 </div>
 <script src="popup.js"></script>

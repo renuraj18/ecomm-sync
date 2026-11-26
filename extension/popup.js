@@ -24,7 +24,8 @@ function describeLast(last) {
   const pill = document.createElement("span");
   pill.className = "pill " + (last.ok ? "ok" : last.stopped ? "warn" : "bad");
   pill.textContent = last.ok ? "OK" : last.stopped ? "Stopped" : "Failed";
-  p.append(pill, ` ${when(last.at)} (${last.trigger})`);
+  const modeText = last.mode === "full" ? "full sync" : "recent orders";
+  p.append(pill, ` ${when(last.at)} · ${modeText} (${last.trigger === "schedule" ? "automatic" : "manual"})`);
   const detail = document.createElement("div");
   if (last.ok) {
     const s = last.sheet || {};
@@ -41,13 +42,14 @@ function describeLast(last) {
 function renderProgress() {
   const show = running && progress && progress.running;
   $("progress-box").hidden = !show;
-  $("sync").hidden = Boolean(show);
+  $("sync-buttons").hidden = Boolean(show);
   $("stop").hidden = !show;
   if (!show) {
     clearInterval(tick);
     tick = null;
     return;
   }
+  $("p-title").textContent = progress.mode === "full" ? "Full sync" : "Syncing recent orders";
   const total = progress.total || 0;
   const step = progress.step || 0;
   const pct = total ? Math.round(((step - 0.5) / total) * 100) : 5;
@@ -70,7 +72,11 @@ async function refresh() {
   $("firm").textContent = c.firm || r.state.firm || "—";
   $("tab").textContent = c.sheetTab || "—";
   $("store").textContent = c.storeId || r.state.storeId || "found on first sync";
-  $("auto").textContent = c.autoSyncMinutes ? `every ${c.autoSyncMinutes} min` : "off";
+  $("auto").textContent = c.autoSyncMinutes
+    ? `recent orders every ${c.autoSyncMinutes} min` +
+      (c.fullSyncEveryHours ? `, full sync every ${c.fullSyncEveryHours} h` : "")
+    : "off";
+  $("full-note").textContent = r.state.lastFullAt ? `Last full sync: ${when(r.state.lastFullAt)}` : "No full sync yet.";
   running = r.running;
   progress = (await chrome.storage.local.get("progress")).progress || null;
   renderProgress();
@@ -100,13 +106,17 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.lastSync) describeLast(changes.lastSync.newValue);
 });
 
-$("sync").addEventListener("click", async () => {
+async function startSync(mode) {
   $("sync").disabled = true;
-  await chrome.runtime.sendMessage({ type: "syncNow" });
+  $("sync-full").disabled = true;
+  await chrome.runtime.sendMessage({ type: "syncNow", mode });
   $("sync").disabled = false;
+  $("sync-full").disabled = false;
   running = true;
   await refresh();
-});
+}
+$("sync").addEventListener("click", () => startSync("recent"));
+$("sync-full").addEventListener("click", () => startSync("full"));
 
 $("stop").addEventListener("click", async () => {
   $("stop").disabled = true;

@@ -105,8 +105,10 @@ do_start() {
 
   say "Starting on port ${PORT}..."
   printf '\n----- start %s -----\n' "$(date '+%d-%b %H:%M:%S')" >>"${LOG_FILE}"
-  (cd "${SERVER}" && nohup pnpm exec wrangler dev --port "${PORT}" --local >>"${LOG_FILE}" 2>&1 &
-    echo $! >"${PID_FILE}")
+  # exec: the background job is the server itself, holding no handle on this
+  # script's output, so start returns cleanly even inside a pipe.
+  (cd "${SERVER}" && exec nohup pnpm exec wrangler dev --port "${PORT}" --local >>"${LOG_FILE}" 2>&1 </dev/null) &
+  echo $! >"${PID_FILE}"
 
   local i
   for i in $(seq 1 60); do

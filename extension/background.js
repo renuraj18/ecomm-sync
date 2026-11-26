@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ---------- stored state ---------- */
 
 async function getState() {
-  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync", "authError"]);
+  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync", "authError", "lastFullAt"]);
 }
 async function setState(patch) {
   await chrome.storage.local.set(patch);
@@ -240,22 +240,38 @@ async function setBadge(text, color) {
   if (color) await chrome.action.setBadgeBackgroundColor({ color });
 }
 
-async function runSync(trigger) {
+const MODE_LABEL = { recent: "Recent orders", full: "Full sync" };
+
+/**
+ * mode "recent": each page follows its recent-sync setting (all / top / skip).
+ * mode "full": every page is read to the end.
+ * mode "auto" (scheduled): full when the last full sync is older than
+ * fullSyncEveryHours, otherwise recent.
+ */
+async function runSync(trigger, requestedMode = "recent") {
   if (running) return running;
   running = (async () => {
     const started = new Date().toISOString();
     let tabId = null;
     const pagesDone = [];
+    let mode = requestedMode === "full" ? "full" : "recent";
     stopRequested = false;
     runOrdersSeen = 0;
     await chrome.storage.local.set({
-      progress: { running: true, trigger, startedAt: Date.now(), step: 0, total: 0, page: "", phase: "Starting…", ordersSeen: 0 },
+      progress: { running: true, trigger, mode, startedAt: Date.now(), step: 0, total: 0, page: "", phase: "Starting…", ordersSeen: 0 },
     });
     try {
       await setBadge("…", "#3c5f90");
       const config = await refreshConfig();
       checkStop();
       if (!config.active) throw new Error(`${config.firm} is paused on the admin page.`);
+      if (requestedMode === "auto") {
+        const { lastFullAt } = await getState();
+        const hours = Number(config.fullSyncEveryHours) || 0;
+        const due = hours > 0 && (!lastFullAt || Date.now() - Date.parse(lastFullAt) > hours * 3_600_000);
+        mode = due ? "full" : "recent";
+        await setProgress({ mode });
+      }
       const { storeId: seenStore } = await getState();
       let storeId = config.storeId || seenStore;
       if (!storeId) {
@@ -269,8 +285,12 @@ async function runSync(trigger) {
         );
       }
       const priceSkus = config.priceSearchPath && Array.isArray(config.priceLookups) ? config.priceLookups : [];
-      const total = config.pages.length + priceSkus.length;
-      for (const [i, page] of config.pages.entries()) {
+      // In a recent sync, pages set to "skip" are left for the full sync.
+      const pages = config.pages
+        .map((p) => ({ ...p, how: mode === "full" ? "all" : p.recent || "top" }))
+        .filter((p) => p.how !== "skip");
+      const total = pages.length + priceSkus.length;
+      for (const [i, page] of pages.entries()) {
         checkStop();
         await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
@@ -288,8 +308,18 @@ async function runSync(trigger) {
         if (!tab.url || !tab.url.startsWith(PANEL + "/panel")) {
           throw new Error("Meesho is not signed in in this Chrome profile. Sign in to the supplier panel and sync again.");
         }
-        await setProgress({ phase: config.scrollPages ? "Reading page (scrolling to load all rows)…" : "Reading page…" });
-        if (config.scrollPages) {
+        const scroll = config.scrollPages && page.how === "all";
+        await setProgress({
+          phase:
+            page.how === "top"
+              ? "Reading the first screen (newest orders)…"
+              : scroll
+                ? "Reading page (scrolling to load all rows)…"
+                : "Reading page…",
+        });
+        if (page.how === "top") {
+          await wait(Math.min(config.pageWaitSeconds, 6) * 1000);
+        } else if (scroll) {
           const scrolled = chrome.tabs
             .sendMessage(tabId, { type: "scroll", seconds: config.pageWaitSeconds })
             .catch(() => sleep(config.pageWaitSeconds * 1000));
@@ -314,7 +344,7 @@ async function runSync(trigger) {
       for (const [i, sku] of priceSkus.entries()) {
         checkStop();
         await setProgress({
-          step: config.pages.length + i + 1,
+          step: pages.length + i + 1,
           total,
           page: `Looking up prices ${i + 1} of ${priceSkus.length}`,
           phase: sku,
@@ -345,8 +375,8 @@ async function runSync(trigger) {
       checkStop();
       await setProgress({ phase: "Writing to the Google Sheet…" });
       const sheet = await serverFetch("/api/sync", { method: "POST" });
-      const lastSync = { at: started, trigger, ok: true, pages: pagesDone, sent, sheet };
-      await setState({ lastSync });
+      const lastSync = { at: started, trigger, mode, ok: true, pages: pagesDone, sent, sheet };
+      await setState(mode === "full" ? { lastSync, lastFullAt: started } : { lastSync });
       await setBadge("", null);
       return lastSync;
     } catch (e) {
@@ -357,6 +387,7 @@ async function runSync(trigger) {
         const lastSync = {
           at: started,
           trigger,
+          mode,
           ok: false,
           stopped: true,
           pages: pagesDone,
@@ -367,7 +398,7 @@ async function runSync(trigger) {
         await setBadge("", null);
         return lastSync;
       }
-      const lastSync = { at: started, trigger, ok: false, pages: pagesDone, error: e.message };
+      const lastSync = { at: started, trigger, mode, ok: false, pages: pagesDone, error: e.message };
       await setState({ lastSync });
       await setBadge("!", "#b42318");
       return lastSync;
@@ -401,7 +432,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // The rest come from the popup and settings page only.
   if (sender.id !== chrome.runtime.id || sender.tab) return false;
   if (msg.type === "syncNow") {
-    runSync("manual"); // the popup follows progress through storage
+    runSync("manual", msg.mode === "full" ? "full" : "recent"); // the popup follows progress through storage
     reply({ started: true });
     return false;
   }
@@ -435,7 +466,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "auto-sync") runSync("schedule");
+  if (alarm.name === "auto-sync") runSync("schedule", "auto");
   if (alarm.name === "config") refreshConfig().catch(() => {});
 });
 
