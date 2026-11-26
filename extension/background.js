@@ -71,6 +71,7 @@ async function addCapture(c) {
 }
 
 let flushing = Promise.resolve({ stored: 0, ordersSeen: 0 });
+let runOrdersSeen = 0; // order lines the server found during the current sync
 function flush() {
   flushing = flushing.then(async () => {
     const totals = { stored: 0, ordersSeen: 0, ordersChanged: 0 };
@@ -88,6 +89,10 @@ function flush() {
         totals.stored += r.stored || 0;
         totals.ordersSeen += r.ordersSeen || 0;
         totals.ordersChanged += r.ordersChanged || 0;
+        if (running) {
+          runOrdersSeen += r.ordersSeen || 0;
+          await setProgress({ ordersSeen: runOrdersSeen });
+        }
       } catch (e) {
         queue.unshift(...batch);
         throw e;
@@ -150,7 +155,7 @@ async function findStoreId() {
     const deadline = Date.now() + 25_000;
     let lastUrl = "";
     while (Date.now() < deadline) {
-      await sleep(1000);
+      await wait(1000);
       const t = await chrome.tabs.get(tab.id).catch(() => null);
       if (!t) break;
       lastUrl = t.url || t.pendingUrl || "";
@@ -171,6 +176,33 @@ async function findStoreId() {
 /* ---------- sync run ---------- */
 
 let running = null;
+let stopRequested = false;
+
+class Stopped extends Error {
+  constructor() {
+    super("Stopped.");
+  }
+}
+
+function checkStop() {
+  if (stopRequested) throw new Stopped();
+}
+
+/** A wait that ends early when Stop is pressed. */
+async function wait(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    checkStop();
+    await sleep(Math.min(250, end - Date.now()));
+  }
+  checkStop();
+}
+
+/** Progress the popup shows while a sync runs (kept in storage so the popup can reopen any time). */
+async function setProgress(patch) {
+  const { progress } = await chrome.storage.local.get("progress");
+  await chrome.storage.local.set({ progress: { ...(progress || {}), ...patch, updatedAt: Date.now() } });
+}
 // During a sync: the data calls each panel page makes (addresses only), sent
 // to the server so missing data (e.g. returns) can be traced to its source.
 let syncTabId = null;
@@ -187,12 +219,14 @@ function waitForLoad(tabId, timeoutMs) {
     const done = () => {
       chrome.tabs.onUpdated.removeListener(listener);
       clearTimeout(timer);
+      clearInterval(poll);
       resolve();
     };
     const listener = (id, info) => {
       if (id === tabId && info.status === "complete") done();
     };
     const timer = setTimeout(done, timeoutMs);
+    const poll = setInterval(() => stopRequested && done(), 250);
     chrome.tabs.onUpdated.addListener(listener);
   });
 }
@@ -208,13 +242,20 @@ async function runSync(trigger) {
     const started = new Date().toISOString();
     let tabId = null;
     const pagesDone = [];
+    stopRequested = false;
+    runOrdersSeen = 0;
+    await chrome.storage.local.set({
+      progress: { running: true, trigger, startedAt: Date.now(), step: 0, total: 0, page: "", phase: "Starting…", ordersSeen: 0 },
+    });
     try {
       await setBadge("…", "#3c5f90");
       const config = await refreshConfig();
+      checkStop();
       if (!config.active) throw new Error(`${config.firm} is paused on the admin page.`);
       const { storeId: seenStore } = await getState();
       let storeId = config.storeId || seenStore;
       if (!storeId) {
+        await setProgress({ phase: "Finding your Meesho store id…" });
         storeId = await findStoreId();
         if (storeId) await rememberStore(storeId);
       }
@@ -223,7 +264,10 @@ async function runSync(trigger) {
           "Couldn't find your Meesho store id. Open the Meesho supplier panel's Orders page in this Chrome profile (reload it if it was already open), then click Sync now. Or enter the store id for this firm on the admin page under Firms.",
         );
       }
-      for (const page of config.pages) {
+      const total = config.pages.length;
+      for (const [i, page] of config.pages.entries()) {
+        checkStop();
+        await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
         pageCalls = [];
         if (tabId === null) {
@@ -234,17 +278,21 @@ async function runSync(trigger) {
         }
         syncTabId = tabId;
         await waitForLoad(tabId, 30_000);
+        checkStop();
         const tab = await chrome.tabs.get(tabId);
         if (!tab.url || !tab.url.startsWith(PANEL + "/panel")) {
           throw new Error("Meesho is not signed in in this Chrome profile. Sign in to the supplier panel and sync again.");
         }
+        await setProgress({ phase: config.scrollPages ? "Reading page (scrolling to load all rows)…" : "Reading page…" });
         if (config.scrollPages) {
-          await chrome.tabs
+          const scrolled = chrome.tabs
             .sendMessage(tabId, { type: "scroll", seconds: config.pageWaitSeconds })
             .catch(() => sleep(config.pageWaitSeconds * 1000));
-          await sleep(1500);
+          // Stop ends the wait even while the page is still scrolling.
+          await Promise.race([scrolled, wait(config.pageWaitSeconds * 1000 + 5000).catch(() => {})]);
+          await wait(1500);
         } else {
-          await sleep(config.pageWaitSeconds * 1000);
+          await wait(config.pageWaitSeconds * 1000);
         }
         pagesDone.push(page.label);
         const after = await chrome.tabs.get(tabId).catch(() => null);
@@ -254,15 +302,35 @@ async function runSync(trigger) {
           text: JSON.stringify({ requestsSeen: pageCalls, page: page.label, at: new Date().toISOString().slice(0, 16) }),
         });
       }
-      await sleep(3000); // let the last responses arrive
+      await setProgress({ phase: "Sending data to the server…" });
+      await wait(3000); // let the last responses arrive
       clearTimeout(flushTimer);
       const sent = await flush();
+      checkStop();
+      await setProgress({ phase: "Writing to the Google Sheet…" });
       const sheet = await serverFetch("/api/sync", { method: "POST" });
       const lastSync = { at: started, trigger, ok: true, pages: pagesDone, sent, sheet };
       await setState({ lastSync });
       await setBadge("", null);
       return lastSync;
     } catch (e) {
+      if (e instanceof Stopped) {
+        // Keep what was already read; skip the sheet write.
+        clearTimeout(flushTimer);
+        const sent = await flush().catch(() => null);
+        const lastSync = {
+          at: started,
+          trigger,
+          ok: false,
+          stopped: true,
+          pages: pagesDone,
+          sent,
+          error: `Stopped by you after ${pagesDone.length} page${pagesDone.length === 1 ? "" : "s"}. What was read is saved on the server; the sheet wasn't written.`,
+        };
+        await setState({ lastSync });
+        await setBadge("", null);
+        return lastSync;
+      }
       const lastSync = { at: started, trigger, ok: false, pages: pagesDone, error: e.message };
       await setState({ lastSync });
       await setBadge("!", "#b42318");
@@ -271,6 +339,8 @@ async function runSync(trigger) {
       if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
       syncTabId = null;
       running = null;
+      stopRequested = false;
+      await setProgress({ running: false, phase: "" });
     }
   })();
   return running;
@@ -295,8 +365,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // The rest come from the popup and settings page only.
   if (sender.id !== chrome.runtime.id || sender.tab) return false;
   if (msg.type === "syncNow") {
-    runSync("manual").then(reply);
-    return true;
+    runSync("manual"); // the popup follows progress through storage
+    reply({ started: true });
+    return false;
+  }
+  if (msg.type === "stop") {
+    if (running) stopRequested = true;
+    reply({ stopping: Boolean(running) });
+    return false;
   }
   if (msg.type === "paired") {
     refreshConfig().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));

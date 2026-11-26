@@ -4,11 +4,19 @@
 <meta charset="utf-8">
 <title>Meesho Sync</title>
 <link rel="stylesheet" href="ui.css">
-<style>body { width: 320px; padding: 14px; }</style>
+<style>
+  body { width: 320px; padding: 14px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) { .bar > span { transition: width .4s ease; } }
+  .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .btn.stop { background: transparent; border-color: var(--bad); color: var(--bad); }
+  .small { font-size: 12px; }
+</style>
 </head>
 <body>
 <div class="stack">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+  <div class="row">
     <h1>Meesho Sync</h1>
     <a href="options.html" target="_blank" id="settings">Settings</a>
   </div>
@@ -27,7 +35,19 @@
         <dt>Auto sync</dt><dd id="auto"></dd>
       </dl>
     </div>
-    <div class="box">
+
+    <div class="box" id="progress-box" hidden aria-live="polite">
+      <div class="row">
+        <h2 style="margin:0">Syncing</h2>
+        <span class="muted small" id="p-elapsed"></span>
+      </div>
+      <div class="bar" role="progressbar" aria-label="Sync progress" aria-valuemin="0" id="p-bar-wrap"><span id="p-bar"></span></div>
+      <p id="p-page"></p>
+      <p class="muted small" id="p-phase"></p>
+      <p class="muted small" id="p-orders"></p>
+    </div>
+
+    <div class="box" id="last-box">
       <h2>Last sync</h2>
       <p id="last" class="muted">Not run yet.</p>
     </div>
@@ -37,7 +57,8 @@
     </div>
     <p class="err" id="error" hidden></p>
     <button class="btn" id="sync" type="button">Sync now</button>
-    <p class="muted" style="font-size:12px">Opens your Meesho panel pages in a background tab, reads them, and closes the tab. Nothing on Meesho is clicked or changed.</p>
+    <button class="btn stop" id="stop" type="button" hidden>Stop</button>
+    <p class="muted small" id="hint">Opens your Meesho panel pages in a background tab, reads them, and closes the tab. Nothing on Meesho is clicked or changed. You can close this window; the sync keeps going.</p>
   </div>
 </div>
 <script src="popup.js"></script>
