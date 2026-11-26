@@ -268,7 +268,8 @@ async function runSync(trigger) {
           "Couldn't find your Meesho store id. Open the Meesho supplier panel's Orders page in this Chrome profile (reload it if it was already open), then click Sync now. Or enter the store id for this firm on the admin page under Firms.",
         );
       }
-      const total = config.pages.length;
+      const priceSkus = config.priceSearchPath && Array.isArray(config.priceLookups) ? config.priceLookups : [];
+      const total = config.pages.length + priceSkus.length;
       for (const [i, page] of config.pages.entries()) {
         checkStop();
         await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
@@ -306,6 +307,37 @@ async function runSync(trigger) {
           text: JSON.stringify({ requestsSeen: pageCalls, page: page.label, at: new Date().toISOString().slice(0, 16) }),
         });
       }
+
+      // Meesho's order lists carry no price, so read it from the inventory
+      // search page for each SKU the server is still missing a price for.
+      const looked = [];
+      for (const [i, sku] of priceSkus.entries()) {
+        checkStop();
+        await setProgress({
+          step: config.pages.length + i + 1,
+          total,
+          page: `Looking up prices ${i + 1} of ${priceSkus.length}`,
+          phase: sku,
+        });
+        const url =
+          PANEL +
+          config.priceSearchPath.replace("{store}", encodeURIComponent(storeId)).replace("{sku}", encodeURIComponent(sku));
+        if (tabId === null) {
+          const tab = await chrome.tabs.create({ url, active: false });
+          tabId = tab.id;
+        } else {
+          await chrome.tabs.update(tabId, { url });
+        }
+        syncTabId = tabId;
+        await waitForLoad(tabId, 30_000);
+        await wait(Math.min(config.pageWaitSeconds, 5) * 1000);
+        looked.push(sku);
+      }
+      if (looked.length) {
+        await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: looked }) }).catch(() => {});
+        pagesDone.push(`${looked.length} price lookups`);
+      }
+
       await setProgress({ phase: "Sending data to the server…" });
       await wait(3000); // let the last responses arrive
       clearTimeout(flushTimer);

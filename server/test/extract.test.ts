@@ -163,6 +163,23 @@ describe("extract", () => {
     expect(prices).toContainEqual({ sku: "KOLAM-PINK", size: "Free Size", price: 799 });
   });
 
+  it("reads Meesho's real inventory list, where empty values are the text None", () => {
+    // Shape recorded from /api/services/catalogManagement/fetchAllStockV2Catalogs.
+    const body = parseJsonSafe(`{"catalogs": [{"id": "624670757", "category": "Shirts", "name": "Pretty Graceful Men Shirts",
+      "products": [
+        {"id": "1169485485", "style_id": "3ylgo-aDuVCq1Es014", "sku_id": "None", "name": "Pure cotton shirt ",
+         "variation": "S", "inventory": "10", "selling_price": "1699", "meesho_price": "1699", "meesho_wdrp_price": "1671",
+         "transfer_price": "None"},
+        {"id": "1169485486", "style_id": "3ylgo-bbb", "sku_id": "VS-FS-09-BLUSH", "name": "Vesti shirt",
+         "variation": "XL", "meesho_price": "700"}
+      ]}], "pagination": {"page_size": "10", "total_results": "348"}}`);
+    const { prices } = extract(body, "https://supplier.meesho.com/panel/v3/new/services/abc/inventory");
+    expect(prices).toContainEqual({ sku: "3ylgo-aDuVCq1Es014", size: "S", price: 1699 });
+    expect(prices).toContainEqual({ sku: "VS-FS-09-BLUSH", size: "XL", price: 700 });
+    expect(prices).toContainEqual({ sku: "3ylgo-bbb", size: "XL", price: 700 });
+    expect(prices.some((p) => p.sku === "None")).toBe(false);
+  });
+
   it("ignores responses without orders", () => {
     expect(extract({ user: { id: 1, name: "x" } }, `${PANEL}/orders/pending`).patches).toHaveLength(0);
   });

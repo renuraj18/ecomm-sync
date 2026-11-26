@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ecomm Sync – Meesho",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Sends your Meesho supplier panel orders, returns and claims to your Ecomm Sync server, which writes them to your Google Sheet.",
   "minimum_chrome_version": "111",
   "permissions": ["storage", "alarms"],

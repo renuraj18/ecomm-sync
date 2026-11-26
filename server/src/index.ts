@@ -60,6 +60,26 @@ async function body<T>(req: Request): Promise<T> {
 
 /* ---------------- extension API ---------------- */
 
+const PRICE_LOOKUPS_PER_SYNC = 30;
+const PRICE_RETRY_HOURS = 24;
+
+/**
+ * SKUs of this firm's orders that still have no price, open orders first,
+ * leaving out ones searched in the last day (Meesho may not list them).
+ */
+async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
+  const since = new Date(Date.now() - PRICE_RETRY_HOURS * 3_600_000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
+     WHERE o.firm = ?1 AND o.price IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
+       AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
+     GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
+  )
+    .bind(firm, since, PRICE_LOOKUPS_PER_SYNC)
+    .all<{ sku: string }>();
+  return results.map((r) => r.sku);
+}
+
 async function extensionConfig(env: Env, device: Device) {
   const firm = await getFirm(env.DB, device.firm);
   const settings = await getExtensionSettings(env.DB);
@@ -70,6 +90,9 @@ async function extensionConfig(env: Env, device: Device) {
     storeId: firm?.storeId ?? null,
     active: firm?.active ?? false,
     ...settings,
+    /** Opened during a sync to read Meesho prices; {store} and {sku} are filled in. */
+    priceSearchPath: "/panel/v3/new/services/{store}/inventory/search?query={sku}&type=product",
+    priceLookups: await skusNeedingPrice(env, device.firm),
   };
 }
 
@@ -159,6 +182,22 @@ async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Res
     const { storeId } = await body<{ storeId?: string }>(req);
     if (storeId) await rememberStoreId(env.DB, device.firm, storeId);
     return json({ ok: true });
+  }
+  if (url.pathname === "/api/price-lookups" && req.method === "POST") {
+    const { skus } = await body<{ skus?: unknown }>(req);
+    const list = Array.isArray(skus) ? skus.filter((s): s is string => typeof s === "string").slice(0, 100) : [];
+    const at = new Date().toISOString();
+    if (list.length) {
+      await env.DB.batch(
+        list.map((sku) =>
+          env.DB.prepare(
+            `INSERT INTO price_lookups (firm, sku, tried_at) VALUES (?, ?, ?)
+             ON CONFLICT (firm, sku) DO UPDATE SET tried_at = excluded.tried_at`,
+          ).bind(device.firm, sku.slice(0, 120), at),
+        ),
+      );
+    }
+    return json({ recorded: list.length });
   }
   if (url.pathname === "/api/capture" && req.method === "POST") return handleCapture(req, env, device);
   if (url.pathname === "/api/sync" && req.method === "POST") return json(await syncFirm(env, device.firm, "extension"));

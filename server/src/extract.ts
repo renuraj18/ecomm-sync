@@ -158,6 +158,8 @@ function flatten(obj: Record<string, unknown>, out: Fields = new Map(), depth = 
   const nested: Record<string, unknown>[] = [];
   for (const [k, v] of Object.entries(obj)) {
     if (v === null || v === undefined) continue;
+    // Meesho writes empty values as the text "None".
+    if (typeof v === "string" && /^(none|null|undefined)$/i.test(v.trim())) continue;
     if (typeof v === "object") {
       if (!Array.isArray(v) && depth < 3) nested.push(v as Record<string, unknown>);
       continue;
@@ -297,10 +299,17 @@ function extractPrices(body: unknown): PricePatch[] {
     }
     const own = flatten(node as Record<string, unknown>);
     const merged: Fields = new Map([...ctx, ...own]);
-    const sku = str(pick(merged, KEYS.sku));
     const price = num(pick(own, ["meeshoprice", "supplierprice", "sellingprice", "price"]));
-    if (sku && price !== null && price > 0) {
-      out.push({ sku, size: str(pick(own, KEYS.size)) ?? "", price });
+    if (price !== null && price > 0) {
+      // Orders show the seller's SKU when there is one, else Meesho's style id
+      // (e.g. 3ylgo-…), so keep the price under both.
+      const ids = new Set(
+        [str(pick(merged, KEYS.sku)), str(pick(merged, ["styleid", "productstyleid"]))].filter(
+          (x): x is string => Boolean(x),
+        ),
+      );
+      const size = str(pick(own, KEYS.size)) ?? "";
+      for (const sku of ids) out.push({ sku, size, price });
     }
     for (const v of Object.values(node as Record<string, unknown>)) {
       if (v && typeof v === "object") walk(v, merged, depth + 1);
