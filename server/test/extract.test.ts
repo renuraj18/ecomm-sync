@@ -119,6 +119,43 @@ describe("extract", () => {
     });
   });
 
+  it("reads Meesho's real orders list (Ready to Ship)", () => {
+    // Shape recorded from the panel's /api/fulfillment/orders response.
+    const body = parseJsonSafe(`{"total_count": 9, "cursor": "x", "data": [{
+      "shipment_type": "forward", "id": "357068908288065344_1_FORWARD", "sub_order_num": "357068908288065344_1",
+      "name": "High Quality Elephant Soft Silk Saree", "quantity": "1", "variation": "Free Size",
+      "product_sku": "1249119229_12", "product_id": "5F4F2D9B0B", "expected_dispatch_date_iso": "2026-11-26",
+      "sla_status": "breaching_soon", "is_express": "False", "label": "Downloaded" }]}`);
+    const { patches } = extract(body, `${PANEL}/orders/ready-to-ship`);
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({
+      subOrderId: "357068908288065344_1",
+      sku: "1249119229_12",
+      size: "Free Size",
+      qty: 1,
+      dispatchDate: "26-Nov-2026",
+      status: "Ready to Ship",
+      breaching: true,
+      adOrder: false,
+    });
+  });
+
+  it("reads Meesho's real claims list without taking the ticket date as the order date", () => {
+    const body = parseJsonSafe(`{"data": [{
+      "product": {"name": "Elegant Luxury Soft Silk Saree", "sku": "LSS-SKS-MC-004", "quantity": "1", "variation": "Free Size"},
+      "issue": "I have received used product as return", "order_num": "345016650220249472",
+      "sub_order_num": "345016650220249472_1", "awb_num": "1490711975458971", "ticket_status": "Rejected",
+      "ticket_id": "793876225282", "created_date": "2026-11-05T16:27:06" }]}`);
+    const p = extract(body, `${PANEL}/claims`).patches[0]!;
+    expect(p).toMatchObject({
+      subOrderId: "345016650220249472_1",
+      sku: "LSS-SKS-MC-004",
+      status: "Claim rejected",
+      claimStatus: "Rejected (ticket 793876225282)",
+      orderDate: null,
+    });
+  });
+
   it("reads prices on inventory pages", () => {
     const body = { catalogs: [{ supplier_sku: "KOLAM-PINK", variations: [{ variation: "Free Size", meesho_price: 799 }] }] };
     const { prices, patches } = extract(body, "https://supplier.meesho.com/panel/v3/new/services/x/inventory/search");

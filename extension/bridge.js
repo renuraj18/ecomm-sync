@@ -13,8 +13,16 @@
   window.addEventListener("message", (ev) => {
     if (ev.source !== window || ev.origin !== location.origin) return;
     const d = ev.data;
-    if (!d || d.__sellerDesk !== "capture" || typeof d.text !== "string") return;
-    send({ type: "capture", pageUrl: location.href, apiUrl: d.apiUrl, text: d.text });
+    if (!d) return;
+    if (d.__sellerDesk === "capture" && typeof d.text === "string") {
+      send({ type: "capture", pageUrl: location.href, apiUrl: d.apiUrl, text: d.text });
+    } else if (d.__sellerDesk === "seen" && typeof d.path === "string") {
+      send({
+        type: "seen",
+        pageUrl: location.href,
+        call: { host: d.host, path: d.path, method: d.method, status: d.status, via: d.via, type: d.type, size: d.size, json: d.json, relevant: d.relevant },
+      });
+    }
   });
 
   let lastUrl = "";

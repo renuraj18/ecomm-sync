@@ -108,6 +108,7 @@ const KEYS = {
     "dispatchdate",
     "dispatchby",
     "dispatchbydate",
+    "expecteddispatchdateiso", // Meesho orders list
     "expecteddispatchdate",
     "slabreachdate",
     "sladate",
@@ -237,7 +238,8 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     size: str(pick(f, KEYS.size)),
     qty: num(pick(f, KEYS.qty)),
     price: num(pick(f, KEYS.price)),
-    orderDate: normalizeDate(pick(f, KEYS.orderDate)),
+    // On claims and returns, "created" dates belong to the ticket or the return, not the order.
+    orderDate: page.kind === "orders" || page.kind === "other" ? normalizeDate(pick(f, KEYS.orderDate)) : null,
     dispatchDate: normalizeDate(pick(f, KEYS.dispatch)),
     courier: str(pick(f, KEYS.courier)),
     awb: str(pick(f, KEYS.awb)),

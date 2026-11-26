@@ -171,6 +171,16 @@ async function findStoreId() {
 /* ---------- sync run ---------- */
 
 let running = null;
+// During a sync: the data calls each panel page makes (addresses only), sent
+// to the server so missing data (e.g. returns) can be traced to its source.
+let syncTabId = null;
+let pageCalls = [];
+
+function noteCall(tabId, call) {
+  if (tabId !== syncTabId || pageCalls.length > 300) return;
+  const key = `${call.method} ${call.host}${call.path}`;
+  if (!pageCalls.some((c) => `${c.method} ${c.host}${c.path}` === key)) pageCalls.push(call);
+}
 
 function waitForLoad(tabId, timeoutMs) {
   return new Promise((resolve) => {
@@ -215,12 +225,14 @@ async function runSync(trigger) {
       }
       for (const page of config.pages) {
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
+        pageCalls = [];
         if (tabId === null) {
           const tab = await chrome.tabs.create({ url, active: false });
           tabId = tab.id;
         } else {
           await chrome.tabs.update(tabId, { url });
         }
+        syncTabId = tabId;
         await waitForLoad(tabId, 30_000);
         const tab = await chrome.tabs.get(tabId);
         if (!tab.url || !tab.url.startsWith(PANEL + "/panel")) {
@@ -235,6 +247,12 @@ async function runSync(trigger) {
           await sleep(config.pageWaitSeconds * 1000);
         }
         pagesDone.push(page.label);
+        const after = await chrome.tabs.get(tabId).catch(() => null);
+        await addCapture({
+          pageUrl: (after && after.url) || url,
+          apiUrl: "extension:requests-seen",
+          text: JSON.stringify({ requestsSeen: pageCalls, page: page.label, at: new Date().toISOString().slice(0, 16) }),
+        });
       }
       await sleep(3000); // let the last responses arrive
       clearTimeout(flushTimer);
@@ -251,6 +269,7 @@ async function runSync(trigger) {
       return lastSync;
     } finally {
       if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
+      syncTabId = null;
       running = null;
     }
   })();
@@ -263,6 +282,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || typeof msg !== "object") return false;
   if (msg.type === "capture" && sender.tab && typeof msg.text === "string") {
     if (typeof msg.pageUrl === "string" && msg.pageUrl.startsWith(PANEL + "/")) addCapture(msg);
+    return false;
+  }
+  if (msg.type === "seen" && sender.tab && msg.call && typeof msg.call.path === "string") {
+    noteCall(sender.tab.id, msg.call);
     return false;
   }
   if (msg.type === "page" && sender.tab && typeof msg.url === "string") {

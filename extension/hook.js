@@ -41,11 +41,31 @@
     return out;
   }
 
-  function handle(apiUrl, text) {
-    if (typeof text !== "string" || text.length < 20 || text.length > MAX_CHARS) return;
-    const first = text.trimStart()[0];
-    if (first !== "{" && first !== "[") return;
-    if (!RELEVANT.test(text)) return;
+  // Panel settings and housekeeping calls that never hold orders: not worth storing.
+  const SKIP = /\/supplier\/config|prefetch-supply-data|fetchLabelDownloadHistory|fetchClaimsOverview|\/notifications?\b|\/analytics|\/events?\b|\/log(ging)?\b/i;
+
+  // Address only (no query string, no contents), so the server can show which calls a page makes.
+  function seen(apiUrl, info) {
+    try {
+      const u = new URL(apiUrl, location.href);
+      if (/\.(js|css|png|jpe?g|gif|svg|webp|woff2?|ico|map)$/i.test(u.pathname)) return;
+      window.postMessage(
+        { __sellerDesk: "seen", host: u.hostname, path: u.pathname.slice(0, 200), ...info },
+        location.origin,
+      );
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function handle(apiUrl, text, info) {
+    const size = typeof text === "string" ? text.length : 0;
+    const first = size ? text.trimStart()[0] : "";
+    const json = first === "{" || first === "[";
+    const relevant = json && RELEVANT.test(text);
+    seen(apiUrl, { ...info, size, json, relevant });
+    if (!isMeesho(apiUrl) || !relevant || size < 20 || size > MAX_CHARS) return;
+    if (SKIP.test(String(apiUrl))) return;
     const parsed = parseSafe(text);
     if (parsed === undefined) return;
     window.postMessage(
@@ -60,8 +80,12 @@
     try {
       const url = res.url || (args[0] && args[0].url) || String(args[0]);
       const type = res.headers.get("content-type") || "";
-      if (isMeesho(url) && (type.includes("json") || type.includes("text"))) {
-        res.clone().text().then((t) => handle(url, t)).catch(() => {});
+      const method = (args[1] && args[1].method) || (args[0] && args[0].method) || "GET";
+      const info = { via: "fetch", method: String(method).toUpperCase(), status: res.status, type: type.slice(0, 60) };
+      if (type.includes("json") || type.includes("text")) {
+        res.clone().text().then((t) => handle(url, t, info)).catch(() => {});
+      } else {
+        seen(url, { ...info, size: 0 });
       }
     } catch {
       /* never break the panel */
@@ -73,6 +97,7 @@
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     this.__sdUrl = url;
+    this.__sdMethod = method;
     return origOpen.call(this, method, url, ...rest);
   };
   XMLHttpRequest.prototype.send = function (...args) {
@@ -80,9 +105,17 @@
       this.addEventListener("load", () => {
         try {
           const url = this.responseURL || this.__sdUrl;
-          if (!isMeesho(url)) return;
-          if (this.responseType === "" || this.responseType === "text") handle(url, this.responseText);
-          else if (this.responseType === "json" && this.response) handle(url, JSON.stringify(this.response));
+          const info = {
+            via: "xhr:" + (this.responseType || "text"),
+            method: String(this.__sdMethod || "GET").toUpperCase(),
+            status: this.status,
+            type: (this.getResponseHeader("content-type") || "").slice(0, 60),
+          };
+          if (this.responseType === "" || this.responseType === "text") handle(url, this.responseText, info);
+          else if (this.responseType === "json" && this.response) handle(url, JSON.stringify(this.response), info);
+          else if (this.responseType === "blob" && this.response && /json|text/.test(info.type)) {
+            this.response.text().then((t) => handle(url, t, info)).catch(() => {});
+          } else seen(url, { ...info, size: 0 });
         } catch {
           /* ignore */
         }
