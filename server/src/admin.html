@@ -110,8 +110,8 @@
   /* Overview: scoped to .ov2, a child of its panel, so hiding the panel always works. */
   .ov2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; font-variant-numeric: tabular-nums; }
   .ov2 .pill, .ov2 .box code { white-space: nowrap; }
-  .ov2 #ov-pending, .ov2 #today-orders { min-width: 880px; }
-  .ov2 #ov-pending td:first-child, .ov2 #today-orders td:first-child { min-width: 220px; }
+  .ov2 table.orders { min-width: 880px; }
+  .ov2 table.orders td:first-child { min-width: 220px; }
   .ov2 h2, .ov2 h3, .ov2 p { margin: 0; }
   .ov2 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; background: var(--hero); color: #fff; border-radius: 18px; padding: 24px 24px 72px; }
   .ov2 .hero h2 { font-size: 28px; line-height: 1.25; }
@@ -122,7 +122,7 @@
   .ov2 .actions .btn { min-height: 44px; padding-inline: 20px; border-radius: 10px; }
   .ov2 .btn.light { background: #fff; border-color: #fff; color: #16233d; }
   .ov2 .btn.ghost { background: transparent; border-color: #6b7da0; color: #fff; }
-  .ov2 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: -64px; padding-inline: 16px; }
+  .ov2 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: -64px; padding-inline: 16px; }
   .ov2 .kpi { padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 28, 56, .12); font-size: 12.5px; min-width: 0; }
   .ov2 .kpi strong { display: block; font-size: 13px; }
   .ov2 .kpi b { display: block; font-size: 40px; line-height: 1.15; margin-top: 4px; }
@@ -136,6 +136,12 @@
   .ov2 .box h3 { font-size: 17px; }
   .ov2 .box .hint { margin: 0; }
   .ov2 .boxhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  /* Overdue is red, due today amber. */
+  .ov2 .box.late { border: 2px solid var(--bad); }
+  .ov2 .box.due { border: 2px solid #f79009; }
+  .ov2 .box.late h3, .ov2 .box.late td:nth-child(7) { color: var(--bad); }
+  .ov2 .box.due h3, .ov2 .box.due td:nth-child(7) { color: var(--warn); }
+  .ov2 .box.late td:nth-child(7), .ov2 .box.due td:nth-child(7) { font-weight: 700; }
   .ov2 .worth { font-size: 15px; font-weight: 700; margin-left: 4px; }
   .ov2 .box table th { text-transform: none; letter-spacing: 0; white-space: nowrap; }
   .ov2 .box table td { vertical-align: middle; }
@@ -217,6 +223,20 @@
         <h3>Review mode: nothing is written to the sheet yet</h3>
         <p class="hint">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
       </section>
+      <section class="box late">
+        <div class="boxhead">
+          <div><h3>Overdue orders <span class="pill bad" id="ov-overdue-count"></span> <span class="worth" id="ov-overdue-value"></span></h3>
+          <p class="hint">Dispatch date has passed and still waiting to be accepted or picked up. Oldest first.</p></div>
+        </div>
+        <div class="scroll"><table class="orders" id="ov-overdue"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="box due">
+        <div class="boxhead">
+          <div><h3>Breaching today <span class="pill warn" id="ov-duetoday-count"></span> <span class="worth" id="ov-duetoday-value"></span></h3>
+          <p class="hint">Dispatch date is today and still waiting to be accepted or picked up.</p></div>
+        </div>
+        <div class="scroll"><table class="orders" id="ov-duetoday"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      </section>
       <div class="two" id="ov-firms"></div>
       <p class="hint" id="today-undated" hidden></p>
       <section class="box">
@@ -224,18 +244,18 @@
           <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
           <p class="hint">Waiting to be accepted, whatever day they were placed. Earliest dispatch date first.</p></div>
         </div>
-        <div class="scroll"><table id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table class="orders" id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="box">
         <div class="boxhead">
           <div><h3>New orders today <span class="pill info" id="ov-new-count"></span> <span class="worth" id="ov-new-value"></span></h3>
           <p class="hint">Placed today (India time), in any status. The value leaves out cancelled orders.</p></div>
         </div>
-        <div class="scroll"><table id="today-orders"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table class="orders" id="today-orders"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
       </section>
       <div class="two">
         <section class="box">
-          <div class="boxhead"><div><h3>Ship these first</h3><p class="hint">Open orders at or near their dispatch date</p></div></div>
+          <div class="boxhead"><div><h3>Breaching soon</h3><p class="hint">Flagged by the seller site, due after today</p></div></div>
           <div id="ov-urgent"></div>
         </section>
         <section class="box">
@@ -843,6 +863,7 @@
   var LIMIT = 5;
   var mobileData = null, expanded = {}, filter = "all";
   var URGENCY = { overdue: ["Overdue", "bad"], today: ["Due today", "bad"], soon: ["Breaching soon", "warn"], ontime: ["On time", "muted"] };
+  var OV_URGENCY = { overdue: URGENCY.overdue, today: ["Due today", "warn"], soon: URGENCY.soon, ontime: URGENCY.ontime };
   var STATUS = { "Ready to Ship": "Ready for pickup", "Returned": "Return delivered" };
 
   function shortDate(s) { return s ? s.slice(0, 6).replace("-", " ") : "No date"; }
@@ -1020,12 +1041,18 @@
     var day = new Date(parts[0] + " " + parts[1] + " " + parts[2] + " 12:00:00 UTC");
     $("#ov-date").textContent = isNaN(day) ? r.date : day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
-    var by = function (u) { return r.breaching.filter(function (o) { return o.urgency === u; }).length; };
-    var breachValue = r.breaching.reduce(function (n, o) { return n + (o.value || 0); }, 0);
+    var due = function (u) {
+      var list = r.breaching.filter(function (o) { return o.urgency === u; });
+      var ready = list.filter(function (o) { return o.status === "Ready to Ship"; }).length;
+      return { list: list, value: list.reduce(function (n, o) { return n + (o.value || 0); }, 0),
+        note: list.length ? (list.length - ready) + " pending \u00b7 " + ready + " ready for pickup" : "Nothing waiting" };
+    };
+    var overdue = due("overdue"), dueToday = due("today"), soon = due("soon");
     var c = r.returnCounts;
     var note = function (base, missing) { return missing ? base + " \u00b7 " + unpriced(missing) : base; };
     $("#ov-kpis").replaceChildren(
-      kpi("Breaching dispatch", r.breaching.length, breachValue, by("overdue") + " overdue \u00b7 " + by("today") + " due today \u00b7 " + by("soon") + " soon", r.breaching.length ? "bad" : ""),
+      kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : ""),
+      kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : ""),
       kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn"),
       kpi("Ready for pickup", total("ready"), total("readyValue"), note("Waiting for the courier", total("readyUnpriced")), "ok"),
       kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), ""),
@@ -1039,27 +1066,32 @@
     $("#today-undated").hidden = !total("undated");
     $("#today-undated").textContent = total("undated") + " open order(s) have no order date yet, so New orders today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
 
+    var kinds = { "Pending": "warn", "Ready to Ship": "ok", "Shipped": "info", "Cancelled": "muted" };
+    var statusPill = function (o) { return pill(STATUS[o.status] || o.status || "\u2014", kinds[o.status] || "muted"); };
+    [["overdue", overdue, "No overdue orders."], ["duetoday", dueToday, "Nothing else has to be dispatched today."]].forEach(function (x) {
+      $("#ov-" + x[0] + "-count").textContent = x[1].list.length;
+      $("#ov-" + x[0] + "-value").textContent = x[1].list.length ? worth(x[1].value, x[1].list.length) : "";
+      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), x[1].list, function (o) { return orderRow(o, statusPill(o)); }, emptyRow(x[2]));
+    });
+
     $("#ov-pending-count").textContent = total("pending");
     $("#ov-pending-value").textContent = worth(total("pendingValue"), total("pending"));
     some("ov-pending", $("#ov-pending tbody"), r.pending, function (o) {
-      var u = URGENCY[o.urgency]; return orderRow(o, pill(u[0], u[1]));
+      var u = OV_URGENCY[o.urgency]; return orderRow(o, pill(u[0], u[1]));
     }, emptyRow("No pending orders."));
     $("#ov-new-count").textContent = total("today");
     $("#ov-new-value").textContent = worth(total("todayValue"), total("today"));
-    var kinds = { "Pending": "warn", "Ready to Ship": "ok", "Shipped": "info", "Cancelled": "muted" };
-    some("ov-new", $("#today-orders tbody"), r.orders, function (o) {
-      return orderRow(o, pill(STATUS[o.status] || o.status || "\u2014", kinds[o.status] || "muted"));
-    }, emptyRow("No orders placed today have been read yet."));
+    some("ov-new", $("#today-orders tbody"), r.orders, function (o) { return orderRow(o, statusPill(o)); }, emptyRow("No orders placed today have been read yet."));
 
-    some("ov-urgent", $("#ov-urgent"), r.breaching, function (o) {
-      var u = URGENCY[o.urgency], d = dayMonth(o.dispatch_date).split(" ");
+    some("ov-urgent", $("#ov-urgent"), soon.list, function (o) {
+      var u = OV_URGENCY[o.urgency], d = dayMonth(o.dispatch_date).split(" ");
       return el("div", { class: "line" }, [
         el("div", { class: "datebox " + u[1] }, [el("b", { text: o.dispatch_date ? d[0] : "?" }), document.createTextNode(d[1] || "no date")]),
         el("div", null, [el("div", { class: "name", text: o.product || o.sku || "Unnamed product" }),
           el("div", { class: "sub", text: [o.firm, o.platform, STATUS[o.status] || o.status, o.value == null ? null : money(o.value)].filter(Boolean).join(" \u00b7 ") })]),
         pill(u[0], u[1])
       ]);
-    }, emptyLine("No breaching orders."));
+    }, emptyLine("Nothing else is breaching soon."));
     some("ov-returns", $("#ov-returns"), r.returns, function (x) {
       var status = STATUS[x.status] || x.status || "Return";
       var kind = /rejected|lost/.test(status) ? "bad" : /approved|delivered/.test(status) ? "ok" : /open|transit/.test(status) ? "warn" : "muted";
