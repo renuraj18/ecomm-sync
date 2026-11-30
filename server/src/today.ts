@@ -65,8 +65,8 @@ const NEW_TODAY = "order_date = ?1 AND status IS NOT 'Cancelled'";
 
 /**
  * The admin Overview and Mobile screens: per firm, orders placed today (India time) and everything
- * currently Pending or Ready to Ship; the open orders that are breaching or
- * pending; and the latest returns and claims. Counts are order lines
+ * currently Pending or Ready to Ship; the open orders that are breaching,
+ * pending or ready for pickup; and the latest returns and claims. Counts are order lines
  * (sub-orders). The Overview also lists today's orders. Values leave out
  * cancelled orders, and count the lines that have no price.
  */
@@ -160,6 +160,7 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
     orders,
     breaching: open.filter((o) => o.urgency !== "ontime"),
     pending: open.filter((o) => o.status === "Pending"),
+    ready: open.filter((o) => o.status === "Ready to Ship"),
     returns,
     returnCounts: {
       inTransit: returnCounts?.inTransit ?? 0,
