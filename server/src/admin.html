@@ -94,10 +94,11 @@
       </div>
       <nav role="tablist">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-        <button role="tab" data-tab="sheet">Google Sheet</button>
-        <button role="tab" data-tab="firms">Firms</button>
+        <button role="tab" data-tab="sync">Sync</button>
+        <button role="tab" data-tab="extension">Sync settings</button>
         <button role="tab" data-tab="devices">Browsers</button>
-        <button role="tab" data-tab="extension">Extension</button>
+        <button role="tab" data-tab="firms">Firms</button>
+        <button role="tab" data-tab="sheet">Google Sheet</button>
         <button role="tab" data-tab="activity">Activity</button>
       </nav>
     </div>
@@ -109,6 +110,10 @@
       <section class="card" id="review-banner" hidden style="border-color:var(--warn);margin-bottom:16px">
         <h2>Review mode: nothing is written to the sheet yet</h2>
         <p class="hint" style="margin:0">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
+      </section>
+      <section class="card" style="margin-bottom:16px">
+        <h2>Extensions</h2>
+        <div class="grid ext-counts"></div>
       </section>
       <section class="card">
         <h2>Firms</h2>
@@ -125,6 +130,28 @@
             <button class="btn" id="sync-now" type="button">Write to sheet now</button>
           </div>
         </div>
+      </section>
+    </div>
+
+    <!-- Sync control -->
+    <div data-panel="sync" hidden>
+      <section class="card">
+        <h2>Extensions</h2>
+        <div class="grid ext-counts"></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2>Run a sync</h2>
+            <p class="hint" style="margin:0">An online browser starts within about 30 seconds. A command not picked up in 10 minutes is dropped.</p>
+          </div>
+          <div class="row">
+            <button class="btn" type="button" data-all="recent">Sync all</button>
+            <button class="btn secondary" type="button" data-all="full">Full sync all</button>
+            <button class="btn danger" type="button" data-all="stop">Stop all</button>
+          </div>
+        </div>
+        <div class="scroll" style="margin-top:12px"><table id="sync-table"><thead><tr><th>Browser</th><th>State</th><th>Last sync</th><th>Last full sync</th><th>Settings</th><th></th></tr></thead><tbody></tbody></table></div>
       </section>
     </div>
 
@@ -202,8 +229,8 @@
     <!-- Extension -->
     <div data-panel="extension" hidden>
       <section class="card">
-        <h2>Extension settings</h2>
-        <p class="hint">Every paired browser reads these from the server. During a sync the extension opens each page below in a background tab, records the data Meesho loads, and closes the tab. It never clicks anything on Meesho.</p>
+        <h2>Sync settings</h2>
+        <p class="hint">Saved settings are sent to every paired browser at its next check-in, within about 30 seconds. During a sync the extension opens each page below in a background tab, records the data Meesho loads, and closes the tab. It never clicks anything on Meesho.</p>
         <form id="ext-form">
           <div class="row">
             <label>Automatic sync every (minutes, 0 = off) <input id="ext-minutes" type="number" min="0" max="1440" step="1" required></label>
@@ -214,8 +241,12 @@
             <label>Automatic full sync every (hours, 0 = never)
               <input id="ext-full-hours" type="number" min="0" max="720" step="1" required>
             </label>
+            <label>Wait on first-screen pages (seconds) <input id="ext-first" type="number" min="3" max="60" step="1" required></label>
+            <label>Price lookups per sync (0 = off) <input id="ext-price-max" type="number" min="0" max="100" step="1" required></label>
+            <label>Wait on each price search (seconds) <input id="ext-price-wait" type="number" min="3" max="60" step="1" required></label>
+            <label>Search a price again after (hours) <input id="ext-price-retry" type="number" min="1" max="720" step="1" required></label>
           </div>
-          <p class="hint" style="margin-top:10px">Automatic syncs read recent orders only. When the last full sync is older than the hours above, the next automatic sync is a full one. The extension also has a Full sync button.</p>
+          <p class="hint" style="margin-top:10px">Automatic syncs read recent orders only. When the last full sync is older than the hours above, the next automatic sync is a full one. You can also start either one on the Sync tab.</p>
           <h2 style="margin-top:18px">Panel pages</h2>
           <p class="hint"><code>{store}</code> is replaced with the firm's Meesho store id. A full sync reads every page to the end. In a recent-orders sync, each page follows its <strong>Recent sync</strong> setting: <em>Read all</em> loads the whole list, <em>First screen only</em> catches orders that just moved there without scrolling through old ones, and <em>Full sync only</em> skips the page.</p>
           <div class="pages-head" aria-hidden="true"><span>Name</span><span>Path</span><span>Recent sync</span><span></span></div>
@@ -329,6 +360,7 @@
     $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
+    if (name === "sync" || name === "overview") refreshBrowsers();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
 
@@ -404,32 +436,14 @@
     state.firms.forEach(function (f) { sel.append(el("option", { value: f.name, text: f.name })); });
     if (keep) sel.value = keep;
 
-    // Devices
-    var dt = $("#devices-table tbody"); dt.replaceChildren();
-    state.devices.forEach(function (d) {
-      var st = d.revoked_at ? pill("Removed", "muted")
-        : d.paired_at ? pill("Paired", "ok")
-        : (d.pair_expires_at && new Date(d.pair_expires_at) > new Date()) ? pill("Waiting for code", "warn")
-        : pill("Code expired", "bad");
-      dt.append(el("tr", null, [
-        el("td", { text: d.label || "Unnamed" }), el("td", { text: d.firm }), el("td", null, [st]),
-        el("td", { text: when(d.last_seen_at) }),
-        el("td", null, [
-          el("button", { class: "btn secondary small", type: "button", text: "New code", onclick: function (ev) {
-            act(ev.target, async function () { var r = await api("POST", "/devices/" + d.id + "/repair"); showPair(d.label || d.firm, r); await load(); });
-          } }), " ",
-          d.revoked_at ? null : el("button", { class: "btn danger small", type: "button", text: "Remove", onclick: function (ev) {
-            act(ev.target, async function () { await api("POST", "/devices/" + d.id + "/revoke"); toast("Browser removed. It can no longer send data."); await load(); });
-          } })
-        ])
-      ]));
-    });
-    if (!state.devices.length) dt.append(el("tr", null, [el("td", { colspan: "5", class: "hint", text: "No browsers yet. Make a pairing code above." })]));
+    renderBrowsers();
 
     // Extension
     var x = state.extension;
     $("#ext-minutes").value = x.autoSyncMinutes; $("#ext-wait").value = x.pageWaitSeconds; $("#ext-scroll").value = x.scrollPages ? "1" : "0";
     $("#ext-full-hours").value = x.fullSyncEveryHours;
+    $("#ext-first").value = x.firstScreenSeconds; $("#ext-price-max").value = x.priceLookupsPerSync;
+    $("#ext-price-wait").value = x.priceWaitSeconds; $("#ext-price-retry").value = x.priceRetryHours;
     var pages = $("#pages"); pages.replaceChildren();
     x.pages.forEach(function (p) { addPageRow(p); });
 
@@ -444,6 +458,107 @@
     });
     if (!state.runs.length) rt.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "No sheet writes yet." })]));
   }
+
+  var MODE = { recent: "Sync", full: "Full sync", stop: "Stop" };
+
+  function button(label, kind, run, disabled) {
+    var b = el("button", { class: "btn small " + kind, type: "button", text: label, onclick: function () { act(b, run); } });
+    b.disabled = Boolean(disabled);
+    return b;
+  }
+  function sub(text) { return el("div", { class: "hint", style: "margin:0", text: text }); }
+
+  async function send(type, deviceId) {
+    var r = await api("POST", "/commands", deviceId ? { type: type, deviceId: deviceId } : { type: type });
+    toast(MODE[type] + " sent to " + r.queued + (r.queued === 1 ? " browser." : " browsers."));
+    await refreshBrowsers();
+  }
+
+  function syncRow(d) {
+    var r = d.report, p = r && r.progress, last = r && r.lastSync;
+    var running = d.online && r && r.running;
+    var status = [running ? pill("Syncing", "warn") : d.online ? pill("Online", "ok") : pill("Offline", "muted")];
+    if (running && p) {
+      status.push(sub((p.mode === "full" ? "Full sync" : "Recent orders") + (p.total ? " · " + p.step + " of " + p.total + " · " + p.page : "")));
+      status.push(sub((p.phase ? p.phase + " · " : "") + p.ordersSeen + " order lines"));
+    }
+    if (d.pending) status.push(sub(MODE[d.pending] + " waiting to be picked up"));
+    if (!r) status.push(sub("No check-in yet. Reload the extension in Chrome to update it."));
+    else status.push(sub("Seen " + when(d.last_seen_at) + " · version " + (r.version || "?")));
+    var result = [document.createTextNode("—")];
+    if (last) {
+      result = [pill(last.ok ? "OK" : last.stopped ? "Stopped" : "Failed", last.ok ? "ok" : last.stopped ? "warn" : "bad"),
+        sub(when(last.at) + " · " + (last.mode === "full" ? "full" : "recent") + " · " + last.trigger),
+        sub(last.ok ? last.ordersSeen + " order lines" : last.error || "")];
+    }
+    return el("tr", null, [
+      el("td", null, [document.createTextNode(d.label || "Unnamed"), sub(d.firm)]),
+      el("td", null, status),
+      el("td", null, result),
+      el("td", { text: when(r && r.lastFullAt) }),
+      el("td", null, [!r ? pill("Unknown", "muted") : d.settingsCurrent ? pill("Up to date", "ok") : pill("Update pending", "warn")]),
+      el("td", null, running
+        ? [button("Stop", "danger", function () { return send("stop", d.id); })]
+        : [button("Sync", "", function () { return send("recent", d.id); }), " ",
+           button("Full sync", "secondary", function () { return send("full", d.id); }),
+           d.pending ? " " : null,
+           d.pending && d.pending !== "stop" ? button("Cancel", "danger", function () { return send("stop", d.id); }) : null])
+    ]);
+  }
+
+  function renderBrowsers() {
+    var c = state.counts;
+    $all(".ext-counts").forEach(function (box) {
+      box.replaceChildren();
+      [["Paired", c.paired, "Browsers connected to this server"],
+       ["Online", c.online, "Checked in during the last 90 seconds"],
+       ["Syncing", c.syncing, "Running a sync now"]].forEach(function (x) {
+        box.append(el("div", { class: "stat" }, [el("div", { class: "k", text: x[0] }), el("div", { class: "v", text: String(x[1]) }), el("div", { class: "s", text: x[2] })]));
+      });
+    });
+
+    var paired = state.devices.filter(function (d) { return d.paired; });
+    var st = $("#sync-table tbody"); st.replaceChildren();
+    paired.forEach(function (d) { st.append(syncRow(d)); });
+    if (!paired.length) st.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "No paired browsers. Make a pairing code on the Browsers tab." })]));
+    $all("[data-all]").forEach(function (b) { b.disabled = !paired.length; });
+
+    var dt = $("#devices-table tbody"); dt.replaceChildren();
+    state.devices.forEach(function (d) {
+      var tag = d.revoked_at ? pill("Removed", "muted")
+        : d.paired ? pill(d.online ? "Paired · online" : "Paired · offline", d.online ? "ok" : "muted")
+        : (d.pair_expires_at && new Date(d.pair_expires_at) > new Date()) ? pill("Waiting for code", "warn")
+        : pill("Code expired", "bad");
+      dt.append(el("tr", null, [
+        el("td", { text: d.label || "Unnamed" }), el("td", { text: d.firm }), el("td", null, [tag]),
+        el("td", { text: when(d.last_seen_at) }),
+        el("td", null, [
+          button("New code", "secondary", async function () { var r = await api("POST", "/devices/" + d.id + "/repair"); showPair(d.label || d.firm, r); await load(); }), " ",
+          d.revoked_at ? null : button("Remove", "danger", async function () { await api("POST", "/devices/" + d.id + "/revoke"); toast("Browser removed. It can no longer send data."); await load(); })
+        ])
+      ]));
+    });
+    if (!state.devices.length) dt.append(el("tr", null, [el("td", { colspan: "5", class: "hint", text: "No browsers yet. Make a pairing code above." })]));
+  }
+
+  // Updates only the browser lists, so settings being typed aren't overwritten.
+  var refreshing = false;
+  async function refreshBrowsers() {
+    if (!token || !state || refreshing) return;
+    refreshing = true;
+    try {
+      var r = await api("GET", "/browsers");
+      state.devices = r.devices; state.counts = r.counts;
+      renderBrowsers();
+    } catch (e) { toast(e.message, true); } finally { refreshing = false; }
+  }
+  setInterval(function () {
+    var live = ["overview", "sync", "devices"].some(function (n) { var p = $('[data-panel="' + n + '"]'); return !p.hidden; });
+    if (live && !document.hidden) refreshBrowsers();
+  }, 5000);
+  $all("[data-all]").forEach(function (b) {
+    b.addEventListener("click", function () { act(b, function () { return send(b.dataset.all); }); });
+  });
 
   function addPageRow(p) {
     var recent = el("select", { "aria-label": "Recent sync", "data-f": "recent" }, [
@@ -516,8 +631,10 @@
     act(ev.submitter, async function () {
       await api("PUT", "/settings", { extension: {
         autoSyncMinutes: Number($("#ext-minutes").value), pageWaitSeconds: Number($("#ext-wait").value),
-        scrollPages: $("#ext-scroll").value === "1", fullSyncEveryHours: Number($("#ext-full-hours").value), pages: pages } });
-      toast("Settings saved. Browsers pick them up on their next sync."); await load();
+        scrollPages: $("#ext-scroll").value === "1", fullSyncEveryHours: Number($("#ext-full-hours").value),
+        firstScreenSeconds: Number($("#ext-first").value), priceLookupsPerSync: Number($("#ext-price-max").value),
+        priceWaitSeconds: Number($("#ext-price-wait").value), priceRetryHours: Number($("#ext-price-retry").value), pages: pages } });
+      toast("Settings saved. Browsers pick them up within about 30 seconds."); await load();
     });
   });
   $("#writes-toggle").addEventListener("click", function (ev) {

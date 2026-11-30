@@ -34,6 +34,14 @@ export interface ExtensionSettings {
   pages: PanelPage[];
   /** An automatic sync is a full sync when the last full one is older than this. 0 = automatic syncs are always recent. */
   fullSyncEveryHours: number;
+  /** Seconds spent on a page read as "first screen only". */
+  firstScreenSeconds: number;
+  /** Most SKUs whose price is looked up in one sync. 0 turns price lookups off. */
+  priceLookupsPerSync: number;
+  /** Seconds spent on each price search. */
+  priceWaitSeconds: number;
+  /** Hours before a SKU that was searched is searched again. */
+  priceRetryHours: number;
 }
 
 export interface Firm {
@@ -48,6 +56,10 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
   pageWaitSeconds: 8,
   scrollPages: true,
   fullSyncEveryHours: 24,
+  firstScreenSeconds: 6,
+  priceLookupsPerSync: 30,
+  priceWaitSeconds: 5,
+  priceRetryHours: 24,
   pages: [
     { label: "Pending", path: "/panel/v3/new/fulfillment/{store}/orders/pending", recent: "all" },
     { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship", recent: "all" },
@@ -120,6 +132,15 @@ export function parseSheetId(input: string): string | null {
   return /^[a-zA-Z0-9_-]{20,}$/.test(s) ? s : null;
 }
 
+/** A whole number in range; a setting that was not sent keeps its default. */
+function wholeNumber(value: unknown, fallback: number, min: number, max: number, name: string): number {
+  const n = value === undefined ? fallback : Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new UserError(`${name} must be a whole number from ${min} to ${max}.`);
+  }
+  return n;
+}
+
 export function validateExtensionSettings(input: unknown): ExtensionSettings {
   const v = (input ?? {}) as Partial<ExtensionSettings>;
   const minutes = Number(v.autoSyncMinutes);
@@ -134,6 +155,13 @@ export function validateExtensionSettings(input: unknown): ExtensionSettings {
   if (!Number.isFinite(wait) || wait < 3 || wait > 60) {
     throw new UserError("Page wait must be between 3 and 60 seconds.");
   }
+  const d = DEFAULT_EXTENSION;
+  const extra = {
+    firstScreenSeconds: wholeNumber(v.firstScreenSeconds, d.firstScreenSeconds, 3, 60, "First screen wait"),
+    priceLookupsPerSync: wholeNumber(v.priceLookupsPerSync, d.priceLookupsPerSync, 0, 100, "Price lookups per sync"),
+    priceWaitSeconds: wholeNumber(v.priceWaitSeconds, d.priceWaitSeconds, 3, 60, "Price search wait"),
+    priceRetryHours: wholeNumber(v.priceRetryHours, d.priceRetryHours, 1, 720, "Price retry hours"),
+  };
   if (!Array.isArray(v.pages) || v.pages.length === 0 || v.pages.length > 30) {
     throw new UserError("Add between 1 and 30 panel pages.");
   }
@@ -159,6 +187,7 @@ export function validateExtensionSettings(input: unknown): ExtensionSettings {
     pageWaitSeconds: wait,
     scrollPages: Boolean(v.scrollPages),
     fullSyncEveryHours: fullHours,
+    ...extra,
     pages,
   };
 }

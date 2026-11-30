@@ -71,7 +71,8 @@ export async function pairDevice(db: D1Database, code: string): Promise<{ key: s
   const key = `sdk_${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
   const row = await db
     .prepare(
-      `UPDATE devices SET key_hash = ?, pair_code_hash = NULL, pair_expires_at = NULL, paired_at = ?, last_seen_at = ?
+      `UPDATE devices SET key_hash = ?, pair_code_hash = NULL, pair_expires_at = NULL, paired_at = ?, last_seen_at = ?,
+         report = NULL, command = NULL, command_id = NULL, command_at = NULL
        WHERE pair_code_hash = ? AND pair_expires_at > ? AND revoked_at IS NULL
        RETURNING id, firm, label`,
     )

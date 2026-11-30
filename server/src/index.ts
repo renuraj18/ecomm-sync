@@ -23,6 +23,7 @@ import {
 import { UserError } from "./errors.js";
 import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
+import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type CommandType } from "./remote.js";
 import { syncAll, syncFirm, testSheet } from "./sync.js";
 import type { Env } from "./types.js";
 
@@ -60,31 +61,31 @@ async function body<T>(req: Request): Promise<T> {
 
 /* ---------------- extension API ---------------- */
 
-const PRICE_LOOKUPS_PER_SYNC = 30;
-const PRICE_RETRY_HOURS = 24;
-
 /**
  * SKUs of this firm's new orders (never written to the sheet yet) that have no
- * price, open orders first, leaving out ones searched in the last day. Orders
+ * price, open orders first, leaving out ones searched recently. Orders
  * already in the sheet keep the price the sheet has; only their status changes.
  */
 async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
-  const since = new Date(Date.now() - PRICE_RETRY_HOURS * 3_600_000).toISOString();
+  const { priceLookupsPerSync, priceRetryHours } = await getExtensionSettings(env.DB);
+  if (priceLookupsPerSync === 0) return [];
+  const since = new Date(Date.now() - priceRetryHours * 3_600_000).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
      WHERE o.firm = ?1 AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
-    .bind(firm, since, PRICE_LOOKUPS_PER_SYNC)
+    .bind(firm, since, priceLookupsPerSync)
     .all<{ sku: string }>();
   return results.map((r) => r.sku);
 }
 
-async function extensionConfig(env: Env, device: Device) {
+/** Everything an extension is told. configVersion changes whenever any of it does. */
+async function extensionConfig(env: Env, device: Pick<Device, "firm" | "label">) {
   const firm = await getFirm(env.DB, device.firm);
   const settings = await getExtensionSettings(env.DB);
-  return {
+  const config = {
     firm: device.firm,
     device: device.label,
     sheetTab: firm?.sheetTab ?? null,
@@ -93,8 +94,18 @@ async function extensionConfig(env: Env, device: Device) {
     ...settings,
     /** Opened during a sync to read Meesho prices; {store} and {sku} are filled in. */
     priceSearchPath: "/panel/v3/new/services/{store}/inventory/search?query={sku}&type=product",
-    priceLookups: await skusNeedingPrice(env, device.firm),
   };
+  // The browser's name is left out of the version: it can't change after pairing.
+  const configVersion = (await sha256Hex(JSON.stringify({ ...config, device: undefined }))).slice(0, 16);
+  return { ...config, configVersion };
+}
+
+async function browsersOverview(env: Env) {
+  const versions = new Map<string, string>();
+  for (const f of await listFirms(env.DB)) {
+    versions.set(f.name, (await extensionConfig(env, { firm: f.name, label: "" })).configVersion);
+  }
+  return listBrowsers(env.DB, versions);
 }
 
 interface CaptureIn {
@@ -179,6 +190,14 @@ async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Res
   if (!device) return fail(401, "This browser is not paired, or its pairing was removed. Pair it again.");
 
   if (url.pathname === "/api/config" && req.method === "GET") return json(await extensionConfig(env, device));
+  if (url.pathname === "/api/check-in" && req.method === "POST") {
+    const data = await body<{ report?: unknown; ack?: unknown }>(req);
+    const report = cleanReport(data.report);
+    const command = await recordCheckIn(env.DB, device.id, report, typeof data.ack === "string" ? data.ack : null);
+    const config = await extensionConfig(env, device);
+    // Settings are sent only when the browser's copy is out of date.
+    return json({ command, config: config.configVersion === report.configVersion ? null : config });
+  }
   if (url.pathname === "/api/store" && req.method === "POST") {
     const { storeId } = await body<{ storeId?: string }>(req);
     if (storeId) await rememberStoreId(env.DB, device.firm, storeId);
@@ -229,10 +248,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
 
   if (p === "/overview" && m === "GET") {
     const firms = await listFirms(env.DB);
-    const { results: devices } = await env.DB.prepare(
-      `SELECT id, firm, label, created_at, paired_at, last_seen_at, revoked_at, pair_expires_at
-       FROM devices ORDER BY created_at`,
-    ).all();
+    const browsers = await browsersOverview(env);
     const { results: runs } = await env.DB.prepare(
       "SELECT id, firm, trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs ORDER BY id DESC LIMIT 20",
     ).all();
@@ -244,10 +260,18 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       serviceAccountEmail: serviceAccountEmail(env),
       extension: await getExtensionSettings(env.DB),
       firms,
-      devices,
+      ...browsers,
       runs,
       status,
     });
+  }
+  if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
+  if (p === "/commands" && m === "POST") {
+    const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
+    if (!COMMANDS.includes(type as CommandType)) throw new UserError("Command must be recent, full or stop.");
+    const queued = await queueCommand(env.DB, type as CommandType, deviceId ?? null);
+    if (!queued) throw new UserError("No paired browser to send that to.");
+    return json({ queued });
   }
   if (p === "/settings" && m === "PUT") {
     await saveSettings(env.DB, await body(req));

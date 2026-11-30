@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ---------- stored state ---------- */
 
 async function getState() {
-  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync", "authError", "lastFullAt"]);
+  return chrome.storage.local.get(["server", "key", "firm", "device", "config", "storeId", "lastSync", "authError", "lastFullAt", "lastCommandId"]);
 }
 async function setState(patch) {
   await chrome.storage.local.set(patch);
@@ -36,19 +36,98 @@ async function serverFetch(path, init = {}) {
 
 /* ---------- configuration from the server ---------- */
 
-async function refreshConfig() {
-  const config = await serverFetch("/api/config");
+async function applyConfig(config) {
   await setState({ config, firm: config.firm, device: config.device });
   await scheduleAlarms(config);
+}
+
+async function refreshConfig() {
+  const config = await serverFetch("/api/config");
+  await applyConfig(config);
   return config;
 }
 
-async function scheduleAlarms(config) {
-  await chrome.alarms.clear("auto-sync");
-  if (config && config.active && config.autoSyncMinutes > 0) {
-    chrome.alarms.create("auto-sync", { periodInMinutes: Math.max(10, config.autoSyncMinutes), delayInMinutes: 1 });
+/** Creates an alarm only when it is missing or its period changed, so check-ins don't keep pushing it back. */
+async function ensureAlarm(name, periodInMinutes, delayInMinutes = periodInMinutes) {
+  const current = await chrome.alarms.get(name);
+  if (!current || current.periodInMinutes !== periodInMinutes) {
+    await chrome.alarms.create(name, { periodInMinutes, delayInMinutes });
   }
-  chrome.alarms.create("config", { periodInMinutes: 60 });
+}
+
+async function scheduleAlarms(config) {
+  if (config && config.active && config.autoSyncMinutes > 0) {
+    await ensureAlarm("auto-sync", Math.max(10, config.autoSyncMinutes), 1);
+  } else {
+    await chrome.alarms.clear("auto-sync");
+  }
+  await ensureAlarm("check-in", 0.5);
+}
+
+/* ---------- check-in: report status, receive settings and admin commands ---------- */
+
+async function buildReport(state) {
+  const { progress } = await chrome.storage.local.get("progress");
+  const last = state.lastSync;
+  return {
+    version: chrome.runtime.getManifest().version,
+    configVersion: (state.config && state.config.configVersion) || "",
+    running: Boolean(running),
+    progress: running ? progress || null : null,
+    lastSync: last ? { ...last, ordersSeen: (last.sent && last.sent.ordersSeen) || 0, pages: undefined, sent: undefined, sheet: undefined } : null,
+    lastFullAt: state.lastFullAt || null,
+  };
+}
+
+async function runCommand(command) {
+  if (command.type === "stop") {
+    if (running) stopRequested = true;
+  } else if (!running) {
+    runSync("admin", command.type === "full" ? "full" : "recent");
+  }
+}
+
+async function doCheckIn() {
+  const state = await getState();
+  if (!state.key) return;
+  const res = await serverFetch("/api/check-in", {
+    method: "POST",
+    body: JSON.stringify({ report: await buildReport(state), ack: state.lastCommandId || null }),
+  });
+  if (res.config) {
+    await applyConfig(res.config);
+    checkInAgain = true; // confirm straight away that the new settings arrived
+  }
+  const { command } = res;
+  if (command && command.id !== (await getState()).lastCommandId) {
+    // Remembered first, so a command never runs twice. The next check-in tells the server.
+    await setState({ lastCommandId: command.id });
+    await runCommand(command);
+    checkInAgain = true;
+  }
+}
+
+let checkingIn = null;
+let checkInAgain = false;
+/** One check-in at a time. A request made while one is in flight is sent right after it. */
+function checkIn() {
+  if (checkingIn) {
+    checkInAgain = true;
+    return checkingIn;
+  }
+  checkingIn = (async () => {
+    try {
+      do {
+        checkInAgain = false;
+        await doCheckIn();
+      } while (checkInAgain);
+    } catch (e) {
+      console.warn("Check-in failed:", e.message);
+    } finally {
+      checkingIn = null;
+    }
+  })();
+  return checkingIn;
 }
 
 /* ---------- captures ---------- */
@@ -251,6 +330,8 @@ const MODE_LABEL = { recent: "Recent orders", full: "Full sync" };
 async function runSync(trigger, requestedMode = "recent") {
   if (running) return running;
   running = (async () => {
+    // While syncing, check in often so the admin page shows progress and Stop acts quickly.
+    const reporting = setInterval(checkIn, 5000);
     const started = new Date().toISOString();
     let tabId = null;
     const pagesDone = [];
@@ -317,7 +398,7 @@ async function runSync(trigger, requestedMode = "recent") {
                 : "Reading page…",
         });
         if (page.how === "top") {
-          await wait(Math.min(config.pageWaitSeconds, 6) * 1000);
+          await wait((config.firstScreenSeconds || 6) * 1000);
         } else if (scroll) {
           const scrolled = chrome.tabs
             .sendMessage(tabId, { type: "scroll", seconds: config.pageWaitSeconds })
@@ -373,7 +454,7 @@ async function runSync(trigger, requestedMode = "recent") {
         }
         syncTabId = tabId;
         await waitForLoad(tabId, 30_000);
-        await wait(Math.min(config.pageWaitSeconds, 5) * 1000);
+        await wait((config.priceWaitSeconds || 5) * 1000);
         looked.push(sku);
       }
       if (looked.length) {
@@ -421,6 +502,8 @@ async function runSync(trigger, requestedMode = "recent") {
       running = null;
       stopRequested = false;
       await setProgress({ running: false, phase: "" });
+      clearInterval(reporting);
+      checkIn(); // report the result straight away
     }
   })();
   return running;
@@ -455,7 +538,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return false;
   }
   if (msg.type === "paired") {
-    refreshConfig().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
+    refreshConfig().then(() => {
+      checkIn();
+      reply({ ok: true });
+    }, (e) => reply({ ok: false, error: e.message }));
     return true;
   }
   if (msg.type === "status") {
@@ -480,15 +566,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "auto-sync") runSync("schedule", "auto");
-  if (alarm.name === "config") refreshConfig().catch(() => {});
+  if (alarm.name === "check-in") checkIn();
 });
 
+/** On install, update and browser start: make sure check-ins are scheduled, then check in. */
+async function wake() {
+  const { key, config } = await getState();
+  if (!key) return false;
+  await chrome.alarms.clear("config"); // replaced by check-ins
+  await scheduleAlarms(config);
+  await checkIn();
+  return true;
+}
 chrome.runtime.onInstalled.addListener(async () => {
-  const { key } = await getState();
-  if (key) refreshConfig().catch(() => {});
-  else chrome.runtime.openOptionsPage();
+  if (!(await wake())) chrome.runtime.openOptionsPage();
 });
-chrome.runtime.onStartup.addListener(async () => {
-  const { key } = await getState();
-  if (key) refreshConfig().catch(() => {});
-});
+chrome.runtime.onStartup.addListener(wake);

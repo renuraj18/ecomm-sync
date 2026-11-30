@@ -14,6 +14,7 @@ Chrome profile (Meesho account)          Cloudflare Worker + D1                 
 - **The extension** (`extension/`) is installed in each Chrome profile that is signed in to a Meesho account. It records the JSON the panel loads for itself, drops customer details (names, addresses, phone numbers and so on), and sends the rest to the server. During a sync it opens the configured panel pages in a background tab and scrolls them so every row loads. It never clicks anything on Meesho.
 - **The server** keeps every order in D1, merges updates (a status only moves forward), and writes changed orders to the firm's tab in the sheet: after each extension sync and every 15 minutes.
 - **All settings live on the server's admin page** (`/admin`): the sheet, the firms and their tabs, which panel pages to read, how often to sync, and which browsers are paired. The extension only stores the server address and its own key.
+- **Syncs are managed from the admin page.** Every paired browser checks in every 30 seconds (every 5 while syncing). The **Sync** tab shows how many are paired, online and syncing, starts or stops a sync on one or all of them, and shows progress. Changed settings are sent at the next check-in. A browser must be open to receive anything; a command not picked up in 10 minutes is dropped.
 
 ## One-time setup
 
@@ -96,10 +97,11 @@ To point the extension at the local server, pair it with `http://localhost:8787`
 |---|---|---|
 | `POST /api/pair` | extension | Trades a one-time pairing code for a device key |
 | `GET /api/config` | extension | Firm, store id, pages, timings |
+| `POST /api/check-in` | extension | Reports status; returns changed settings and any admin command |
 | `POST /api/capture` | extension | Up to 40 panel responses per call |
 | `POST /api/sync` | extension | Writes this firm's changed orders to the sheet |
 | `GET /api/status` | extension | Order counts and the last sheet write |
-| `/admin/api/*` | admin page | Settings, firms, browsers, syncs, stored responses |
+| `/admin/api/*` | admin page | Settings, firms, browsers, sync commands, syncs, stored responses |
 
 ## Google key errors
 

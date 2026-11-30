@@ -25,7 +25,7 @@ function describeLast(last) {
   pill.className = "pill " + (last.ok ? "ok" : last.stopped ? "warn" : "bad");
   pill.textContent = last.ok ? "OK" : last.stopped ? "Stopped" : "Failed";
   const modeText = last.mode === "full" ? "full sync" : "recent orders";
-  p.append(pill, ` ${when(last.at)} · ${modeText} (${last.trigger === "schedule" ? "automatic" : "manual"})`);
+  p.append(pill, ` ${when(last.at)} · ${modeText} (${last.trigger === "schedule" ? "automatic" : last.trigger === "admin" ? "from admin" : "manual"})`);
   const detail = document.createElement("div");
   if (last.ok) {
     const s = last.sheet || {};
