@@ -27,6 +27,7 @@ import { parseServiceAccount } from "./google.js";
 import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type CommandType } from "./remote.js";
 import { syncAll, syncFirm, testSheet } from "./sync.js";
 import { platformOfUrl } from "./sites.js";
+import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
 import { todaySummary } from "./today.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
@@ -162,10 +163,17 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/"] : []),
   ];
   const received = new Set<string>(); // sites this request brought data from
+  const ready: ReadyPart[] = [];
   for (const c of captures) {
     if (typeof c.text !== "string" || typeof c.pageUrl !== "string") continue;
     if (!sources.some((s) => (c.pageUrl as string).startsWith(s)) || c.text.length > MAX_BODY_CHARS) continue;
     received.add(platformOfUrl(c.pageUrl)!);
+    const apiUrl = typeof c.apiUrl === "string" ? c.apiUrl : "";
+    // Looked at even when already stored: an unchanged part still belongs to the list.
+    if (mayBeReadyList(c.pageUrl, apiUrl)) {
+      const part = readyPart(parseJsonSafe(c.text), c.pageUrl, apiUrl);
+      if (part) ready.push(part);
+    }
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,
@@ -186,6 +194,10 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     ordersChanged += await applyPatches(env.DB, device.firm, patches);
     await applyPrices(env.DB, device.firm, prices);
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
+  }
+  // After every patch, so orders on the list are already marked as on it.
+  for (const [platform, ids] of completeLists(ready)) {
+    ordersChanged += await markLeftReady(env.DB, device.firm, platform, ids);
   }
   if (received.size) {
     const at = new Date().toISOString();

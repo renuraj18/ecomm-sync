@@ -147,7 +147,10 @@ async function addCapture(c) {
   const { key } = await getState();
   if (!key) return;
   const h = await hashText(c.text);
-  if (seen.has(h)) return;
+  // Meesho's ready list is sent every time, changed or not: it comes in parts, and the
+  // server needs them all together to tell which orders have been picked up.
+  const readyList = c.pageUrl.includes("/orders/ready-to-ship") && c.apiUrl.includes("/api/fulfillment/orders");
+  if (seen.has(h) && !readyList) return;
   seen.add(h);
   if (seen.size > 2000) seen.clear();
   queue.push({ pageUrl: c.pageUrl, apiUrl: c.apiUrl, text: c.text });
