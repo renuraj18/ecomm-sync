@@ -208,7 +208,7 @@ async function firmStatus(env: Env, firm: string) {
     )
       .bind(firm)
       .all<{ status: string; n: number }>(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND platform = 'Meesho' AND dirty = 1")
+    env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND dirty = 1")
       .bind(firm)
       .first<{ n: number }>(),
     env.DB.prepare(

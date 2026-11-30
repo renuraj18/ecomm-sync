@@ -75,7 +75,7 @@ Enter a firm's seller account name, as the site's header shows it, on the admin 
 - **Flipkart:** each order tab, All Returns, each claim status and Cancellations. Only those view tabs and the Order ID view are clicked (`extension/bridge.js`).
 - **Amazon:** unshipped, shipped and cancelled Easy Ship orders, returns and claims, by address only. Nothing is clicked. If Seller Central asks which account to use, the sync stops and says so.
 
-Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Neither is written to the sheet: only Meesho orders are. Pages are listed in `extension/platforms.js`.
+Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Each platform's orders are written to the firm's own tab, named like its Meesho tab with the platform swapped in (`Key2Global Amazon Sync`); the tab must exist with the same header row. Pages are listed in `extension/platforms.js`.
 
 ## Problems and refreshing
 

@@ -255,7 +255,7 @@ export async function applyPrices(db: D1Database, firm: string, prices: PricePat
 
 export async function dirtyOrders(db: D1Database, firm: string): Promise<OrderRow[]> {
   const { results } = await db
-    .prepare("SELECT * FROM orders WHERE firm = ? AND platform = 'Meesho' AND dirty = 1 ORDER BY updated_at")
+    .prepare("SELECT * FROM orders WHERE firm = ? AND dirty = 1 ORDER BY updated_at")
     .bind(firm)
     .all<DbOrder>();
   return results.map(fromDb);

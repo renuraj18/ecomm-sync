@@ -27,7 +27,7 @@ interface Column {
 export const COLUMNS: Column[] = [
   { header: "Date", kind: "date", value: (o) => o.orderDate },
   { header: "Firm", kind: "text", value: (_o, firm) => firm },
-  { header: "Platform", kind: "text", value: () => "Meesho" },
+  { header: "Platform", kind: "text", value: (o) => o.platform },
   { header: "Sub-order ID", kind: "text", value: (o) => o.subOrderId },
   { header: "SKU ID", kind: "text", value: (o) => o.sku },
   { header: "Product", kind: "text", value: (o) => o.product },

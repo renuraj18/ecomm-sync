@@ -3,6 +3,7 @@ import { dirtyOrders, markSynced, releaseLock, takeLock } from "./db.js";
 import { formatSheetDate } from "./dates.js";
 import { appendRows, getAccessToken, readTab, writeCells } from "./google.js";
 import { COLUMNS, buildSheetPlan } from "./sheet-plan.js";
+import { SITES, sheetTabFor } from "./sites.js";
 import type { Env } from "./types.js";
 
 export interface SyncResult {
@@ -14,13 +15,16 @@ export interface SyncResult {
   missingColumns?: string[];
 }
 
+/** Some tabs failed; the run is already recorded. */
+class SheetTabError extends Error {}
+
 async function sheetIdOrThrow(env: Env): Promise<string> {
   const id = await getSheetId(env.DB);
   if (!id) throw new Error("No Google Sheet is set. Add it on the admin page.");
   return id;
 }
 
-/** Writes a firm's changed orders to its sync tab. */
+/** Writes a firm's changed orders to its tabs, one per platform. */
 export async function syncFirm(env: Env, firmName: string, trigger = "manual"): Promise<SyncResult> {
   const firm = await getFirm(env.DB, firmName);
   if (!firm) throw new Error(`Firm "${firmName}" is not set up on the admin page.`);
@@ -51,24 +55,46 @@ export async function syncFirm(env: Env, firmName: string, trigger = "manual"): 
     }
     const sheetId = await sheetIdOrThrow(env);
     const token = await getAccessToken(env.GOOGLE_SERVICE_ACCOUNT_JSON);
-    const sheet = await readTab(token, sheetId, firm.sheetTab);
-    if (!sheet[0]?.some((h) => h.trim().toLowerCase() === "sub-order id")) {
-      throw new Error(`Tab "${firm.sheetTab}" has no "Sub-order ID" column in row 1.`);
+    let cells = 0;
+    let rows = 0;
+    const missing = new Set<string>();
+    const failures: string[] = [];
+    // One platform's missing or broken tab doesn't hold back the others.
+    for (const { platform } of SITES) {
+      const mine = orders.filter((o) => o.platform === platform);
+      if (mine.length === 0) continue;
+      const tab = sheetTabFor(firm, platform);
+      try {
+        const sheet = await readTab(token, sheetId, tab);
+        if (!sheet[0]?.some((h) => h.trim().toLowerCase() === "sub-order id")) {
+          throw new Error(`it has no "Sub-order ID" column in row 1.`);
+        }
+        const plan = buildSheetPlan(sheet, mine, firm.name, formatSheetDate(Date.now()));
+        await writeCells(token, sheetId, tab, plan.updates);
+        await appendRows(token, sheetId, tab, plan.appends);
+        await markSynced(env.DB, firm.name, plan.notesWritten);
+        cells += plan.updates.length;
+        rows += plan.appends.length;
+        plan.missingColumns.forEach((c) => missing.add(c));
+      } catch (err) {
+        failures.push(`Tab "${tab}": ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
-    const plan = buildSheetPlan(sheet, orders, firm.name, formatSheetDate(Date.now()));
-    await writeCells(token, sheetId, firm.sheetTab, plan.updates);
-    await appendRows(token, sheetId, firm.sheetTab, plan.appends);
-    await markSynced(env.DB, firm.name, plan.notesWritten);
-    await finishRun(env, run?.id, plan.updates.length, plan.appends.length, null);
+    if (failures.length) {
+      // What was written is recorded; the rest stays waiting for the next run.
+      await finishRun(env, run?.id, cells, rows, failures.join(" "));
+      throw new SheetTabError(failures.join(" "));
+    }
+    await finishRun(env, run?.id, cells, rows, null);
     return {
       firm: firm.name,
       ordersPending: orders.length,
-      cellsUpdated: plan.updates.length,
-      rowsAppended: plan.appends.length,
-      missingColumns: plan.missingColumns.length ? plan.missingColumns : undefined,
+      cellsUpdated: cells,
+      rowsAppended: rows,
+      missingColumns: missing.size ? [...missing] : undefined,
     };
   } catch (err) {
-    await finishRun(env, run?.id, 0, 0, err instanceof Error ? err.message : String(err));
+    if (!(err instanceof SheetTabError)) await finishRun(env, run?.id, 0, 0, err instanceof Error ? err.message : String(err));
     throw err;
   } finally {
     await releaseLock(env.DB, lock);
@@ -93,13 +119,19 @@ export async function testSheet(env: Env) {
   const token = await getAccessToken(env.GOOGLE_SERVICE_ACCOUNT_JSON);
   const results = [];
   for (const f of await listFirms(env.DB)) {
-    try {
-      const rows = await readTab(token, sheetId, f.sheetTab);
-      const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
-      const missing = COLUMNS.map((c) => c.header).filter((h) => !header.includes(h.toLowerCase()));
-      results.push({ firm: f.name, tab: f.sheetTab, ok: missing.length === 0, rows: Math.max(rows.length - 1, 0), missing });
-    } catch (err) {
-      results.push({ firm: f.name, tab: f.sheetTab, ok: false, error: err instanceof Error ? err.message : String(err) });
+    const platforms = SITES.map((s) => s.platform).filter(
+      (p) => p === "Meesho" || (p === "Flipkart" ? f.flipkartAccount : f.amazonAccount),
+    );
+    for (const platform of platforms) {
+      const tab = sheetTabFor(f, platform);
+      try {
+        const rows = await readTab(token, sheetId, tab);
+        const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
+        const missing = COLUMNS.map((c) => c.header).filter((h) => !header.includes(h.toLowerCase()));
+        results.push({ firm: f.name, tab, ok: missing.length === 0, rows: Math.max(rows.length - 1, 0), missing });
+      } catch (err) {
+        results.push({ firm: f.name, tab, ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
     }
   }
   return results;

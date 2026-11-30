@@ -13,6 +13,8 @@ The order tracker's dashboard lives in a template Google Sheet:
 
 The template has no order data. Don't edit it for day-to-day use; change it only to change the dashboard design.
 
+**Flipkart and Amazon:** the order tracker also has a `… Flipkart Sync` and `… Amazon Sync` tab per firm, stacked into Combined Orders. The template doesn't have them yet, so restoring from it puts back a Meesho-only Combined Orders formula.
+
 ## Restore a broken dashboard
 
 If the dashboard in a sheet gets damaged (formulas overwritten, a tab deleted, `#REF!` errors), rebuild it from the template:

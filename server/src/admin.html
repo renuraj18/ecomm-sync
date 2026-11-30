@@ -266,7 +266,7 @@
       </section>
       <section class="card" style="margin-top:16px">
         <h2>Google Sheet</h2>
-        <p class="hint">Paste the sheet link. The server writes each firm's orders to that firm's tab. Combined Orders and the Dashboard update from those tabs by themselves.</p>
+        <p class="hint">Paste the sheet link. The server writes each firm's orders to that firm's tab for each platform (for example Key2Global Meesho Sync, Key2Global Flipkart Sync). Combined Orders and the Dashboard update from those tabs by themselves.</p>
         <form id="sheet-form" class="row">
           <label>Sheet link or id <input id="sheet-id" required></label>
           <button class="btn" type="submit">Save</button>
@@ -920,7 +920,7 @@
         el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
         el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }), el("td", { text: o.status || "—" }),
         el("td", { text: o.dispatch_date || "—" }), el("td", { text: o.courier || "—" }),
-        el("td", null, [o.platform !== "Meesho" ? pill("not written", "muted") : o.dirty ? pill("waiting", "warn") : pill("written", "ok")])
+        el("td", null, [o.dirty ? pill("waiting", "warn") : pill("written", "ok")])
       ]));
     });
     if (!r.orders.length) tb.append(el("tr", null, [el("td", { colspan: "11", class: "hint", text: "No orders yet." })]));
