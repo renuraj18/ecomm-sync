@@ -10,7 +10,7 @@
       "binding": "DB",
       "database_name": "ecomm-sync",
       // Replace with the id printed by: npx wrangler d1 create ecomm-sync
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "a77f4318-b696-498d-8411-2ade5eaf85ab",
       "migrations_dir": "migrations"
     }
   ],
