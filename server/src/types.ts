@@ -6,8 +6,12 @@ export interface Env {
 }
 
 /** What one panel response says about one sub-order. Missing fields mean "not known here". */
+export type Platform = "Meesho" | "Flipkart" | "Amazon";
+
 export interface OrderPatch {
   subOrderId: string;
+  /** Left out = Meesho. */
+  platform?: Platform;
   sku?: string | null;
   product?: string | null;
   size?: string | null;
@@ -37,6 +41,7 @@ export interface PricePatch {
 
 /** An order as kept in D1. */
 export interface OrderRow {
+  platform: Platform;
   firm: string;
   subOrderId: string;
   sku: string | null;

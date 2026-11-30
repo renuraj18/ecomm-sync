@@ -373,8 +373,9 @@ function takeCapture(msg, tabId) {
   else if (reading.held.length < 60) reading.held.push(msg);
 }
 
-/** Reads the first screen of each of a platform's pages, in a tab of its own that is closed afterwards. */
-async function readPlatform(platform, config, pagesDone) {
+/** Reads the first screen of a platform's pages for this kind of sync, in a tab of its own that is closed afterwards. */
+async function readPlatform(platform, config, pagesDone, mode) {
+  const pages = mode === "full" ? platform.pages : platform.pages.filter((p) => p.recent);
   const account = config[platform.accountKey];
   const seconds = Math.min(Math.max(config.pageWaitSeconds || 8, 5), 30);
   const tabId = await openSyncTab();
@@ -382,15 +383,20 @@ async function readPlatform(platform, config, pagesDone) {
   const missed = [];
   let read = 0;
   try {
-    for (const [i, page] of platform.pages.entries()) {
+    for (const [i, page] of pages.entries()) {
       checkStop();
-      await setProgress({ step: i + 1, total: platform.pages.length, page: `${platform.name}: ${page.label}`, phase: "Opening page…" });
+      await setProgress({ step: i + 1, total: pages.length, page: `${platform.name}: ${page.label}`, phase: "Opening page…" });
       await chrome.tabs.update(tabId, { url: platform.origin + page.path });
       await waitForLoad(tabId, 15_000);
       await wait(seconds * 1000);
       const tab = await chrome.tabs.get(tabId);
+      if (tab.url && platform.choosing?.(tab.url)) {
+        throw new Error(
+          `${platform.name} is asking which account to use. Open Seller Central in this Chrome profile, choose "${account}" (India), then sync again.`,
+        );
+      }
       if (!tab.url || !platform.signedIn(tab.url)) {
-        throw new Error(`${platform.name} is not signed in in this Chrome profile. Sign in and run a full sync again.`);
+        throw new Error(`${platform.name} is not signed in in this Chrome profile. Sign in and sync again.`);
       }
       if (!reading.confirmed) {
         const r = await chrome.tabs.sendMessage(tabId, { type: "shows", text: account }).catch(() => null);
@@ -464,17 +470,15 @@ async function runSync(trigger, requestedMode = "recent") {
         mode = due ? "full" : "recent";
         await setProgress({ mode });
       }
-      // Flipkart and Amazon are read in full syncs only, first, so that a Meesho
-      // problem doesn't stop them and their problems don't stop Meesho.
-      if (mode === "full") {
-        for (const platform of PLATFORMS) {
-          if (!config[platform.accountKey]) continue;
-          try {
-            platforms.push({ id: platform.id, ok: true, pages: await readPlatform(platform, config, pagesDone) });
-          } catch (e) {
-            if (e instanceof Stopped) throw e;
-            platforms.push({ id: platform.id, ok: false, error: e.message });
-          }
+      // Flipkart and Amazon are read first, so that a Meesho problem doesn't
+      // stop them and their problems don't stop Meesho.
+      for (const platform of PLATFORMS) {
+        if (!config[platform.accountKey]) continue;
+        try {
+          platforms.push({ id: platform.id, ok: true, pages: await readPlatform(platform, config, pagesDone, mode) });
+        } catch (e) {
+          if (e instanceof Stopped) throw e;
+          platforms.push({ id: platform.id, ok: false, error: e.message });
         }
       }
       const { storeId: seenStore } = await getState();

@@ -3,6 +3,7 @@ import type { OrderPatch, OrderRow } from "./types.js";
 
 export function emptyOrder(firm: string, subOrderId: string): OrderRow {
   return {
+    platform: "Meesho",
     firm,
     subOrderId,
     sku: null,
@@ -54,7 +55,7 @@ const VALUE_FIELDS = [
  * again on an old Pending capture stays Shipped).
  */
 export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRow; changed: boolean } {
-  const row: OrderRow = { ...current };
+  const row: OrderRow = { ...current, platform: patch.platform ?? current.platform };
   let changed = false;
   for (const key of VALUE_FIELDS) {
     const v = patch[key];

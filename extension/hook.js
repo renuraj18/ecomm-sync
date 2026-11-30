@@ -17,7 +17,7 @@
   const NAME_PII = /first_?name|last_?name|full_?name|user_?name|^name_?on|^city$|consumer|shipping_?to|ship_?to/i;
   const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return/i;
   // Calls on those sites that never hold orders.
-  const NOISE = /batch-events|getQuestionnaire|riddler|get-locations|snoopy|metrics|telemetry|\/events?\b|\/track\b|\/log(ging)?\b/i;
+  const NOISE = /\/trim\/|\/mons\/|weblab|\/homepage\/|account-switcher|\/i18n\/|\/prefs\/|manifest-v3|batch-events|getQuestionnaire|riddler|get-locations|snoopy|metrics|telemetry|\/events?\b|\/track\b|\/log(ging)?\b/i;
 
   /** Decided from the address alone, before a response is read. */
   function wanted(url) {

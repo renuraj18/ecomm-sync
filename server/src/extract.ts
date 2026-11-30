@@ -1,4 +1,6 @@
 import { normalizeDate } from "./dates.js";
+import { extractAmazon } from "./amazon.js";
+import { extractFlipkart } from "./flipkart.js";
 import type { OrderPatch, PricePatch } from "./types.js";
 
 /**
@@ -228,11 +230,12 @@ export interface Extracted {
   prices: PricePatch[];
 }
 
-const OTHER_PLATFORM = /^https:\/\/(seller\.flipkart\.com|sellercentral\.amazon\.in)\//;
+const AMAZON = /^https:\/\/sellercentral\.amazon\.in\//;
+const FLIPKART = /^https:\/\/seller\.flipkart\.com\//;
 
 export function extract(body: unknown, pageUrl: string): Extracted {
-  // Flipkart and Amazon responses are stored for now; there is no reader for them yet.
-  if (OTHER_PLATFORM.test(pageUrl)) return { patches: [], prices: [] };
+  if (AMAZON.test(pageUrl)) return { patches: extractAmazon(body), prices: [] };
+  if (FLIPKART.test(pageUrl)) return { patches: extractFlipkart(body), prices: [] };
   const page = pageKindFromUrl(pageUrl);
   if (page.kind === "ticket") return { patches: [], prices: [] };
   const lines: Fields[] = [];

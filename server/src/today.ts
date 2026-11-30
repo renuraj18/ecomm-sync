@@ -1,8 +1,11 @@
 import { listFirms } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 
-/** Orders come from the Meesho supplier panel only. */
-export const PLATFORM = "Meesho";
+const SITES = [
+  { platform: "Meesho", origin: "https://supplier.meesho.com/" },
+  { platform: "Flipkart", origin: "https://seller.flipkart.com/" },
+  { platform: "Amazon", origin: "https://sellercentral.amazon.in/" },
+];
 
 export type Urgency = "overdue" | "today" | "soon" | "ontime";
 
@@ -25,6 +28,7 @@ export function urgencyOf(dispatch: string | null, flagged: boolean, today: stri
 }
 
 interface OpenRow {
+  platform: string;
   firm: string;
   sub_order_id: string;
   sku: string | null;
@@ -40,7 +44,7 @@ interface OpenRow {
 export function openOrders(rows: OpenRow[], today: string) {
   const last = Number.MAX_SAFE_INTEGER;
   return rows
-    .map(({ breaching, ...r }) => ({ ...r, platform: PLATFORM, urgency: urgencyOf(r.dispatch_date, breaching === 1, today) }))
+    .map(({ breaching, ...r }) => ({ ...r, urgency: urgencyOf(r.dispatch_date, breaching === 1, today) }))
     .sort((a, b) => (dayNumber(a.dispatch_date) ?? last) - (dayNumber(b.dispatch_date) ?? last) || a.firm.localeCompare(b.firm));
 }
 
@@ -57,34 +61,35 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
   const { results: counts } = await db
     .prepare(
-      `SELECT firm, COUNT(*) AS total,
+      `SELECT firm, platform, COUNT(*) AS total,
          SUM(order_date = ?1) AS today,
          SUM(status = 'Pending') AS pending,
          SUM(status = 'Ready to Ship') AS ready,
          SUM(order_date IS NULL AND status IN ('Pending', 'Ready to Ship')) AS undated
-       FROM orders GROUP BY firm`,
+       FROM orders GROUP BY firm, platform`,
     )
     .bind(date)
-    .all<{ firm: string; total: number; today: number | null; pending: number | null; ready: number | null; undated: number | null }>();
+    .all<{ firm: string; platform: string; total: number; today: number | null; pending: number | null; ready: number | null; undated: number | null }>();
+  const cases = SITES.map((s) => `WHEN page_url LIKE '${s.origin}%' THEN '${s.platform}'`).join(" ");
   const { results: seen } = await db
-    .prepare("SELECT firm, MAX(created_at) AS at FROM captures WHERE page_url LIKE 'https://supplier.meesho.com/%' GROUP BY firm")
-    .all<{ firm: string; at: string }>();
+    .prepare(`SELECT firm, CASE ${cases} END AS platform, MAX(created_at) AS at FROM captures GROUP BY 1, 2`)
+    .all<{ firm: string; platform: string; at: string }>();
   const { results: orders } = await db
     .prepare(
-      `SELECT firm, sub_order_id, sku, product, size, qty, price, status, dispatch_date
-       FROM orders WHERE order_date = ? ORDER BY firm, sub_order_id DESC LIMIT 500`,
+      `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, status, dispatch_date
+       FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
     )
     .bind(date)
     .all<Record<string, string | number | null>>();
   const { results: openRows } = await db
     .prepare(
-      `SELECT firm, sub_order_id, sku, product, size, qty, status, dispatch_date, breaching
+      `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, dispatch_date, breaching
        FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
     )
     .all<OpenRow>();
   const { results: returns } = await db
     .prepare(
-      `SELECT firm, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
+      `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
          courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
          ${IS_RETURN} AS is_return, ${IS_CLAIM} AS is_claim
        FROM orders WHERE ${IS_RETURN} OR ${IS_CLAIM} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
@@ -92,34 +97,44 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
     .all<Record<string, string | number | null>>();
   const returnCounts = await db
     .prepare(
-      `SELECT SUM(status = 'Return in transit') AS inTransit, SUM(status = 'Returned') AS delivered,
+      `SELECT SUM(status IN ('Return in transit', 'Return requested')) AS inTransit, SUM(status = 'Returned') AS delivered,
          SUM(status = 'Claim open') AS claimsOpen FROM orders`,
     )
     .first<{ inTransit: number | null; delivered: number | null; claimsOpen: number | null }>();
 
-  // Every firm gets a row, including one with no orders yet.
-  const names = new Set([...(await listFirms(db)).map((f) => f.name), ...counts.map((c) => c.firm)]);
-  const rows = [...names].sort().map((firm) => {
-    const c = counts.find((x) => x.firm === firm);
-    return {
-      firm,
-      platform: PLATFORM,
-      today: c?.today ?? 0,
-      pending: c?.pending ?? 0,
-      ready: c?.ready ?? 0,
-      total: c?.total ?? 0,
-      undated: c?.undated ?? 0,
-      lastDataAt: seen.find((x) => x.firm === firm)?.at ?? null,
+  // Every firm gets a Meesho row, and a row for each other site that is set up or has orders.
+  const firms = await listFirms(db);
+  const names = new Set([...firms.map((f) => f.name), ...counts.map((c) => c.firm)]);
+  const rows = [...names].sort().flatMap((firm) => {
+    const settings = firms.find((f) => f.name === firm);
+    const setUp: Record<string, boolean> = {
+      Meesho: true,
+      Flipkart: Boolean(settings?.flipkartAccount),
+      Amazon: Boolean(settings?.amazonAccount),
     };
+    return SITES.map((s) => s.platform).flatMap((platform) => {
+      const c = counts.find((x) => x.firm === firm && x.platform === platform);
+      if (!c && !setUp[platform]) return [];
+      return [{
+        firm,
+        platform,
+        today: c?.today ?? 0,
+        pending: c?.pending ?? 0,
+        ready: c?.ready ?? 0,
+        total: c?.total ?? 0,
+        undated: c?.undated ?? 0,
+        lastDataAt: seen.find((x) => x.firm === firm && x.platform === platform)?.at ?? null,
+      }];
+    });
   });
   const open = openOrders(openRows, date);
   return {
     date,
     rows,
-    orders: orders.map((o) => ({ ...o, platform: PLATFORM })),
+    orders,
     breaching: open.filter((o) => o.urgency !== "ontime"),
     pending: open.filter((o) => o.status === "Pending"),
-    returns: returns.map((r) => ({ ...r, platform: PLATFORM })),
+    returns,
     returnCounts: {
       inTransit: returnCounts?.inTransit ?? 0,
       delivered: returnCounts?.delivered ?? 0,

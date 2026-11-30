@@ -14,7 +14,7 @@ describe("overview urgency", () => {
 
   it("sorts by calendar date, not by text, with undated orders last", () => {
     const row = (sub_order_id: string, dispatch_date: string | null) => ({
-      firm: "A", sub_order_id, sku: null, product: null, size: null, qty: 1, status: "Pending", dispatch_date, breaching: 0,
+      firm: "A", platform: "Meesho", sub_order_id, sku: null, product: null, size: null, qty: 1, status: "Pending", dispatch_date, breaching: 0,
     });
     const out = openOrders([row("none", null), row("dec", "01-Dec-2026"), row("nov", "30-Nov-2026")], TODAY);
     expect(out.map((o) => o.sub_order_id)).toEqual(["nov", "dec", "none"]);

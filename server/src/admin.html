@@ -145,7 +145,7 @@
     <div data-panel="overview">
       <section class="card" style="margin-bottom:16px">
         <h2>Today <span class="hint" id="today-date"></span></h2>
-        <p class="hint"><strong>New today</strong> counts orders placed today (India time). <strong>Pending</strong> and <strong>Ready to pickup</strong> count every order in that state now, whatever day it was placed. Numbers are as of each firm's last data from Meesho.</p>
+        <p class="hint"><strong>New today</strong> counts orders placed today (India time). <strong>Pending</strong> and <strong>Ready to pickup</strong> count every order in that state now, whatever day it was placed. Numbers are as of each row's last data.</p>
         <div class="scroll"><table id="today-table"><thead><tr><th>Firm</th><th>Platform</th><th class="num">New today</th><th class="num">Pending</th><th class="num">Ready to pickup</th><th class="num">All orders</th><th>Last data</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
         <p class="hint" id="today-undated" style="margin:10px 0 0" hidden></p>
         <h2 style="margin-top:18px">Today's orders</h2>
@@ -360,9 +360,9 @@
         <div class="scroll"><table id="runs-table"><thead><tr><th>When</th><th>Firm</th><th>By</th><th class="num">Cells</th><th class="num">New rows</th><th>Result</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="card" style="margin-top:16px">
-        <h2>Orders read from Meesho</h2>
+        <h2>Orders read from seller sites</h2>
         <p class="hint">The latest 200 orders the server has. Check these look right before turning on writing to the sheet.</p>
-        <div class="scroll"><table id="orders-table"><thead><tr><th>Firm</th><th>Sub-order ID</th><th>SKU</th><th>Product</th><th>Size</th><th class="num">Price</th><th>Status</th><th>Dispatch</th><th>Courier</th><th>Sheet</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="orders-table"><thead><tr><th>Firm</th><th>Platform</th><th>Sub-order ID</th><th>SKU</th><th>Product</th><th>Size</th><th class="num">Price</th><th>Status</th><th>Dispatch</th><th>Courier</th><th>Sheet</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="card" style="margin-top:16px">
         <div class="row" style="justify-content:space-between;align-items:center">
@@ -839,7 +839,7 @@
         el("div", { class: "nums" }, [["Today", x.today], ["Pending", x.pending], ["Pickup", x.ready]].map(function (n) {
           return el("div", null, [el("b", { text: String(n[1]) }), document.createTextNode(n[0])]);
         })),
-        meta("Data from Meesho: " + when(x.lastDataAt))
+        meta("Data from " + x.platform + ": " + when(x.lastDataAt))
       ]));
     });
     if (!r.rows.length) firms.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
@@ -903,14 +903,14 @@
     var tb = $("#orders-table tbody"); tb.replaceChildren();
     r.orders.forEach(function (o) {
       tb.append(el("tr", null, [
-        el("td", { text: o.firm }), el("td", null, [el("code", { text: o.sub_order_id })]),
+        el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [el("code", { text: o.sub_order_id })]),
         el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
         el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }), el("td", { text: o.status || "—" }),
         el("td", { text: o.dispatch_date || "—" }), el("td", { text: o.courier || "—" }),
-        el("td", null, [o.dirty ? pill("waiting", "warn") : pill("written", "ok")])
+        el("td", null, [o.platform !== "Meesho" ? pill("not written", "muted") : o.dirty ? pill("waiting", "warn") : pill("written", "ok")])
       ]));
     });
-    if (!r.orders.length) tb.append(el("tr", null, [el("td", { colspan: "10", class: "hint", text: "No orders yet." })]));
+    if (!r.orders.length) tb.append(el("tr", null, [el("td", { colspan: "11", class: "hint", text: "No orders yet." })]));
   }
 
   async function loadCaptures() {

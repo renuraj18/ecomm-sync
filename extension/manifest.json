@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ecomm Sync",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Sends your Meesho, Flipkart and Amazon seller orders, returns and claims to your Ecomm Sync server.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],

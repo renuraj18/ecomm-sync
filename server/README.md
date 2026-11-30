@@ -70,12 +70,12 @@ The server starts in **review mode**: it keeps orders but does not write to the 
 
 ## Flipkart and Amazon (first stage: collecting data)
 
-Enter a firm's seller account name, as the site's header shows it, on the admin page under Firms. A **full sync** then also reads that site, in its own background tab, before Meesho:
+Enter a firm's seller account name, as the site's header shows it, on the admin page under Firms. Every sync then also reads that site, in its own background tab, before Meesho. A recent sync reads open and newly changed orders (Flipkart: To Accept, To Pack, To Dispatch, In Transit, Cancellations; Amazon: orders and returns); a full sync reads all of these:
 
 - **Flipkart:** each order tab, All Returns, each claim status and Cancellations. Only those view tabs and the Order ID view are clicked (`extension/bridge.js`).
-- **Amazon:** unshipped, shipped and cancelled orders (Easy Ship and Self Ship), returns and claims, by address only. Nothing is clicked.
+- **Amazon:** unshipped, shipped and cancelled Easy Ship orders, returns and claims, by address only. Nothing is clicked. If Seller Central asks which account to use, the sync stops and says so.
 
-Only the first screen of each page is read. Buyer details are removed in the page. The responses are stored (Activity → Data received) but not yet read into orders or written to the sheet. Pages are listed in `extension/platforms.js`.
+Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Neither is written to the sheet: only Meesho orders are. Pages are listed in `extension/platforms.js`.
 
 ## Keeping Chrome light
 

@@ -97,6 +97,7 @@ export async function storeCapture(
 }
 
 interface DbOrder {
+  platform: OrderRow["platform"];
   firm: string;
   sub_order_id: string;
   sku: string | null;
@@ -124,6 +125,7 @@ interface DbOrder {
 
 function fromDb(r: DbOrder): OrderRow {
   return {
+    platform: r.platform,
     firm: r.firm,
     subOrderId: r.sub_order_id,
     sku: r.sku,
@@ -155,8 +157,8 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
     .prepare(
       `INSERT INTO orders (firm, sub_order_id, sku, product, size, qty, price, order_date, dispatch_date,
          status, status_rank, courier, awb, ad_order, breaching, delivery_status, return_type,
-         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, dirty, sheet_notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, dirty, sheet_notes, updated_at, platform)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
        ON CONFLICT (firm, sub_order_id) DO UPDATE SET
          sku = excluded.sku, product = excluded.product, size = excluded.size, qty = excluded.qty,
          price = excluded.price, order_date = excluded.order_date, dispatch_date = excluded.dispatch_date,
@@ -194,6 +196,7 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
       o.claimDate,
       o.sheetNotes,
       nowIso(),
+      o.platform,
     );
 }
 
@@ -244,7 +247,7 @@ export async function applyPrices(db: D1Database, firm: string, prices: PricePat
       `UPDATE orders SET dirty = 1, updated_at = ?, price = (
          SELECT p.price FROM prices p WHERE p.firm = orders.firm AND p.sku = orders.sku
            AND (p.size = COALESCE(orders.size, '') OR p.size = '') ORDER BY p.size = '' LIMIT 1)
-       WHERE firm = ? AND price IS NULL AND sku IN (SELECT sku FROM prices WHERE firm = ?)`,
+       WHERE firm = ? AND platform = 'Meesho' AND price IS NULL AND sku IN (SELECT sku FROM prices WHERE firm = ?)`,
     )
     .bind(nowIso(), firm, firm)
     .run();
@@ -252,7 +255,7 @@ export async function applyPrices(db: D1Database, firm: string, prices: PricePat
 
 export async function dirtyOrders(db: D1Database, firm: string): Promise<OrderRow[]> {
   const { results } = await db
-    .prepare("SELECT * FROM orders WHERE firm = ? AND dirty = 1 ORDER BY updated_at")
+    .prepare("SELECT * FROM orders WHERE firm = ? AND platform = 'Meesho' AND dirty = 1 ORDER BY updated_at")
     .bind(firm)
     .all<DbOrder>();
   return results.map(fromDb);

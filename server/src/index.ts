@@ -32,6 +32,8 @@ import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
 const MAX_CAPTURES = 40;
 const MAX_BODY_CHARS = 1_500_000;
 const KEEP_CAPTURES_DAYS = 21;
+/** Flipkart and Amazon responses are large and read on arrival, so they are kept briefly. */
+const KEEP_OTHER_CAPTURES_DAYS = 3;
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -74,7 +76,7 @@ async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const since = new Date(Date.now() - priceRetryHours * 3_600_000).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
-     WHERE o.firm = ?1 AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
+     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
@@ -170,7 +172,7 @@ async function firmStatus(env: Env, firm: string) {
   )
     .bind(firm)
     .all<{ status: string; n: number }>();
-  const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND dirty = 1")
+  const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND platform = 'Meesho' AND dirty = 1")
     .bind(firm)
     .first<{ n: number }>();
   const lastRun = await env.DB.prepare(
@@ -364,7 +366,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/orders" && m === "GET") {
     const firm = url.searchParams.get("firm");
     const { results } = await env.DB.prepare(
-      `SELECT firm, sub_order_id, sku, product, size, price, status, dispatch_date, courier, dirty, updated_at
+      `SELECT platform, firm, sub_order_id, sku, product, size, price, status, dispatch_date, courier, dirty, updated_at
        FROM orders WHERE (?1 IS NULL OR firm = ?1) ORDER BY updated_at DESC LIMIT 200`,
     )
       .bind(firm)
@@ -410,7 +412,13 @@ export default {
         const results = await syncAll(env, "schedule");
         for (const r of results) if ("error" in r) console.error(`Sheet sync failed for ${r.firm}: ${r.error}`);
         const cutoff = new Date(Date.now() - KEEP_CAPTURES_DAYS * 86_400_000).toISOString();
-        await env.DB.prepare("DELETE FROM captures WHERE created_at < ?").bind(cutoff).run();
+        const otherCutoff = new Date(Date.now() - KEEP_OTHER_CAPTURES_DAYS * 86_400_000).toISOString();
+        await env.DB.prepare(
+          `DELETE FROM captures WHERE created_at < ?1
+             OR (created_at < ?2 AND page_url NOT LIKE 'https://supplier.meesho.com/%')`,
+        )
+          .bind(cutoff, otherCutoff)
+          .run();
       })(),
     );
   },

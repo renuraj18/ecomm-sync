@@ -91,7 +91,7 @@ function showPlatforms(config, state) {
     if (account) {
       kind = "ok";
       label = "Set up";
-      note = site.id === "meesho" ? `Store ${account}` : `${account} · read in full syncs`;
+      note = site.id === "meesho" ? `Store ${account}` : account;
     }
     if (account && site.id === "meesho" && last && !last.stopped) {
       kind = last.ok ? "ok" : "bad";
