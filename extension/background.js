@@ -2,6 +2,8 @@
 // panel data from bridge.js, sends it to the server, and runs scheduled syncs
 // that open the configured panel pages in a background tab.
 
+import { PLATFORMS, platformOf } from "./platforms.js";
+
 const PANEL = "https://supplier.meesho.com";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -217,6 +219,20 @@ async function rememberStore(storeId) {
   }
 }
 
+/**
+ * Meesho sends a request for another seller's page to the signed-in account's
+ * own pages, so a different store id in the address means the wrong login.
+ */
+function checkAccount(url, expected, firm) {
+  const seen = storeFromUrl(url || "");
+  if (seen && seen.toLowerCase() !== expected.toLowerCase()) {
+    throw new Error(
+      `This Chrome profile is signed in to a different Meesho account than ${firm} (store ${seen}, expected ${expected}). ` +
+        `Sign in to ${firm}'s account in this profile and sync again. If ${expected} is wrong, change the store id on the admin page under Firms.`,
+    );
+  }
+}
+
 async function notePage(url) {
   const storeId = storeFromUrl(url);
   if (storeId) await rememberStore(storeId);
@@ -319,6 +335,99 @@ async function setBadge(text, color) {
   if (color) await chrome.action.setBadgeBackgroundColor({ color });
 }
 
+/* ---------- the sync tab ---------- */
+
+// Pictures, video and fonts are not needed to read data: blocking them in the
+// sync's own tab saves most of the work of drawing each page.
+const LIGHT_RULE = 1;
+async function lighten(tabId) {
+  await chrome.declarativeNetRequest
+    .updateSessionRules({
+      removeRuleIds: [LIGHT_RULE],
+      addRules: tabId === null ? [] : [{ id: LIGHT_RULE, priority: 1, action: { type: "block" }, condition: { tabIds: [tabId], resourceTypes: ["image", "media", "font"] } }],
+    })
+    .catch((e) => console.warn("Could not block pictures:", e.message));
+}
+
+/** A blank background tab with the rule already in place, so the first page is light too. */
+async function openSyncTab() {
+  const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+  await lighten(tab.id);
+  return tab.id;
+}
+
+async function closeSyncTab(tabId) {
+  await chrome.tabs.remove(tabId).catch(() => {});
+  await lighten(null);
+}
+
+/* ---------- Flipkart and Amazon ---------- */
+
+// Responses are held until the signed-in account is confirmed to be this
+// firm's, and are only taken from the sync's own tab.
+let reading = null; // { origin, tabId, confirmed, held }
+
+function takeCapture(msg, tabId) {
+  if (!reading || reading.tabId !== tabId || !msg.pageUrl.startsWith(reading.origin + "/")) return;
+  if (reading.confirmed) addCapture(msg);
+  else if (reading.held.length < 60) reading.held.push(msg);
+}
+
+/** Reads the first screen of each of a platform's pages, in a tab of its own that is closed afterwards. */
+async function readPlatform(platform, config, pagesDone) {
+  const account = config[platform.accountKey];
+  const seconds = Math.min(Math.max(config.pageWaitSeconds || 8, 5), 30);
+  const tabId = await openSyncTab();
+  reading = { origin: platform.origin, tabId, confirmed: false, held: [] };
+  const missed = [];
+  let read = 0;
+  try {
+    for (const [i, page] of platform.pages.entries()) {
+      checkStop();
+      await setProgress({ step: i + 1, total: platform.pages.length, page: `${platform.name}: ${page.label}`, phase: "Opening page…" });
+      await chrome.tabs.update(tabId, { url: platform.origin + page.path });
+      await waitForLoad(tabId, 15_000);
+      await wait(seconds * 1000);
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab.url || !platform.signedIn(tab.url)) {
+        throw new Error(`${platform.name} is not signed in in this Chrome profile. Sign in and run a full sync again.`);
+      }
+      if (!reading.confirmed) {
+        const r = await chrome.tabs.sendMessage(tabId, { type: "shows", text: account }).catch(() => null);
+        if (!r || !r.found) {
+          throw new Error(
+            `This Chrome profile is not showing the ${platform.name} account "${account}" for ${config.firm}. Sign in to that account, or correct the name on the admin page under Firms.`,
+          );
+        }
+        reading.confirmed = true;
+        for (const held of reading.held.splice(0)) await addCapture(held);
+      }
+      let opened = true;
+      for (const label of page.clicks || []) {
+        checkStop();
+        const r = await chrome.tabs.sendMessage(tabId, { type: "view", label }).catch(() => null);
+        // "Order ID" is only there when the grouped view is showing.
+        if ((!r || !r.clicked) && label !== "Order ID") opened = false;
+        await wait(3000);
+      }
+      if (!opened) {
+        missed.push(page.label);
+        continue;
+      }
+      await chrome.tabs.sendMessage(tabId, { type: "scroll", seconds: 4 }).catch(() => {});
+      pagesDone.push(`${platform.name}: ${page.label}`);
+      read++;
+      await wait(1500); // a pause between pages keeps the computer responsive
+    }
+    await wait(2000);
+  } finally {
+    reading = null;
+    await closeSyncTab(tabId);
+  }
+  if (missed.length) throw new Error(`${platform.name} pages that could not be opened: ${missed.join(", ")}.`);
+  return read;
+}
+
 const MODE_LABEL = { recent: "Recent orders", full: "Full sync" };
 
 /**
@@ -336,6 +445,8 @@ async function runSync(trigger, requestedMode = "recent") {
     let tabId = null;
     const pagesDone = [];
     let mode = requestedMode === "full" ? "full" : "recent";
+    const platforms = []; // how Flipkart and Amazon went, for the popup
+    const warning = () => platforms.filter((p) => !p.ok).map((p) => p.error).join(" ") || null;
     stopRequested = false;
     runOrdersSeen = 0;
     await chrome.storage.local.set({
@@ -352,6 +463,19 @@ async function runSync(trigger, requestedMode = "recent") {
         const due = hours > 0 && (!lastFullAt || Date.now() - Date.parse(lastFullAt) > hours * 3_600_000);
         mode = due ? "full" : "recent";
         await setProgress({ mode });
+      }
+      // Flipkart and Amazon are read in full syncs only, first, so that a Meesho
+      // problem doesn't stop them and their problems don't stop Meesho.
+      if (mode === "full") {
+        for (const platform of PLATFORMS) {
+          if (!config[platform.accountKey]) continue;
+          try {
+            platforms.push({ id: platform.id, ok: true, pages: await readPlatform(platform, config, pagesDone) });
+          } catch (e) {
+            if (e instanceof Stopped) throw e;
+            platforms.push({ id: platform.id, ok: false, error: e.message });
+          }
+        }
       }
       const { storeId: seenStore } = await getState();
       let storeId = config.storeId || seenStore;
@@ -375,12 +499,8 @@ async function runSync(trigger, requestedMode = "recent") {
         await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
         pageCalls = [];
-        if (tabId === null) {
-          const tab = await chrome.tabs.create({ url, active: false });
-          tabId = tab.id;
-        } else {
-          await chrome.tabs.update(tabId, { url });
-        }
+        if (tabId === null) tabId = await openSyncTab();
+        await chrome.tabs.update(tabId, { url });
         syncTabId = tabId;
         await waitForLoad(tabId, 30_000);
         checkStop();
@@ -388,6 +508,7 @@ async function runSync(trigger, requestedMode = "recent") {
         if (!tab.url || !tab.url.startsWith(PANEL + "/panel")) {
           throw new Error("Meesho is not signed in in this Chrome profile. Sign in to the supplier panel and sync again.");
         }
+        checkAccount(tab.url, storeId, config.firm);
         const scroll = config.scrollPages && page.how === "all";
         await setProgress({
           phase:
@@ -409,8 +530,9 @@ async function runSync(trigger, requestedMode = "recent") {
         } else {
           await wait(config.pageWaitSeconds * 1000);
         }
-        pagesDone.push(page.label);
         const after = await chrome.tabs.get(tabId).catch(() => null);
+        checkAccount(after && after.url, storeId, config.firm); // Meesho can redirect after the page loads
+        pagesDone.push(page.label);
         await addCapture({
           pageUrl: (after && after.url) || url,
           apiUrl: "extension:requests-seen",
@@ -446,12 +568,8 @@ async function runSync(trigger, requestedMode = "recent") {
         const url =
           PANEL +
           config.priceSearchPath.replace("{store}", encodeURIComponent(storeId)).replace("{sku}", encodeURIComponent(sku));
-        if (tabId === null) {
-          const tab = await chrome.tabs.create({ url, active: false });
-          tabId = tab.id;
-        } else {
-          await chrome.tabs.update(tabId, { url });
-        }
+        if (tabId === null) tabId = await openSyncTab();
+        await chrome.tabs.update(tabId, { url });
         syncTabId = tabId;
         await waitForLoad(tabId, 30_000);
         await wait((config.priceWaitSeconds || 5) * 1000);
@@ -469,7 +587,7 @@ async function runSync(trigger, requestedMode = "recent") {
       checkStop();
       await setProgress({ phase: "Writing to the Google Sheet…" });
       const sheet = await serverFetch("/api/sync", { method: "POST" });
-      const lastSync = { at: started, trigger, mode, ok: true, pages: pagesDone, sent, sheet };
+      const lastSync = { at: started, trigger, mode, ok: true, pages: pagesDone, sent, sheet, platforms, warning: warning() };
       await setState(mode === "full" ? { lastSync, lastFullAt: started } : { lastSync });
       await setBadge("", null);
       return lastSync;
@@ -484,6 +602,7 @@ async function runSync(trigger, requestedMode = "recent") {
           mode,
           ok: false,
           stopped: true,
+          platforms,
           pages: pagesDone,
           sent,
           error: `Stopped by you after ${pagesDone.length} page${pagesDone.length === 1 ? "" : "s"}. What was read is saved on the server; the sheet wasn't written.`,
@@ -492,12 +611,12 @@ async function runSync(trigger, requestedMode = "recent") {
         await setBadge("", null);
         return lastSync;
       }
-      const lastSync = { at: started, trigger, mode, ok: false, pages: pagesDone, error: e.message };
+      const lastSync = { at: started, trigger, mode, ok: false, pages: pagesDone, error: `Meesho: ${e.message}`, platforms, warning: warning() };
       await setState({ lastSync });
       await setBadge("!", "#b42318");
       return lastSync;
     } finally {
-      if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
+      if (tabId !== null) closeSyncTab(tabId);
       syncTabId = null;
       running = null;
       stopRequested = false;
@@ -511,10 +630,14 @@ async function runSync(trigger, requestedMode = "recent") {
 
 /* ---------- wiring ---------- */
 
+lighten(null); // clear a rule left behind if Chrome closed during a sync
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || typeof msg !== "object") return false;
   if (msg.type === "capture" && sender.tab && typeof msg.text === "string") {
-    if (typeof msg.pageUrl === "string" && msg.pageUrl.startsWith(PANEL + "/")) addCapture(msg);
+    if (typeof msg.pageUrl !== "string") return false;
+    if (msg.pageUrl.startsWith(PANEL + "/")) addCapture(msg);
+    else if (platformOf(msg.pageUrl)) takeCapture(msg, sender.tab.id);
     return false;
   }
   if (msg.type === "seen" && sender.tab && msg.call && typeof msg.call.path === "string") {

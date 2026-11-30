@@ -37,8 +37,8 @@ export function normalizeDate(value: unknown): string | null {
     }
     return null;
   }
-  // ISO date only: keep the calendar day as written.
-  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  // ISO without a time zone is already India time: keep the calendar day as written.
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+)?$/);
   if (iso) return `${iso[3]}-${MONTHS[Number(iso[2]) - 1]}-${iso[1]}`;
   const ms = Date.parse(s);
   return Number.isNaN(ms) ? null : formatSheetDate(ms);

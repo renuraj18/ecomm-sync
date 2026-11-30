@@ -36,3 +36,5 @@ dt { color: var(--muted); }
 dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 a { color: var(--accent); }
+/* Layout classes set display, which would otherwise show hidden elements. */
+[hidden] { display: none !important; }

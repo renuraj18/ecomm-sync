@@ -24,6 +24,7 @@ export function emptyOrder(firm: string, subOrderId: string): OrderRow {
     customerReturnCharge: null,
     claimRaised: null,
     claimStatus: null,
+    claimDate: null,
     sheetNotes: null,
   };
 }
@@ -44,6 +45,7 @@ const VALUE_FIELDS = [
   "customerReturnCharge",
   "claimRaised",
   "claimStatus",
+  "claimDate",
 ] as const;
 
 /**

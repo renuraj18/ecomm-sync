@@ -33,6 +33,7 @@ function describeLast(last) {
     detail.textContent =
       `${last.pages.length} pages read, ${sent.ordersSeen || 0} order lines received. ` +
       (s.skipped ? s.skipped : `Sheet: ${s.cellsUpdated || 0} cells updated, ${s.rowsAppended || 0} new rows.`);
+    if (last.warning) detail.textContent += " Some platforms had a problem (see above).";
   } else {
     detail.textContent = last.error;
   }
@@ -72,6 +73,53 @@ function showVersions(config) {
     (config ? ` · Server ${config.serverVersion || "unknown"}` : "");
 }
 
+const SITES = [
+  { id: "meesho", name: "Meesho", account: (c, s) => c.storeId || s.storeId || "store found on first sync" },
+  { id: "flipkart", name: "Flipkart", account: (c) => c.flipkartAccount },
+  { id: "amazon", name: "Amazon", account: (c) => c.amazonAccount },
+];
+
+/** One row per platform: whether it is set up for this firm, and how it last went. */
+function showPlatforms(config, state) {
+  const last = state.lastSync;
+  const rows = SITES.map((site) => {
+    const account = site.account(config, state);
+    const result = last && (last.platforms || []).find((p) => p.id === site.id);
+    let kind = "warn";
+    let label = "Not set up";
+    let note = "Add the account name on the admin page under Firms.";
+    if (account) {
+      kind = "ok";
+      label = "Set up";
+      note = site.id === "meesho" ? `Store ${account}` : `${account} · read in full syncs`;
+    }
+    if (account && site.id === "meesho" && last && !last.stopped) {
+      kind = last.ok ? "ok" : "bad";
+      label = last.ok ? "OK" : "Failed";
+    }
+    if (account && result) {
+      kind = result.ok ? "ok" : "bad";
+      label = result.ok ? "OK" : "Failed";
+      note = result.ok ? `${result.pages} pages collected` : result.error;
+    }
+    const li = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "row";
+    const name = document.createElement("strong");
+    name.textContent = site.name;
+    const pill = document.createElement("span");
+    pill.className = "pill " + kind;
+    pill.textContent = label;
+    head.append(name, pill);
+    const text = document.createElement("div");
+    text.className = "muted";
+    text.textContent = note;
+    li.append(head, text);
+    return li;
+  });
+  $("platforms").replaceChildren(...rows);
+}
+
 async function refresh() {
   const r = await chrome.runtime.sendMessage({ type: "status" });
   $("unpaired").hidden = r.paired;
@@ -81,7 +129,7 @@ async function refresh() {
   const c = r.state.config || {};
   $("firm").textContent = c.firm || r.state.firm || "—";
   $("tab").textContent = c.sheetTab || "—";
-  $("store").textContent = c.storeId || r.state.storeId || "found on first sync";
+  showPlatforms(c, r.state);
   $("auto").textContent = c.autoSyncMinutes
     ? `recent orders every ${c.autoSyncMinutes} min` +
       (c.fullSyncEveryHours ? `, full sync every ${c.fullSyncEveryHours} h` : "")

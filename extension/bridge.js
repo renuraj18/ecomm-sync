@@ -1,4 +1,4 @@
-// Runs in the extension's own world on Meesho panel pages. Passes captured
+// Runs in the extension's own world on Meesho, Flipkart and Amazon seller pages. Passes captured
 // panel data to the background worker, reports the page address (for the
 // store id), and scrolls tables during a sync so every row loads.
 (() => {
@@ -32,8 +32,11 @@
       send({ type: "page", url: location.href });
     }
   }
-  reportPage();
-  setInterval(reportPage, 2000);
+  // The store id is only read from Meesho addresses, and only while the tab is in view.
+  if (location.hostname === "supplier.meesho.com") {
+    reportPage();
+    setInterval(() => document.hidden || reportPage(), 5000);
+  }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,18 +56,50 @@
   async function scrollAll(seconds) {
     const end = Date.now() + seconds * 1000;
     let lastHeights = "";
-    while (Date.now() < end) {
-      const els = scrollables();
+    let els = [];
+    // Finding the scrollable areas looks at every element, so it is not repeated on each step.
+    for (let step = 0; Date.now() < end; step++) {
+      if (step % 4 === 0) els = scrollables();
       for (const el of els) el.scrollTop = el.scrollTop + Math.max(el.clientHeight * 0.8, 300);
       await sleep(700);
       const heights = els.map((e) => `${e.scrollTop}/${e.scrollHeight}`).join(",");
-      if (heights === lastHeights) break; // nothing more to load
+      if (heights === lastHeights) {
+        if (step % 4 === 0) break; // nothing more to load
+        step = -1; // look again for new areas before stopping
+        continue;
+      }
       lastHeights = heights;
     }
     for (const el of scrollables()) el.scrollTop = 0;
   }
 
+  // Flipkart views the extension may open. Exact text only: nothing else is ever clicked.
+  const VIEW_CONTROLS = new Set(["To Accept", "To Pack", "To Dispatch", "In Transit", "Pending Service", "Completed Orders", "Order ID",
+    "Awaiting your Response", "Processing", "Approved", "Closed for No Response", "Not Approved"]);
+
+  function clickView(label) {
+    if (location.hostname !== "seller.flipkart.com" || !VIEW_CONTROLS.has(label)) return false;
+    // The first visible element whose own text is exactly the label (tabs sit above any table).
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent.trim() !== label) continue;
+      const el = node.parentElement;
+      if (!el || !el.getClientRects().length || el.closest("a[href^='http'], input, select")) continue;
+      el.click();
+      return true;
+    }
+    return false;
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    if (msg && msg.type === "view") {
+      reply({ clicked: clickView(msg.label) });
+      return false;
+    }
+    if (msg && msg.type === "shows") {
+      reply({ found: document.body.innerText.toLowerCase().includes(String(msg.text).toLowerCase()) });
+      return false;
+    }
     if (msg && msg.type === "scroll") {
       scrollAll(Number(msg.seconds) || 8).then(() => reply({ ok: true }));
       return true;

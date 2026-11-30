@@ -41,6 +41,8 @@ describe("normalizeDate", () => {
     expect(normalizeDate(Date.UTC(2026, 10, 26, 20, 0))).toBe("27-Nov-2026");
     expect(normalizeDate(Date.UTC(2026, 10, 26, 6, 0) / 1000)).toBe("26-Nov-2026");
     expect(normalizeDate("soon")).toBeNull();
+    // No time zone: late evening stays on the same day.
+    expect(normalizeDate("2026-11-27T21:48:53.518")).toBe("27-Nov-2026");
   });
 });
 
@@ -160,6 +162,7 @@ describe("extract", () => {
       sku: "LSS-SKS-MC-004",
       status: "Claim rejected",
       claimStatus: "Rejected (ticket 793876225282)",
+      claimDate: "05-Nov-2026",
       orderDate: null,
     });
   });

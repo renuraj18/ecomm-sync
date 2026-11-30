@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Meesho Sync</title>
+<title>Ecomm Sync</title>
 <link rel="stylesheet" href="ui.css">
 <style>
   body { width: 320px; padding: 14px; }
@@ -12,12 +12,15 @@
   .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
   .btn.stop { background: transparent; border-color: var(--bad); color: var(--bad); }
   .small { font-size: 12px; }
+  .platforms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .platforms li { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 12px; }
+  .platforms .muted { font-size: 12px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 <div class="stack">
   <div class="row">
-    <h1>Meesho Sync</h1>
+    <h1>Ecomm Sync</h1>
     <a href="options.html" target="_blank" id="settings">Settings</a>
   </div>
 
@@ -28,11 +31,11 @@
   </div>
 
   <div id="paired" class="stack" hidden>
+    <p><strong id="firm"></strong></p>
+    <ul class="platforms" id="platforms"></ul>
     <div class="box">
       <dl>
-        <dt>Firm</dt><dd id="firm"></dd>
         <dt>Sheet tab</dt><dd id="tab"></dd>
-        <dt>Store id</dt><dd id="store"></dd>
         <dt>Auto sync</dt><dd id="auto"></dd>
       </dl>
     </div>
@@ -59,12 +62,12 @@
     <p class="err" id="error" hidden></p>
     <p id="repair" hidden><a href="options.html" target="_blank">Pair again</a></p>
     <div class="stack" id="sync-buttons" style="gap:6px">
-      <button class="btn" id="sync" type="button">Sync recent orders</button>
-      <button class="btn secondary" id="sync-full" type="button">Full sync</button>
+      <button class="btn" id="sync" type="button">Sync recent Meesho orders</button>
+      <button class="btn secondary" id="sync-full" type="button">Full sync (all platforms)</button>
       <p class="muted small" id="full-note"></p>
     </div>
     <button class="btn stop" id="stop" type="button" hidden>Stop</button>
-    <p class="muted small" id="hint"><strong>Recent orders</strong> reads Pending and Ready to Ship in full and only the newest Shipped, Cancelled, returns and claims. <strong>Full sync</strong> reads every page to the end. Nothing on Meesho is clicked or changed, and you can close this window while it runs.</p>
+    <p class="muted small" id="hint"><strong>Recent</strong> reads new Meesho orders. <strong>Full sync</strong> reads every Meesho page, then Flipkart and Amazon where set up. Nothing is accepted, packed or changed, and you can close this window while it runs.</p>
   </div>
 
   <p class="muted small" id="versions"></p>

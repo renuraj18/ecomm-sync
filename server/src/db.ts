@@ -118,6 +118,7 @@ interface DbOrder {
   customer_return_charge: number | null;
   claim_raised: string | null;
   claim_status: string | null;
+  claim_date: string | null;
   sheet_notes: string | null;
 }
 
@@ -144,6 +145,7 @@ function fromDb(r: DbOrder): OrderRow {
     customerReturnCharge: r.customer_return_charge,
     claimRaised: r.claim_raised,
     claimStatus: r.claim_status,
+    claimDate: r.claim_date,
     sheetNotes: r.sheet_notes,
   };
 }
@@ -153,8 +155,8 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
     .prepare(
       `INSERT INTO orders (firm, sub_order_id, sku, product, size, qty, price, order_date, dispatch_date,
          status, status_rank, courier, awb, ad_order, breaching, delivery_status, return_type,
-         courier_return_charge, customer_return_charge, claim_raised, claim_status, dirty, sheet_notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, dirty, sheet_notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
        ON CONFLICT (firm, sub_order_id) DO UPDATE SET
          sku = excluded.sku, product = excluded.product, size = excluded.size, qty = excluded.qty,
          price = excluded.price, order_date = excluded.order_date, dispatch_date = excluded.dispatch_date,
@@ -164,6 +166,7 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
          courier_return_charge = excluded.courier_return_charge,
          customer_return_charge = excluded.customer_return_charge,
          claim_raised = excluded.claim_raised, claim_status = excluded.claim_status,
+         claim_date = excluded.claim_date,
          dirty = 1, updated_at = excluded.updated_at`,
     )
     .bind(
@@ -188,6 +191,7 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
       o.customerReturnCharge,
       o.claimRaised,
       o.claimStatus,
+      o.claimDate,
       o.sheetNotes,
       nowIso(),
     );

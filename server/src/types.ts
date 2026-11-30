@@ -26,6 +26,7 @@ export interface OrderPatch {
   customerReturnCharge?: number | null;
   claimRaised?: string | null;
   claimStatus?: string | null;
+  claimDate?: string | null;
 }
 
 export interface PricePatch {
@@ -57,5 +58,6 @@ export interface OrderRow {
   customerReturnCharge: number | null;
   claimRaised: string | null;
   claimStatus: string | null;
+  claimDate: string | null;
   sheetNotes: string | null;
 }

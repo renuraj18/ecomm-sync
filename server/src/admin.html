@@ -26,13 +26,11 @@
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)); }
   .bar { display: flex; align-items: center; gap: 16px; padding-block: 12px; flex-wrap: wrap; }
   .bar h1 { font-size: 17px; margin: 0; }
-  .bar .titles { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
-  .bar .who { color: var(--muted); font-size: 13px; }
-  header nav { display: flex; gap: 4px; overflow-x: auto; }
-  header nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
-  header nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
-  main.wrap { padding-block: 20px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  [data-panel] { min-width: 0; }
+  .bar .who { margin-left: auto; color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 4px; overflow-x: auto; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+  nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+  main { padding-block: 20px 48px; display: grid; gap: 16px; }
   section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; min-width: 0; }
   section.card h2 { font-size: 15px; margin: 0 0 4px; }
   .hint { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
@@ -71,58 +69,40 @@
   .pages-head { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) minmax(150px, auto) auto; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
   @media (max-width: 560px) { .pages-head { display: none; } }
   @media (max-width: 560px) { .pages-row { grid-template-columns: 1fr; } }
-  /* Overview */
-  .ov { display: grid; gap: 20px; }
-  .ov > section { display: grid; gap: 10px; min-width: 0; }
-  .ov h2 { font-size: 16px; margin: 0; }
-  .ov h3 { font-size: 14px; margin: 0; }
-  .ov .hint { margin: 0; }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .tile { padding: 12px 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
-  .tile b { display: block; font-size: 30px; line-height: 1.15; }
-  .tile.main { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  .tile.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
-  .tile.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
-  .tiles.slim .tile { padding: 10px; color: var(--muted); }
-  .tiles.slim b { font-size: 22px; color: var(--fg); }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-  .card2 { display: grid; gap: 6px; align-content: start; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
-  .card2.urgent { border-color: var(--bad); }
-  .card2 .meta { color: var(--muted); font-size: 12.5px; }
-  .card2 .date { font-size: 18px; font-weight: 700; display: block; }
-  .card2.urgent .date { color: var(--bad); }
-  .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .nums div { font-size: 11px; color: var(--muted); }
-  .nums b { display: block; font-size: 22px; color: var(--fg); }
-  dl.facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 13px; }
-  dl.facts dt { color: var(--muted); }
-  dl.facts dd { margin: 0; }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { font: inherit; font-weight: 600; font-size: 13px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
-  .chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
-  .more-btn { justify-self: start; min-height: 40px; }
-  .ext-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .ext-actions .btn { flex: 1 1 140px; min-height: 44px; }
-  .top-actions .btn { min-height: 44px; justify-self: stretch; }
-  @media (min-width: 701px) { .top-actions .btn { justify-self: end; min-width: 180px; } .top-actions .hint { text-align: right; } }
-  .mobile-nav { display: none; }
-  @media (max-width: 700px) {
-    header nav, #sa-email { display: none; }
-    main.wrap { padding-block: 16px calc(88px + env(safe-area-inset-bottom)); }
-    .bar { flex-wrap: nowrap; gap: 10px; }
-    .bar .titles { min-width: 0; }
-    .btn { min-height: 44px; }
-    input, select { font-size: 16px; min-height: 44px; }
-    .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
-    .mobile-nav { display: block; position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
-    .mobile-nav .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .mobile-nav button { font: inherit; font-size: 12px; min-height: 56px; background: none; border: 0; border-top: 3px solid transparent; color: var(--muted); cursor: pointer; display: grid; place-content: center; justify-items: center; gap: 2px; }
-    .mobile-nav button[aria-selected="true"], .mobile-nav button.current { color: var(--accent); border-top-color: var(--accent); font-weight: 700; }
-    .mobile-nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
-    #more-menu { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
-    #more-menu[hidden] { display: none; }
-  }
+  /* Mobile section: everything here is scoped to it, so other screens are unaffected. */
+  .mv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 480px; margin: 0 auto; padding-block: 16px; }
+  .mv > section { display: grid; gap: 10px; min-width: 0; }
+  .mv h2 { font-size: 16px; margin: 0; }
+  .mv h3 { font-size: 14px; margin: 0; }
+  .mv .hint { margin: 0; }
+  .mv .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .mv .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .mv .tile { padding: 12px 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+  .mv .tile b { display: block; font-size: 30px; line-height: 1.15; }
+  .mv .tile.main { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  .mv .tile.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
+  .mv .tile.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
+  .mv .tiles.slim .tile { padding: 10px; color: var(--muted); }
+  .mv .tiles.slim b { font-size: 22px; color: var(--fg); }
+  .mv .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+  .mv .card2 { display: grid; gap: 6px; align-content: start; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+  .mv .card2.urgent { border-color: var(--bad); }
+  .mv .card2 .meta { color: var(--muted); font-size: 12.5px; }
+  .mv .card2 .date { font-size: 18px; font-weight: 700; display: block; }
+  .mv .card2.urgent .date { color: var(--bad); }
+  .mv .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .mv .nums div { font-size: 11px; color: var(--muted); }
+  .mv .nums b { display: block; font-size: 22px; color: var(--fg); }
+  .mv dl.facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 13px; }
+  .mv dl.facts dt { color: var(--muted); }
+  .mv dl.facts dd { margin: 0; }
+  .mv .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mv .chip { font: inherit; font-weight: 600; font-size: 13px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  .mv .chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+  .mv .more-btn { justify-self: start; min-height: 40px; }
+  .mv .ext-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mv .ext-actions .btn { flex: 1 1 140px; min-height: 44px; }
+  .mv .btn { min-height: 44px; }
   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
 </style>
 </head>
@@ -142,15 +122,14 @@
   <header>
     <div class="wrap">
       <div class="bar">
-        <div class="titles">
-          <h1>Ecomm Sync</h1>
-          <span class="hint" style="margin:0" id="versions"></span>
-        </div>
+        <h1>Ecomm Sync</h1>
+        <span class="hint" style="margin:0" id="versions"></span>
         <span class="who" id="sa-email"></span>
-        <button class="btn secondary small" id="logout" type="button" style="margin-left:auto;white-space:nowrap;flex:none">Log out</button>
+        <button class="btn secondary small" id="logout" type="button">Lock</button>
       </div>
       <nav role="tablist">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="mobile">Mobile</button>
         <button role="tab" data-tab="sync">Sync</button>
         <button role="tab" data-tab="extension">Sync settings</button>
         <button role="tab" data-tab="devices">Browsers</button>
@@ -163,53 +142,87 @@
 
   <main class="wrap">
     <!-- Overview -->
-    <div data-panel="overview" class="ov">
-      <section class="card" id="review-banner" hidden style="border-color:var(--warn)">
-        <h2>Review mode: nothing is written to the sheet yet</h2>
-        <p class="hint">Run a sync, check the orders on the Activity tab, then turn on writing under Google Sheet.</p>
+    <div data-panel="overview">
+      <section class="card" style="margin-bottom:16px">
+        <h2>Today <span class="hint" id="today-date"></span></h2>
+        <p class="hint"><strong>New today</strong> counts orders placed today (India time). <strong>Pending</strong> and <strong>Ready to pickup</strong> count every order in that state now, whatever day it was placed. Numbers are as of each firm's last data from Meesho.</p>
+        <div class="scroll"><table id="today-table"><thead><tr><th>Firm</th><th>Platform</th><th class="num">New today</th><th class="num">Pending</th><th class="num">Ready to pickup</th><th class="num">All orders</th><th>Last data</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+        <p class="hint" id="today-undated" style="margin:10px 0 0" hidden></p>
+        <h2 style="margin-top:18px">Today's orders</h2>
+        <div class="scroll"><table id="today-orders"><thead><tr><th>Firm</th><th>Platform</th><th>Sub-order ID</th><th>SKU</th><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Price</th><th>Status</th><th>Dispatch</th></tr></thead><tbody></tbody></table></div>
       </section>
-      <section class="top-actions">
+      <section class="card" id="review-banner" hidden style="border-color:var(--warn);margin-bottom:16px">
+        <h2>Review mode: nothing is written to the sheet yet</h2>
+        <p class="hint" style="margin:0">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
+      </section>
+      <section class="card" style="margin-bottom:16px">
+        <h2>Extensions</h2>
+        <div class="grid ext-counts"></div>
+      </section>
+      <section class="card">
+        <h2>Firms</h2>
+        <p class="hint">Orders the server knows about, and what is still waiting to be written to the sheet.</p>
+        <div class="grid" id="overview-firms"></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2>Sheet sync</h2>
+            <p class="hint" style="margin:0">Changed orders are written every 15 minutes. You can also write them now.</p>
+          </div>
+          <div class="row">
+            <button class="btn" id="sync-now" type="button">Write to sheet now</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Mobile: the phone view of the day -->
+    <div data-panel="mobile" hidden>
+      <div class="mv">
+      <section>
         <button class="btn" type="button" data-all="recent">Sync all</button>
-        <p class="hint" id="ov-top-counts"></p>
+        <p class="hint" id="m-ov-top-counts"></p>
       </section>
       <section>
-        <div class="head"><h2 id="today-date">Today</h2><span class="hint">All firms</span></div>
-        <div class="tiles" id="today-tiles"></div>
-        <p class="hint" id="today-undated" hidden></p>
+        <div class="head"><h2 id="m-today-date">Today</h2><span class="hint">All firms</span></div>
+        <div class="tiles" id="m-today-tiles"></div>
+        <p class="hint" id="m-today-undated" hidden></p>
       </section>
       <section>
         <h2>By firm and platform</h2>
-        <div class="cards" id="today-firms"></div>
+        <div class="cards" id="m-today-firms"></div>
       </section>
       <section>
-        <div class="head"><h2>Breaching orders</h2><span class="pill bad" id="breach-count">0</span></div>
+        <div class="head"><h2>Breaching orders</h2><span class="pill bad" id="m-breach-count">0</span></div>
         <p class="hint">Pending or ready for pickup, earliest dispatch date first</p>
-        <div class="cards" id="breach-list"></div>
+        <div class="cards" id="m-breach-list"></div>
       </section>
       <section>
-        <div class="head"><h2>Pending orders</h2><span class="pill warn" id="pending-count">0</span></div>
+        <div class="head"><h2>Pending orders</h2><span class="pill warn" id="m-pending-count">0</span></div>
         <p class="hint">Earliest dispatch date first</p>
-        <div class="cards" id="pending-list"></div>
+        <div class="cards" id="m-pending-list"></div>
       </section>
       <section>
         <h2>Returns and claims</h2>
         <p class="hint">Most recently updated first</p>
-        <div class="tiles slim" id="return-tiles"></div>
+        <div class="tiles slim" id="m-return-tiles"></div>
         <div class="chips" role="group" aria-label="Show">
           <button class="chip" type="button" data-filter="all" aria-pressed="true">All</button>
           <button class="chip" type="button" data-filter="returns" aria-pressed="false">Returns</button>
           <button class="chip" type="button" data-filter="claims" aria-pressed="false">Claims</button>
         </div>
-        <div class="cards" id="return-list"></div>
+        <div class="cards" id="m-return-list"></div>
       </section>
       <section class="card">
         <h2>Extensions</h2>
-        <p class="hint" id="ov-counts"></p>
+        <p class="hint" id="m-ov-counts"></p>
         <div class="ext-actions">
-          <button class="btn secondary" id="sync-now" type="button">Write to sheet</button>
+          <button class="btn secondary" id="m-sync-now" type="button">Write to sheet</button>
         </div>
-        <div id="ov-writes"></div>
+        <div id="m-ov-writes"></div>
       </section>
+      </div>
     </div>
 
     <!-- Sync control -->
@@ -267,7 +280,7 @@
       <section class="card">
         <h2>Firms</h2>
         <p class="hint">One firm per Meesho account. The store id is filled in by the extension the first time it sees the panel.</p>
-        <div class="scroll"><table id="firms-table"><thead><tr><th>Firm</th><th>Sheet tab</th><th>Meesho store id</th><th>State</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="firms-table"><thead><tr><th>Firm</th><th>Sheet tab</th><th>Meesho store id</th><th>Flipkart account</th><th>Amazon account</th><th>State</th><th></th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="card" style="margin-top:16px">
         <h2 id="firm-form-title">Add a firm</h2>
@@ -275,6 +288,8 @@
           <label>Firm name <input id="firm-name" required maxlength="80"></label>
           <label>Sheet tab <input id="firm-tab" required maxlength="100"></label>
           <label>Meesho store id <input id="firm-store" maxlength="64" placeholder="optional"></label>
+          <label>Flipkart account name <input id="firm-flipkart" maxlength="80" placeholder="empty = no Flipkart"></label>
+          <label>Amazon account name <input id="firm-amazon" maxlength="80" placeholder="empty = no Amazon"></label>
           <label>State
             <select id="firm-active"><option value="1">Active</option><option value="0">Paused</option></select>
           </label>
@@ -362,21 +377,6 @@
       </section>
     </div>
   </main>
-
-  <nav class="mobile-nav" aria-label="Sections">
-    <div id="more-menu" hidden>
-      <button type="button" data-tab="extension">Sync settings</button>
-      <button type="button" data-tab="devices">Browsers</button>
-      <button type="button" data-tab="firms">Firms</button>
-      <button type="button" data-tab="sheet">Google Sheet</button>
-    </div>
-    <div class="tabs">
-      <button type="button" data-tab="overview" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10H3z"/></svg>Overview</button>
-      <button type="button" data-tab="sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14 5M4 12a8 8 0 0 1 14-5M18 2v5h-5M6 22v-5h5"/></svg>Sync</button>
-      <button type="button" data-tab="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Activity</button>
-      <button type="button" id="more-btn" aria-expanded="false" aria-controls="more-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</button>
-    </div>
-  </nav>
 </div>
 
 <div class="toast" id="toast" hidden role="status"></div>
@@ -447,19 +447,15 @@
   });
   $("#logout").addEventListener("click", lock);
 
-  $all("nav button[data-tab]").forEach(function (b) {
-    b.addEventListener("click", function () { showTab(b.dataset.tab); window.scrollTo(0, 0); });
+  $all("nav button").forEach(function (b) {
+    b.addEventListener("click", function () { showTab(b.dataset.tab); });
   });
-  function moreMenu(open) { $("#more-menu").hidden = !open; $("#more-btn").setAttribute("aria-expanded", String(open)); }
-  $("#more-btn").addEventListener("click", function () { moreMenu($("#more-menu").hidden); });
   function showTab(name) {
-    $all("nav button[data-tab]").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
-    moreMenu(false);
-    $("#more-btn").classList.toggle("current", Boolean($('#more-menu [data-tab="' + name + '"]')));
+    $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
-    if (name === "sync" || name === "overview") refreshBrowsers();
-    if (name === "overview") loadToday();
+    if (name === "sync" || name === "overview" || name === "mobile") refreshBrowsers();
+    if (name === "overview" || name === "mobile") loadToday();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
 
@@ -472,8 +468,29 @@
     $("#versions").textContent = "Server " + state.serverVersion + " · Extension " + state.latestExtensionVersion;
     $("#sa-email").textContent = state.serviceAccountEmail ? "Google: " + state.serviceAccountEmail : "Google access not set";
 
-    // Overview: the last sheet write of each firm (the rest comes from loadToday)
-    var writes = $("#ov-writes"); writes.replaceChildren();
+    // Overview
+    var ov = $("#overview-firms"); ov.replaceChildren();
+    state.status.forEach(function (s) {
+      var firm = state.firms.find(function (f) { return f.name === s.firm; });
+      var total = Object.values(s.statusCounts).reduce(function (a, b) { return a + b; }, 0);
+      var parts = Object.keys(s.statusCounts).sort().map(function (k) { return k + " " + s.statusCounts[k]; }).join(" · ");
+      var last = s.lastSheetSync;
+      ov.append(el("div", { class: "stat" }, [
+        el("div", { class: "k", text: s.firm + (firm && !firm.active ? " (paused)" : "") }),
+        el("div", { class: "v", text: String(total) + " orders" }),
+        el("div", { class: "s", text: parts || "Nothing received yet." }),
+        el("div", { class: "s", text: "Waiting for sheet: " + s.waitingForSheet }),
+        el("div", { class: "s", text: "Last data from Meesho: " + when(s.lastCaptureAt) }),
+        el("div", { class: "s" }, [
+          document.createTextNode("Last sheet write: " + (last ? when(last.started_at) + " " : "never ")),
+          last ? (last.error ? pill("failed", "bad") : pill("ok", "ok")) : null
+        ])
+      ]));
+    });
+    if (!state.status.length) ov.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
+
+    // Mobile: the last sheet write of each firm
+    var writes = $("#m-ov-writes"); writes.replaceChildren();
     state.status.forEach(function (s) {
       var last = s.lastSheetSync;
       writes.append(el("p", { class: "hint" }, [
@@ -513,6 +530,8 @@
       ft.append(el("tr", null, [
         el("td", { text: f.name }), el("td", { text: f.sheetTab }),
         el("td", null, [f.storeId ? el("code", { text: f.storeId }) : el("span", { class: "hint", text: "not seen yet" })]),
+        el("td", { text: f.flipkartAccount || "—" }),
+        el("td", { text: f.amazonAccount || "—" }),
         el("td", null, [f.active ? pill("Active", "ok") : pill("Paused", "muted")]),
         el("td", null, [
           el("button", { class: "btn secondary small", type: "button", text: "Edit", onclick: function () { editFirm(f); } }), " ",
@@ -588,7 +607,7 @@
     if (last) {
       result = [pill(last.ok ? "OK" : last.stopped ? "Stopped" : "Failed", last.ok ? "ok" : last.stopped ? "warn" : "bad"),
         sub(when(last.at) + " · " + (last.mode === "full" ? "full" : "recent") + " · " + last.trigger),
-        sub(last.ok ? last.ordersSeen + " order lines" : last.error || "")];
+        sub(last.ok ? last.ordersSeen + " order lines" : last.error || ""), last.warning ? sub(last.warning) : null];
     }
     return el("tr", null, [
       el("td", null, [document.createTextNode(d.label || "Unnamed"), sub(d.firm)]),
@@ -608,8 +627,8 @@
 
   function renderBrowsers() {
     var c = state.counts;
-    $("#ov-counts").textContent = c.paired + " paired · " + c.online + " online · " + c.syncing + " syncing";
-    $("#ov-top-counts").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " · " + c.syncing + " syncing now" : "");
+    $("#m-ov-counts").textContent = c.paired + " paired · " + c.online + " online · " + c.syncing + " syncing";
+    $("#m-ov-top-counts").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " · " + c.syncing + " syncing now" : "");
     $all(".ext-counts").forEach(function (box) {
       box.replaceChildren();
       [["Paired", c.paired, "Browsers connected to this server"],
@@ -655,7 +674,7 @@
     } catch (e) { toast(e.message, true); } finally { refreshing = false; }
   }
   setInterval(function () {
-    var live = ["overview", "sync", "devices"].some(function (n) { var p = $('[data-panel="' + n + '"]'); return !p.hidden; });
+    var live = ["overview", "mobile", "sync", "devices"].some(function (n) { var p = $('[data-panel="' + n + '"]'); return !p.hidden; });
     if (live && !document.hidden) refreshBrowsers();
   }, 5000);
   $all("[data-all]").forEach(function (b) {
@@ -681,7 +700,7 @@
 
   function editFirm(f) {
     $("#firm-form-title").textContent = "Edit " + f.name;
-    $("#firm-name").value = f.name; $("#firm-tab").value = f.sheetTab; $("#firm-store").value = f.storeId || "";
+    $("#firm-name").value = f.name; $("#firm-tab").value = f.sheetTab; $("#firm-store").value = f.storeId || ""; $("#firm-flipkart").value = f.flipkartAccount || ""; $("#firm-amazon").value = f.amazonAccount || "";
     $("#firm-active").value = f.active ? "1" : "0"; $("#firm-name").focus();
   }
 
@@ -713,7 +732,7 @@
   $("#firm-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     act(ev.submitter, async function () {
-      await api("POST", "/firms", { name: $("#firm-name").value, sheetTab: $("#firm-tab").value, storeId: $("#firm-store").value, active: $("#firm-active").value === "1" });
+      await api("POST", "/firms", { name: $("#firm-name").value, sheetTab: $("#firm-tab").value, storeId: $("#firm-store").value, flipkartAccount: $("#firm-flipkart").value, amazonAccount: $("#firm-amazon").value, active: $("#firm-active").value === "1" });
       ev.target.reset(); $("#firm-form-title").textContent = "Add a firm"; toast("Firm saved."); await load();
     });
   });
@@ -746,7 +765,8 @@
       await load();
     });
   });
-  $("#sync-now").addEventListener("click", function (ev) {
+  $all("#sync-now, #m-sync-now").forEach(function (b) { b.addEventListener("click", writeNow); });
+  function writeNow(ev) {
     act(ev.target, async function () {
       var r = await api("POST", "/sync");
       var msg = r.results.map(function (x) {
@@ -754,13 +774,13 @@
       }).join(" · ");
       toast(msg || "Nothing to write.", r.results.some(function (x) { return x.error; })); await load();
     });
-  });
+  }
   $("#reextract").addEventListener("click", function (ev) {
     act(ev.target, async function () { var r = await api("POST", "/reextract"); toast("Read " + r.captures + " responses; " + r.ordersChanged + " orders changed."); await load(); loadCaptures(); });
   });
 
   var LIMIT = 5;
-  var today = null, expanded = {}, filter = "all";
+  var mobileData = null, expanded = {}, filter = "all";
   var URGENCY = { overdue: ["Overdue", "bad"], today: ["Due today", "bad"], soon: ["Breaching soon", "warn"], ontime: ["On time", "muted"] };
   var STATUS = { "Ready to Ship": "Ready for pickup", "Returned": "Return delivered" };
 
@@ -788,7 +808,9 @@
     [["Return type", r.return_type], ["Delivery", r.delivery_status], ["Return charge", charges], ["Claim", r.claim_status || (r.claim_raised === "Yes" ? "Raised" : "Not raised")]]
       .forEach(function (x) { if (x[1]) facts.push(el("dt", { text: x[0] }), el("dd", { text: x[1] })); });
     return el("article", { class: "card2" }, [
-      el("div", { class: "head" }, [pill(status, kind), meta("Updated " + when(r.updated_at))]),
+      el("div", { class: "head" }, [pill(status, kind), meta(r.is_claim
+        ? "Claim created " + (r.claim_date ? r.claim_date.replace(/-/g, " ") : "(date not read yet)")
+        : "Updated " + when(r.updated_at))]),
       el("h3", { text: r.product || r.sku || "Unnamed product" }),
       meta(itemLine(r)), el("dl", { class: "facts" }, facts), meta(r.sub_order_id), meta(r.firm + " · " + r.platform)
     ]);
@@ -802,14 +824,14 @@
     var old = $("#" + id + "-more"); if (old) old.remove();
     if (items.length > LIMIT) {
       box.after(el("button", { id: id + "-more", class: "btn secondary small more-btn", type: "button", "aria-expanded": String(Boolean(expanded[id])),
-        text: expanded[id] ? "Show fewer" : "Show all " + items.length, onclick: function () { expanded[id] = !expanded[id]; renderToday(); } }));
+        text: expanded[id] ? "Show fewer" : "Show all " + items.length, onclick: function () { expanded[id] = !expanded[id]; renderMobile(); } }));
     }
   }
 
-  function renderToday() {
-    var r = today; if (!r) return;
+  function renderMobile() {
+    var r = mobileData; if (!r) return;
     var sum = { today: 0, pending: 0, ready: 0, undated: 0 };
-    var firms = $("#today-firms"); firms.replaceChildren();
+    var firms = $("#m-today-firms"); firms.replaceChildren();
     r.rows.forEach(function (x) {
       Object.keys(sum).forEach(function (k) { sum[k] += x[k]; });
       firms.append(el("article", { class: "card2" }, [
@@ -821,36 +843,59 @@
       ]));
     });
     if (!r.rows.length) firms.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
-    $("#today-date").textContent = "Today, " + shortDate(r.date);
-    $("#today-tiles").replaceChildren(tile(sum.today, "Orders today", "main"), tile(sum.pending, "Pending", "warn"), tile(sum.ready, "Ready for pickup", "ok"));
-    $("#today-undated").hidden = !sum.undated;
-    $("#today-undated").textContent = sum.undated + " open order(s) have no order date yet, so Orders today may be low. Use Read all again on the Activity tab.";
-    $("#breach-count").textContent = r.breaching.length;
-    list("breach-list", r.breaching, function (o) { return orderCard(o, true); }, "No breaching orders.");
-    $("#pending-count").textContent = r.pending.length;
-    list("pending-list", r.pending, function (o) { return orderCard(o, false); }, "No pending orders.");
+    $("#m-today-date").textContent = "Today, " + shortDate(r.date);
+    $("#m-today-tiles").replaceChildren(tile(sum.today, "Orders today", "main"), tile(sum.pending, "Pending", "warn"), tile(sum.ready, "Ready for pickup", "ok"));
+    $("#m-today-undated").hidden = !sum.undated;
+    $("#m-today-undated").textContent = sum.undated + " open order(s) have no order date yet, so Orders today may be low. Use Read all again on the Activity tab.";
+    $("#m-breach-count").textContent = r.breaching.length;
+    list("m-breach-list", r.breaching, function (o) { return orderCard(o, true); }, "No breaching orders.");
+    $("#m-pending-count").textContent = r.pending.length;
+    list("m-pending-list", r.pending, function (o) { return orderCard(o, false); }, "No pending orders.");
     var c = r.returnCounts;
-    $("#return-tiles").replaceChildren(tile(c.inTransit, "Returns in transit", ""), tile(c.delivered, "Returns delivered", ""), tile(c.claimsOpen, "Claims open", ""));
+    $("#m-return-tiles").replaceChildren(tile(c.inTransit, "Returns in transit", ""), tile(c.delivered, "Returns delivered", ""), tile(c.claimsOpen, "Claims open", ""));
     var shown = r.returns.filter(function (x) { return filter === "all" || (filter === "claims" ? x.is_claim : x.is_return); });
-    list("return-list", shown, returnCard, filter === "claims" ? "No claims yet." : filter === "returns" ? "No returns read yet. A full sync reads every returns page." : "No returns or claims yet.");
+    list("m-return-list", shown, returnCard, filter === "claims" ? "No claims yet." : filter === "returns" ? "No returns read yet. A full sync reads every returns page." : "No returns or claims yet.");
   }
 
   $all("[data-filter]").forEach(function (b) {
     b.addEventListener("click", function () {
       filter = b.dataset.filter;
       $all("[data-filter]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-      renderToday();
+      renderMobile();
     });
   });
 
   async function loadToday() {
     try {
-      today = await api("GET", "/today");
-      renderToday();
+      var r = await api("GET", "/today");
+      mobileData = r; renderMobile();
+      $("#today-date").textContent = r.date;
+      var tb = $("#today-table tbody"); tb.replaceChildren();
+      var foot = $("#today-table tfoot"); foot.replaceChildren();
+      var keys = ["today", "pending", "ready", "total"], sum = { today: 0, pending: 0, ready: 0, total: 0, undated: 0 };
+      function cells(x) { return keys.map(function (k) { return el("td", { class: "num", text: String(x[k]) }); }); }
+      r.rows.forEach(function (x) {
+        keys.concat("undated").forEach(function (k) { sum[k] += x[k]; });
+        tb.append(el("tr", null, [el("td", { text: x.firm }), el("td", { text: x.platform })].concat(cells(x), [el("td", { text: when(x.lastDataAt) })])));
+      });
+      if (r.rows.length) foot.append(el("tr", null, [el("th", { text: "Total" }), el("th")].concat(cells(sum), [el("td")])));
+      $("#today-undated").hidden = !sum.undated;
+      $("#today-undated").textContent = sum.undated + " open order(s) have no order date yet, so New today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
+      var ob = $("#today-orders tbody"); ob.replaceChildren();
+      r.orders.forEach(function (o) {
+        ob.append(el("tr", null, [
+          el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [el("code", { text: o.sub_order_id })]),
+          el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
+          el("td", { class: "num", text: o.qty == null ? "—" : String(o.qty) }),
+          el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }),
+          el("td", { text: o.status === "Ready to Ship" ? "Ready to pickup" : o.status || "—" }), el("td", { text: o.dispatch_date || "—" })
+        ]));
+      });
+      if (!r.orders.length) ob.append(el("tr", null, [el("td", { colspan: "10", class: "hint", text: "No orders placed today have been read yet." })]));
     } catch (e) { toast(e.message, true); }
   }
   setInterval(function () {
-    if (token && state && !document.hidden && !$('[data-panel="overview"]').hidden) loadToday();
+    if (token && state && !document.hidden && (!$('[data-panel="overview"]').hidden || !$('[data-panel="mobile"]').hidden)) loadToday();
   }, 30000);
 
   async function loadOrders() {

@@ -24,6 +24,8 @@ export interface SyncSummary {
   ok: boolean;
   stopped: boolean;
   error: string | null;
+  /** A part of the sync that failed while the rest worked (Flipkart). */
+  warning: string | null;
   ordersSeen: number;
 }
 
@@ -70,6 +72,7 @@ export function cleanReport(input: unknown): DeviceReport {
           ok: l.ok === true,
           stopped: l.stopped === true,
           error: text(l.error, 400) || null,
+          warning: text(l.warning, 400) || null,
           ordersSeen: count(l.ordersSeen),
         }
       : null,

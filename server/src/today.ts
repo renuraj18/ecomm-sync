@@ -48,16 +48,16 @@ const IS_RETURN = "(status LIKE 'Return%' OR return_type IS NOT NULL)";
 const IS_CLAIM = "(status LIKE 'Claim%' OR claim_status IS NOT NULL OR claim_raised = 'Yes')";
 
 /**
- * The admin Overview: per firm, orders placed today (India time) and everything
+ * The admin Overview and Mobile screens: per firm, orders placed today (India time) and everything
  * currently Pending or Ready to Ship; the open orders that are breaching or
  * pending; and the latest returns and claims. Counts are order lines
- * (sub-orders). Full order history lives in the Google Sheet.
+ * (sub-orders). The Overview also lists today's orders.
  */
 export async function todaySummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
   const { results: counts } = await db
     .prepare(
-      `SELECT firm,
+      `SELECT firm, COUNT(*) AS total,
          SUM(order_date = ?1) AS today,
          SUM(status = 'Pending') AS pending,
          SUM(status = 'Ready to Ship') AS ready,
@@ -65,10 +65,17 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
        FROM orders GROUP BY firm`,
     )
     .bind(date)
-    .all<{ firm: string; today: number | null; pending: number | null; ready: number | null; undated: number | null }>();
+    .all<{ firm: string; total: number; today: number | null; pending: number | null; ready: number | null; undated: number | null }>();
   const { results: seen } = await db
-    .prepare("SELECT firm, MAX(created_at) AS at FROM captures GROUP BY firm")
+    .prepare("SELECT firm, MAX(created_at) AS at FROM captures WHERE page_url LIKE 'https://supplier.meesho.com/%' GROUP BY firm")
     .all<{ firm: string; at: string }>();
+  const { results: orders } = await db
+    .prepare(
+      `SELECT firm, sub_order_id, sku, product, size, qty, price, status, dispatch_date
+       FROM orders WHERE order_date = ? ORDER BY firm, sub_order_id DESC LIMIT 500`,
+    )
+    .bind(date)
+    .all<Record<string, string | number | null>>();
   const { results: openRows } = await db
     .prepare(
       `SELECT firm, sub_order_id, sku, product, size, qty, status, dispatch_date, breaching
@@ -78,7 +85,7 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
   const { results: returns } = await db
     .prepare(
       `SELECT firm, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
-         courier_return_charge, customer_return_charge, claim_raised, claim_status, updated_at,
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
          ${IS_RETURN} AS is_return, ${IS_CLAIM} AS is_claim
        FROM orders WHERE ${IS_RETURN} OR ${IS_CLAIM} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
     )
@@ -100,6 +107,7 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
       today: c?.today ?? 0,
       pending: c?.pending ?? 0,
       ready: c?.ready ?? 0,
+      total: c?.total ?? 0,
       undated: c?.undated ?? 0,
       lastDataAt: seen.find((x) => x.firm === firm)?.at ?? null,
     };
@@ -108,6 +116,7 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
   return {
     date,
     rows,
+    orders: orders.map((o) => ({ ...o, platform: PLATFORM })),
     breaching: open.filter((o) => o.urgency !== "ontime"),
     pending: open.filter((o) => o.status === "Pending"),
     returns: returns.map((r) => ({ ...r, platform: PLATFORM })),

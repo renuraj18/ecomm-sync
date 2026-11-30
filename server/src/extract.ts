@@ -137,6 +137,7 @@ const KEYS = {
   returnFee: ["returnshippingfee", "returnshippingcharge", "returnfee", "returncharge", "reverseshippingcharge"],
   deliveryStatus: ["deliverystatus", "returndeliverystatus", "trackingstatus", "shipmentstatus"],
   ticket: ["ticketid", "ticketno", "ticketnumber", "claimid", "claimticketid"],
+  claimDate: ["claimcreateddate", "claimdate", "createddate", "createdat", "createdon", "creatediso"],
   claimAmount: ["claimamount", "approvedamount", "paidamount", "amountpaid", "settledamount", "settlementamount"],
 };
 
@@ -227,7 +228,11 @@ export interface Extracted {
   prices: PricePatch[];
 }
 
+const OTHER_PLATFORM = /^https:\/\/(seller\.flipkart\.com|sellercentral\.amazon\.in)\//;
+
 export function extract(body: unknown, pageUrl: string): Extracted {
+  // Flipkart and Amazon responses are stored for now; there is no reader for them yet.
+  if (OTHER_PLATFORM.test(pageUrl)) return { patches: [], prices: [] };
   const page = pageKindFromUrl(pageUrl);
   if (page.kind === "ticket") return { patches: [], prices: [] };
   const lines: Fields[] = [];
@@ -282,6 +287,7 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     const amount = num(pick(f, KEYS.claimAmount));
     patch.status = `Claim ${label.toLowerCase()}`;
     patch.claimRaised = "Yes";
+    patch.claimDate = normalizeDate(pick(f, KEYS.claimDate));
     patch.claimStatus = [
       `${label}${ticket ? ` (ticket ${ticket})` : ""}`,
       amount !== null && label === "Approved" ? `Rs ${amount} paid` : null,

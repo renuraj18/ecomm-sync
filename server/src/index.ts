@@ -92,6 +92,8 @@ async function extensionConfig(env: Env, device: Pick<Device, "firm" | "label">)
     device: device.label,
     sheetTab: firm?.sheetTab ?? null,
     storeId: firm?.storeId ?? null,
+    flipkartAccount: firm?.flipkartAccount ?? null,
+    amazonAccount: firm?.amazonAccount ?? null,
     active: firm?.active ?? false,
     ...settings,
     serverVersion: SERVER_VERSION,
@@ -128,9 +130,16 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
   let duplicates = 0;
   let ordersChanged = 0;
   let ordersSeen = 0;
+  const firm = await getFirm(env.DB, device.firm);
+  // Which sites this firm's browsers may send data from.
+  const sources = [
+    "https://supplier.meesho.com/",
+    ...(firm?.flipkartAccount ? ["https://seller.flipkart.com/"] : []),
+    ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/"] : []),
+  ];
   for (const c of captures) {
     if (typeof c.text !== "string" || typeof c.pageUrl !== "string") continue;
-    if (!/^https:\/\/supplier\.meesho\.com\//.test(c.pageUrl) || c.text.length > MAX_BODY_CHARS) continue;
+    if (!sources.some((s) => (c.pageUrl as string).startsWith(s)) || c.text.length > MAX_BODY_CHARS) continue;
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,

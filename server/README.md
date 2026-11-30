@@ -68,7 +68,22 @@ The server starts in **review mode**: it keeps orders but does not write to the 
 2. On the admin page, open **Activity** and check **Orders read from Meesho**: sub-order ids, SKUs, prices and statuses should match the panel.
 3. Turn on writing under **Google Sheet → Writing to the sheet**, then click **Write to sheet now** on **Overview**.
 
+## Flipkart and Amazon (first stage: collecting data)
+
+Enter a firm's seller account name, as the site's header shows it, on the admin page under Firms. A **full sync** then also reads that site, in its own background tab, before Meesho:
+
+- **Flipkart:** each order tab, All Returns, each claim status and Cancellations. Only those view tabs and the Order ID view are clicked (`extension/bridge.js`).
+- **Amazon:** unshipped, shipped and cancelled orders (Easy Ship and Self Ship), returns and claims, by address only. Nothing is clicked.
+
+Only the first screen of each page is read. Buyer details are removed in the page. The responses are stored (Activity → Data received) but not yet read into orders or written to the sheet. Pages are listed in `extension/platforms.js`.
+
+## Keeping Chrome light
+
+One platform is read at a time, in one background tab, with a pause between pages. Pictures, video and fonts are blocked in that tab only. Responses the extension doesn't need are never read, and the rest are processed when the page is idle.
+
 ## If orders are missing or wrong
+
+A sync that fails with "signed in to a different Meesho account" means that Chrome profile's Meesho login doesn't match the firm it is paired with. Use one Chrome profile per account.
 
 Meesho does not document its panel data, so the server reads it by field name (`src/extract.ts`). If a page shows 0 orders under **Activity → Data received from Meesho**, or a column is empty:
 

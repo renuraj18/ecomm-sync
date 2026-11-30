@@ -48,6 +48,10 @@ export interface Firm {
   name: string;
   sheetTab: string;
   storeId: string | null;
+  /** Flipkart Seller Hub account name; null = Flipkart is not read for this firm. */
+  flipkartAccount: string | null;
+  /** Amazon Seller Central account name; null = Amazon is not read for this firm. */
+  amazonAccount: string | null;
   active: boolean;
 }
 
@@ -213,27 +217,29 @@ interface DbFirm {
   name: string;
   sheet_tab: string;
   store_id: string | null;
+  flipkart_account: string | null;
+  amazon_account: string | null;
   active: number;
 }
 
 export async function listFirms(db: D1Database, activeOnly = false): Promise<Firm[]> {
   const { results } = await db
-    .prepare(`SELECT name, sheet_tab, store_id, active FROM firms ${activeOnly ? "WHERE active = 1" : ""} ORDER BY name`)
+    .prepare(`SELECT name, sheet_tab, store_id, flipkart_account, amazon_account, active FROM firms ${activeOnly ? "WHERE active = 1" : ""} ORDER BY name`)
     .all<DbFirm>();
-  return results.map((r) => ({ name: r.name, sheetTab: r.sheet_tab, storeId: r.store_id, active: r.active === 1 }));
+  return results.map((r) => ({ name: r.name, sheetTab: r.sheet_tab, storeId: r.store_id, flipkartAccount: r.flipkart_account, amazonAccount: r.amazon_account, active: r.active === 1 }));
 }
 
 export async function getFirm(db: D1Database, name: string): Promise<Firm | null> {
   const r = await db
-    .prepare("SELECT name, sheet_tab, store_id, active FROM firms WHERE name = ?")
+    .prepare("SELECT name, sheet_tab, store_id, flipkart_account, amazon_account, active FROM firms WHERE name = ?")
     .bind(name)
     .first<DbFirm>();
-  return r ? { name: r.name, sheetTab: r.sheet_tab, storeId: r.store_id, active: r.active === 1 } : null;
+  return r ? { name: r.name, sheetTab: r.sheet_tab, storeId: r.store_id, flipkartAccount: r.flipkart_account, amazonAccount: r.amazon_account, active: r.active === 1 } : null;
 }
 
 export async function saveFirm(
   db: D1Database,
-  input: { name?: unknown; sheetTab?: unknown; storeId?: unknown; active?: unknown },
+  input: { name?: unknown; sheetTab?: unknown; storeId?: unknown; flipkartAccount?: unknown; amazonAccount?: unknown; active?: unknown },
 ): Promise<Firm> {
   const name = String(input.name ?? "").trim();
   const sheetTab = String(input.sheetTab ?? "").trim();
@@ -241,16 +247,26 @@ export async function saveFirm(
   if (!name || name.length > 80) throw new UserError("Firm name is required (up to 80 characters).");
   if (!sheetTab || sheetTab.length > 100) throw new UserError("Sheet tab name is required.");
   if (storeId && !/^[A-Za-z0-9_-]{2,64}$/.test(storeId)) throw new UserError("Store id can use letters, digits, - and _.");
+  // Not sent (an older admin page) keeps what is saved.
+  const saved = await getFirm(db, name);
+  const account = (value: unknown, kept: string | null | undefined, platform: string) => {
+    const v = value === undefined ? (kept ?? null) : String(value ?? "").trim() || null;
+    if (v && !/^[A-Za-z0-9._@&()' -]{4,80}$/.test(v)) throw new UserError(`${platform} account name: 4 to 80 letters, digits and spaces.`);
+    return v;
+  };
+  const flipkartAccount = account(input.flipkartAccount, saved?.flipkartAccount, "Flipkart");
+  const amazonAccount = account(input.amazonAccount, saved?.amazonAccount, "Amazon");
   const active = input.active === undefined ? true : Boolean(input.active);
   await db
     .prepare(
-      `INSERT INTO firms (name, sheet_tab, store_id, active, created_at) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO firms (name, sheet_tab, store_id, flipkart_account, amazon_account, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (name) DO UPDATE SET sheet_tab = excluded.sheet_tab, store_id = excluded.store_id,
+         flipkart_account = excluded.flipkart_account, amazon_account = excluded.amazon_account,
          active = excluded.active`,
     )
-    .bind(name, sheetTab, storeId, active ? 1 : 0, now())
+    .bind(name, sheetTab, storeId, flipkartAccount, amazonAccount, active ? 1 : 0, now())
     .run();
-  return { name, sheetTab, storeId, active };
+  return { name, sheetTab, storeId, flipkartAccount, amazonAccount, active };
 }
 
 /** The extension reports the store id it sees in the panel address; kept only if none is set. */
