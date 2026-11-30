@@ -103,6 +103,10 @@
   .mv .ext-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .mv .ext-actions .btn { flex: 1 1 140px; min-height: 44px; }
   .mv .btn { min-height: 44px; }
+  .problems { display: grid; gap: 6px; margin-bottom: 16px; }
+  .mv .problems { margin: 0; }
+  .problem { padding: 9px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; background: var(--warn-bg); color: var(--warn); }
+  .problem.bad { background: var(--bad-bg); color: var(--bad); }
   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
 </style>
 </head>
@@ -143,6 +147,7 @@
   <main class="wrap">
     <!-- Overview -->
     <div data-panel="overview">
+      <div class="problems" role="status" hidden></div>
       <section class="card" style="margin-bottom:16px">
         <h2>Today <span class="hint" id="today-date"></span></h2>
         <p class="hint"><strong>New today</strong> counts orders placed today (India time). <strong>Pending</strong> and <strong>Ready to pickup</strong> count every order in that state now, whatever day it was placed. Numbers are as of each row's last data.</p>
@@ -180,6 +185,7 @@
     <!-- Mobile: the phone view of the day -->
     <div data-panel="mobile" hidden>
       <div class="mv">
+      <div class="problems" role="status" hidden></div>
       <section>
         <button class="btn" type="button" data-all="recent">Sync all</button>
         <p class="hint" id="m-ov-top-counts"></p>
@@ -460,7 +466,10 @@
   }
 
   async function load() {
-    state = await api("GET", "/overview");
+    // Asked for together; today's figures don't wait for the rest.
+    var rest = api("GET", "/overview");
+    loadToday();
+    state = await rest;
     render();
   }
 
@@ -546,7 +555,6 @@
     if (keep) sel.value = keep;
 
     renderBrowsers();
-    loadToday();
 
     // Extension
     var x = state.extension;
@@ -625,7 +633,19 @@
     ]);
   }
 
+  // What needs attention, at the top of Overview and Mobile.
+  function renderProblems() {
+    $all(".problems").forEach(function (box) {
+      box.replaceChildren();
+      (state.problems || []).forEach(function (p) {
+        box.append(el("div", { class: "problem " + p.level, text: p.text + (p.at ? " " + when(p.at) + "." : "") }));
+      });
+      box.hidden = !box.childElementCount;
+    });
+  }
+
   function renderBrowsers() {
+    renderProblems();
     var c = state.counts;
     $("#m-ov-counts").textContent = c.paired + " paired · " + c.online + " online · " + c.syncing + " syncing";
     $("#m-ov-top-counts").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " · " + c.syncing + " syncing now" : "");
@@ -669,14 +689,10 @@
     refreshing = true;
     try {
       var r = await api("GET", "/browsers");
-      state.devices = r.devices; state.counts = r.counts;
+      state.devices = r.devices; state.counts = r.counts; state.problems = r.problems;
       renderBrowsers();
     } catch (e) { toast(e.message, true); } finally { refreshing = false; }
   }
-  setInterval(function () {
-    var live = ["overview", "mobile", "sync", "devices"].some(function (n) { var p = $('[data-panel="' + n + '"]'); return !p.hidden; });
-    if (live && !document.hidden) refreshBrowsers();
-  }, 5000);
   $all("[data-all]").forEach(function (b) {
     b.addEventListener("click", function () { act(b, function () { return send(b.dataset.all); }); });
   });
@@ -894,9 +910,6 @@
       if (!r.orders.length) ob.append(el("tr", null, [el("td", { colspan: "10", class: "hint", text: "No orders placed today have been read yet." })]));
     } catch (e) { toast(e.message, true); }
   }
-  setInterval(function () {
-    if (token && state && !document.hidden && (!$('[data-panel="overview"]').hidden || !$('[data-panel="mobile"]').hidden)) loadToday();
-  }, 30000);
 
   async function loadOrders() {
     var r = await api("GET", "/orders");
@@ -937,6 +950,30 @@
       if (!r.captures.length) tb.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "Nothing received yet. Run a sync from the extension." })]));
     } catch (e) { toast(e.message, true); }
   }
+
+  /* Live updates. They stop when the page is hidden or untouched, to save database reads. */
+  var IDLE_AFTER = 5 * 60000, lastUse = Date.now(), ticks = 0;
+  function showing(names) { return names.some(function (n) { return !$('[data-panel="' + n + '"]').hidden; }); }
+  function idle() { return Date.now() - lastUse > IDLE_AFTER; }
+  function refreshNow() {
+    if (!token || !state) return;
+    if (showing(["overview", "mobile", "sync", "devices"])) refreshBrowsers();
+    if (showing(["overview", "mobile"])) loadToday();
+  }
+  function used() { var was = idle(); lastUse = Date.now(); if (was) refreshNow(); }
+  ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"].forEach(function (type) {
+    addEventListener(type, used, { passive: true });
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { lastUse = Date.now(); refreshNow(); } });
+  setInterval(function () {
+    ticks++;
+    if (!token || !state || document.hidden) return;
+    var syncing = state.counts && state.counts.syncing;
+    if (idle() && !(syncing && showing(["sync"]))) return; // a running sync can still be watched
+    // Every 5 s where syncs are controlled, every 15 s on the summaries.
+    if (showing(["sync", "devices"]) || (showing(["overview", "mobile"]) && ticks % 3 === 0)) refreshBrowsers();
+    if (showing(["overview", "mobile"]) && ticks % 12 === 0) loadToday();
+  }, 5000);
 
   if (token) {
     load().then(function () {

@@ -77,6 +77,10 @@ Enter a firm's seller account name, as the site's header shows it, on the admin 
 
 Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Neither is written to the sheet: only Meesho orders are. Pages are listed in `extension/platforms.js`.
 
+## Problems and refreshing
+
+Overview and Mobile list what needs attention (`src/alerts.ts`): offline browsers, failed syncs or platforms, old extensions, old or missing data, and failed sheet writes. The page refreshes itself only while it is visible and has been used in the last 5 minutes.
+
 ## Keeping Chrome light
 
 One platform is read at a time, in one background tab, with a pause between pages. Pictures, video and fonts are blocked in that tab only. Responses the extension doesn't need are never read, and the rest are processed when the page is idle.

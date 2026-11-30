@@ -1,11 +1,7 @@
 import { listFirms } from "./config.js";
 import { formatSheetDate } from "./dates.js";
+import { SITES } from "./sites.js";
 
-const SITES = [
-  { platform: "Meesho", origin: "https://supplier.meesho.com/" },
-  { platform: "Flipkart", origin: "https://seller.flipkart.com/" },
-  { platform: "Amazon", origin: "https://sellercentral.amazon.in/" },
-];
 
 export type Urgency = "overdue" | "today" | "soon" | "ontime";
 
@@ -59,51 +55,61 @@ const IS_CLAIM = "(status LIKE 'Claim%' OR claim_status IS NOT NULL OR claim_rai
  */
 export async function todaySummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
-  const { results: counts } = await db
-    .prepare(
-      `SELECT firm, platform, COUNT(*) AS total,
-         SUM(order_date = ?1) AS today,
-         SUM(status = 'Pending') AS pending,
-         SUM(status = 'Ready to Ship') AS ready,
-         SUM(order_date IS NULL AND status IN ('Pending', 'Ready to Ship')) AS undated
-       FROM orders GROUP BY firm, platform`,
-    )
-    .bind(date)
-    .all<{ firm: string; platform: string; total: number; today: number | null; pending: number | null; ready: number | null; undated: number | null }>();
-  const cases = SITES.map((s) => `WHEN page_url LIKE '${s.origin}%' THEN '${s.platform}'`).join(" ");
-  const { results: seen } = await db
-    .prepare(`SELECT firm, CASE ${cases} END AS platform, MAX(created_at) AS at FROM captures GROUP BY 1, 2`)
-    .all<{ firm: string; platform: string; at: string }>();
-  const { results: orders } = await db
-    .prepare(
-      `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, status, dispatch_date
-       FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
-    )
-    .bind(date)
-    .all<Record<string, string | number | null>>();
-  const { results: openRows } = await db
-    .prepare(
-      `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, dispatch_date, breaching
-       FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
-    )
-    .all<OpenRow>();
-  const { results: returns } = await db
-    .prepare(
-      `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
-         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
-         ${IS_RETURN} AS is_return, ${IS_CLAIM} AS is_claim
-       FROM orders WHERE ${IS_RETURN} OR ${IS_CLAIM} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
-    )
-    .all<Record<string, string | number | null>>();
-  const returnCounts = await db
-    .prepare(
-      `SELECT SUM(status IN ('Return in transit', 'Return requested')) AS inTransit, SUM(status = 'Returned') AS delivered,
-         SUM(status = 'Claim open') AS claimsOpen FROM orders`,
-    )
-    .first<{ inTransit: number | null; delivered: number | null; claimsOpen: number | null }>();
+  // Independent queries, run together.
+  const [
+    { results: counts },
+    { results: seen },
+    { results: orders },
+    { results: openRows },
+    { results: returns },
+    returnCounts,
+    firms,
+  ] = await Promise.all([
+    db
+      .prepare(
+        `SELECT firm, platform, COUNT(*) AS total,
+           SUM(order_date = ?1) AS today,
+           SUM(status = 'Pending') AS pending,
+           SUM(status = 'Ready to Ship') AS ready,
+           SUM(order_date IS NULL AND status IN ('Pending', 'Ready to Ship')) AS undated
+         FROM orders GROUP BY firm, platform`,
+      )
+      .bind(date)
+      .all<{ firm: string; platform: string; total: number; today: number | null; pending: number | null; ready: number | null; undated: number | null }>(),
+    db
+      .prepare("SELECT firm, platform, at FROM data_seen")
+      .all<{ firm: string; platform: string; at: string }>(),
+    db
+      .prepare(
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, status, dispatch_date
+         FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
+      )
+      .bind(date)
+      .all<Record<string, string | number | null>>(),
+    db
+      .prepare(
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, dispatch_date, breaching
+         FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
+      )
+      .all<OpenRow>(),
+    db
+      .prepare(
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
+           courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
+           ${IS_RETURN} AS is_return, ${IS_CLAIM} AS is_claim
+         FROM orders WHERE ${IS_RETURN} OR ${IS_CLAIM} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
+      )
+      .all<Record<string, string | number | null>>(),
+    db
+      .prepare(
+        `SELECT SUM(status IN ('Return in transit', 'Return requested')) AS inTransit, SUM(status = 'Returned') AS delivered,
+           SUM(status = 'Claim open') AS claimsOpen FROM orders`,
+      )
+      .first<{ inTransit: number | null; delivered: number | null; claimsOpen: number | null }>(),
+    listFirms(db),
+  ]);
 
   // Every firm gets a Meesho row, and a row for each other site that is set up or has orders.
-  const firms = await listFirms(db);
   const names = new Set([...firms.map((f) => f.name), ...counts.map((c) => c.firm)]);
   const rows = [...names].sort().flatMap((firm) => {
     const settings = firms.find((f) => f.name === firm);

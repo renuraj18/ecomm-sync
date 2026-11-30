@@ -20,11 +20,13 @@ import {
   storeCapture,
   type Device,
 } from "./db.js";
+import { findProblems } from "./alerts.js";
 import { UserError } from "./errors.js";
 import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
 import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type CommandType } from "./remote.js";
 import { syncAll, syncFirm, testSheet } from "./sync.js";
+import { platformOfUrl } from "./sites.js";
 import { todaySummary } from "./today.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
@@ -108,12 +110,32 @@ async function extensionConfig(env: Env, device: Pick<Device, "firm" | "label">)
   return { ...config, configVersion };
 }
 
+/** Every browser, the totals and whatever needs attention. Independent queries run together. */
 async function browsersOverview(env: Env) {
-  const versions = new Map<string, string>();
-  for (const f of await listFirms(env.DB)) {
-    versions.set(f.name, (await extensionConfig(env, { firm: f.name, label: "" })).configVersion);
-  }
-  return listBrowsers(env.DB, versions);
+  const [firms, settings, seen, sheetRuns] = await Promise.all([
+    listFirms(env.DB),
+    getExtensionSettings(env.DB),
+    env.DB.prepare("SELECT firm, platform, at FROM data_seen").all<{ firm: string; platform: string; at: string }>(),
+    env.DB.prepare(
+      "SELECT firm, started_at, error FROM sync_runs WHERE id IN (SELECT MAX(id) FROM sync_runs GROUP BY firm)",
+    ).all<{ firm: string; started_at: string; error: string | null }>(),
+  ]);
+  const versions = new Map(
+    await Promise.all(
+      firms.map(async (f) => [f.name, (await extensionConfig(env, { firm: f.name, label: "" })).configVersion] as const),
+    ),
+  );
+  const browsers = await listBrowsers(env.DB, versions);
+  const problems = findProblems({
+    now: Date.now(),
+    autoSyncMinutes: settings.autoSyncMinutes,
+    latestExtensionVersion: EXTENSION_VERSION,
+    browsers: browsers.devices,
+    firms,
+    seen: seen.results,
+    sheetRuns: sheetRuns.results,
+  });
+  return { ...browsers, problems };
 }
 
 interface CaptureIn {
@@ -139,9 +161,11 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     ...(firm?.flipkartAccount ? ["https://seller.flipkart.com/"] : []),
     ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/"] : []),
   ];
+  const received = new Set<string>(); // sites this request brought data from
   for (const c of captures) {
     if (typeof c.text !== "string" || typeof c.pageUrl !== "string") continue;
     if (!sources.some((s) => (c.pageUrl as string).startsWith(s)) || c.text.length > MAX_BODY_CHARS) continue;
+    received.add(platformOfUrl(c.pageUrl)!);
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,
@@ -163,26 +187,39 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     await applyPrices(env.DB, device.firm, prices);
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
   }
+  if (received.size) {
+    const at = new Date().toISOString();
+    await env.DB.batch(
+      [...received].map((platform) =>
+        env.DB.prepare(
+          `INSERT INTO data_seen (firm, platform, at) VALUES (?, ?, ?)
+           ON CONFLICT (firm, platform) DO UPDATE SET at = excluded.at`,
+        ).bind(device.firm, platform, at),
+      ),
+    );
+  }
   return json({ firm: device.firm, stored, duplicates, ordersSeen, ordersChanged });
 }
 
 async function firmStatus(env: Env, firm: string) {
-  const counts = await env.DB.prepare(
-    "SELECT COALESCE(status, 'Unknown') AS status, COUNT(*) AS n FROM orders WHERE firm = ? GROUP BY status",
-  )
-    .bind(firm)
-    .all<{ status: string; n: number }>();
-  const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND platform = 'Meesho' AND dirty = 1")
-    .bind(firm)
-    .first<{ n: number }>();
-  const lastRun = await env.DB.prepare(
-    "SELECT trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs WHERE firm = ? ORDER BY id DESC LIMIT 1",
-  )
-    .bind(firm)
-    .first();
-  const lastCapture = await env.DB.prepare("SELECT MAX(created_at) AS at FROM captures WHERE firm = ?")
-    .bind(firm)
-    .first<{ at: string | null }>();
+  const [counts, waiting, lastRun, lastCapture] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COALESCE(status, 'Unknown') AS status, COUNT(*) AS n FROM orders WHERE firm = ? GROUP BY status",
+    )
+      .bind(firm)
+      .all<{ status: string; n: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE firm = ? AND platform = 'Meesho' AND dirty = 1")
+      .bind(firm)
+      .first<{ n: number }>(),
+    env.DB.prepare(
+      "SELECT trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs WHERE firm = ? ORDER BY id DESC LIMIT 1",
+    )
+      .bind(firm)
+      .first(),
+    env.DB.prepare("SELECT MAX(created_at) AS at FROM captures WHERE firm = ?")
+      .bind(firm)
+      .first<{ at: string | null }>(),
+  ]);
   return {
     firm,
     statusCounts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
@@ -263,22 +300,26 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
 
   if (p === "/overview" && m === "GET") {
     const firms = await listFirms(env.DB);
-    const browsers = await browsersOverview(env);
-    const { results: runs } = await env.DB.prepare(
-      "SELECT id, firm, trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs ORDER BY id DESC LIMIT 20",
-    ).all();
-    const status = [];
-    for (const f of firms) status.push(await firmStatus(env, f.name));
+    const [browsers, runs, status, sheetId, sheetWrites, extension] = await Promise.all([
+      browsersOverview(env),
+      env.DB.prepare(
+        "SELECT id, firm, trigger, started_at, finished_at, cells_updated, rows_appended, error FROM sync_runs ORDER BY id DESC LIMIT 20",
+      ).all(),
+      Promise.all(firms.map((f) => firmStatus(env, f.name))),
+      getSheetId(env.DB),
+      getSheetWrites(env.DB),
+      getExtensionSettings(env.DB),
+    ]);
     return json({
-      sheetId: await getSheetId(env.DB),
-      sheetWrites: await getSheetWrites(env.DB),
+      sheetId,
+      sheetWrites,
       serviceAccountEmail: serviceAccountEmail(env),
-      extension: await getExtensionSettings(env.DB),
+      extension,
       firms,
       ...browsers,
       serverVersion: SERVER_VERSION,
       latestExtensionVersion: EXTENSION_VERSION,
-      runs,
+      runs: runs.results,
       status,
     });
   }
