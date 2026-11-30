@@ -11,11 +11,20 @@ const read = (...shipments: object[]) =>
   extract({ data: { filteredShipmentGroups: { shipmentGroups: [{ shipments }] } } }, URL).patches;
 
 describe("Flipkart", () => {
-  it("reads an order that is still to be packed", () => {
+  it("reads an order that is still to be accepted", () => {
     expect(read(shipment(1, {}))).toEqual([expect.objectContaining({
       platform: "Flipkart", subOrderId: "OD000000000000000001", sku: "S", product: "Saree", qty: 1, price: 522,
       orderDate: "29-Nov-2026", dispatchDate: "01-Dec-2026", status: "Pending",
     })]);
+  });
+
+  it("counts only unaccepted orders as pending", () => {
+    const statuses = read(
+      shipment(1, {}, { reservationTime: "x", gettingAcceptedTime: "x" }),
+      shipment(2, {}, { acceptedTime: "x" }),
+      shipment(3, {}, { acceptedTime: "x", readyToDispatchTime: "x" }),
+    ).map((p) => p.status);
+    expect(statuses).toEqual(["Pending", "Ready to Ship", "Ready to Ship"]);
   });
 
   it("follows the shipment's history", () => {

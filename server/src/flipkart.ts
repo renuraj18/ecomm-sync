@@ -39,7 +39,8 @@ function shipmentState(s: Obj): { status: string; deliveryStatus?: string } {
   }
   if (done === "delivered" || history.deliveredTime) return { status: "Shipped", deliveryStatus: "Delivered" };
   if (done === "shipped" || history.shippedTime || history.dispatchTime) return { status: "Shipped" };
-  if (history.readyToDispatchTime) return { status: "Ready to Ship" };
+  // Pending is only "To Accept". Once accepted (To Pack, To Dispatch) it waits for pickup.
+  if (history.acceptedTime || history.readyToDispatchTime) return { status: "Ready to Ship" };
   return { status: "Pending" };
 }
 
