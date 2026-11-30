@@ -5,6 +5,9 @@
 
 const RECENT_TABS = ["To Accept", "To Pack", "To Dispatch", "In Transit"];
 const ORDER_TABS = ["To Accept", "To Pack", "To Dispatch", "In Transit", "Pending Service", "Completed Orders"];
+// These tabs open filtered (To Dispatch shows only "Must Dispatch Today"), so
+// their "All (n)" filter is chosen first.
+const FILTERED_TABS = ["To Accept", "To Pack", "To Dispatch"];
 const CLAIM_TABS = ["Awaiting your Response", "Processing", "Approved", "Closed for No Response", "Not Approved"];
 
 export const PLATFORMS = [
@@ -16,7 +19,7 @@ export const PLATFORMS = [
     signedIn: (url) => url.startsWith("https://seller.flipkart.com/index.html#dashboard"),
     // "clicks" are view tabs only; bridge.js refuses any other label.
     pages: [
-      ...ORDER_TABS.map((tab) => ({ label: tab, path: "/index.html#dashboard/my-orders", clicks: [tab, "Order ID"], recent: RECENT_TABS.includes(tab) })),
+      ...ORDER_TABS.map((tab) => ({ label: tab, path: "/index.html#dashboard/my-orders", clicks: FILTERED_TABS.includes(tab) ? [tab, "All", "Order ID"] : [tab, "Order ID"], recent: RECENT_TABS.includes(tab) })),
       { label: "Returns", path: "/index.html#dashboard/returnsV2?tab=all_returns&state=all" },
       ...CLAIM_TABS.map((tab) => ({ label: `Claims: ${tab}`, path: "/index.html#dashboard/payments/spf", clicks: [tab] })),
       { label: "Cancellations", path: "/index.html#dashboard/cancelled_orders", recent: true },

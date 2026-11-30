@@ -78,11 +78,13 @@
     "Awaiting your Response", "Processing", "Approved", "Closed for No Response", "Not Approved"]);
 
   function clickView(label) {
-    if (location.hostname !== "seller.flipkart.com" || !VIEW_CONTROLS.has(label)) return false;
+    if (location.hostname !== "seller.flipkart.com" || !(VIEW_CONTROLS.has(label) || label === "All")) return false;
+    // The list filter reads "All (2)": the count is required, so no other "All" matches.
+    const matches = label === "All" ? (text) => /^All \(\d+\)$/.test(text) : (text) => text === label;
     // The first visible element whose own text is exactly the label (tabs sit above any table).
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.textContent.trim() !== label) continue;
+      if (!matches(node.textContent.trim())) continue;
       const el = node.parentElement;
       if (!el || !el.getClientRects().length || el.closest("a[href^='http'], input, select")) continue;
       el.click();

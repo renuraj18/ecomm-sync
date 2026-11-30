@@ -412,8 +412,8 @@ async function readPlatform(platform, config, pagesDone, mode) {
       for (const label of page.clicks || []) {
         checkStop();
         const r = await chrome.tabs.sendMessage(tabId, { type: "view", label }).catch(() => null);
-        // "Order ID" is only there when the grouped view is showing.
-        if ((!r || !r.clicked) && label !== "Order ID") opened = false;
+        // "All" and "Order ID" are only there on some views.
+        if ((!r || !r.clicked) && label !== "Order ID" && label !== "All") opened = false;
         await wait(3000);
       }
       if (!opened) {
