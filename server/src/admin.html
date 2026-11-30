@@ -223,6 +223,15 @@
         <h3>Review mode: nothing is written to the sheet yet</h3>
         <p class="hint">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
       </section>
+      <div class="two" id="ov-firms"></div>
+      <p class="hint" id="today-undated" hidden></p>
+      <section class="box">
+        <div class="boxhead">
+          <div><h3>New orders today <span class="pill info" id="ov-new-count"></span> <span class="worth" id="ov-new-value"></span></h3>
+          <p class="hint">Placed today (India time), in any status. The value leaves out cancelled orders.</p></div>
+        </div>
+        <div class="scroll"><table class="orders" id="today-orders"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      </section>
       <section class="box late">
         <div class="boxhead">
           <div><h3>Overdue orders <span class="pill bad" id="ov-overdue-count"></span> <span class="worth" id="ov-overdue-value"></span></h3>
@@ -251,21 +260,12 @@
         </div>
         <div class="scroll"><table class="orders" id="ov-upcoming"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
       </section>
-      <div class="two" id="ov-firms"></div>
-      <p class="hint" id="today-undated" hidden></p>
       <section class="box">
         <div class="boxhead">
           <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
           <p class="hint">Waiting to be accepted, whatever day they were placed. Earliest dispatch date first.</p></div>
         </div>
         <div class="scroll"><table class="orders" id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="box">
-        <div class="boxhead">
-          <div><h3>New orders today <span class="pill info" id="ov-new-count"></span> <span class="worth" id="ov-new-value"></span></h3>
-          <p class="hint">Placed today (India time), in any status. The value leaves out cancelled orders.</p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="today-orders"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
       </section>
       <div class="two">
         <section class="box">
