@@ -69,42 +69,7 @@
   .pages-head { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) minmax(150px, auto) auto; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
   @media (max-width: 560px) { .pages-head { display: none; } }
   @media (max-width: 560px) { .pages-row { grid-template-columns: 1fr; } }
-  /* Mobile section: everything here is scoped to it, so other screens are unaffected. */
-  .mv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 480px; margin: 0 auto; padding-block: 16px; }
-  .mv > section { display: grid; gap: 10px; min-width: 0; }
-  .mv h2 { font-size: 16px; margin: 0; }
-  .mv h3 { font-size: 14px; margin: 0; }
-  .mv .hint { margin: 0; }
-  .mv .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .mv .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .mv .tile { padding: 12px 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
-  .mv .tile b { display: block; font-size: 30px; line-height: 1.15; }
-  .mv .tile.main { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  .mv .tile.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
-  .mv .tile.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
-  .mv .tiles.slim .tile { padding: 10px; color: var(--muted); }
-  .mv .tiles.slim b { font-size: 22px; color: var(--fg); }
-  .mv .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-  .mv .card2 { display: grid; gap: 6px; align-content: start; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
-  .mv .card2.urgent { border-color: var(--bad); }
-  .mv .card2 .meta { color: var(--muted); font-size: 12.5px; }
-  .mv .card2 .date { font-size: 18px; font-weight: 700; display: block; }
-  .mv .card2.urgent .date { color: var(--bad); }
-  .mv .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .mv .nums div { font-size: 11px; color: var(--muted); }
-  .mv .nums b { display: block; font-size: 22px; color: var(--fg); }
-  .mv dl.facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 13px; }
-  .mv dl.facts dt { color: var(--muted); }
-  .mv dl.facts dd { margin: 0; }
-  .mv .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .mv .chip { font: inherit; font-weight: 600; font-size: 13px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
-  .mv .chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
-  .mv .more-btn { justify-self: start; min-height: 40px; }
-  .mv .ext-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .mv .ext-actions .btn { flex: 1 1 140px; min-height: 44px; }
-  .mv .btn { min-height: 44px; }
   .problems { display: grid; gap: 6px; margin-bottom: 16px; }
-  .mv .problems { margin: 0; }
   .problem { padding: 9px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; background: var(--warn-bg); color: var(--warn); }
   .problem.bad { background: var(--bad-bg); color: var(--bad); }
   /* Overview: scoped to .ov2, a child of its panel, so hiding the panel always works. */
@@ -123,10 +88,15 @@
   .ov2 .btn.light { background: #fff; border-color: #fff; color: #16233d; }
   .ov2 .btn.ghost { background: transparent; border-color: #6b7da0; color: #fff; }
   .ov2 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-top: -64px; padding-inline: 16px; }
-  .ov2 .kpi { padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 28, 56, .12); font-size: 12.5px; min-width: 0; }
+  .ov2 .kpi { display: flex; flex-direction: column; align-items: flex-start; text-align: left; font: inherit; color: var(--fg); cursor: pointer; padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 28, 56, .12); font-size: 12.5px; min-width: 0; }
   .ov2 .kpi strong { display: block; font-size: 13px; }
   .ov2 .kpi b { display: block; font-size: 40px; line-height: 1.15; margin-top: 4px; }
   .ov2 .kpi em { display: block; font-style: normal; font-weight: 700; font-size: 17px; margin-bottom: 2px; overflow-wrap: anywhere; }
+  .ov2 .kpi > span { display: block; }
+  .ov2 .kpi:hover { border-color: currentColor; }
+  .ov2 .box { scroll-margin-top: 12px; }
+  .ov2 .box h3:focus { outline: none; }
+  .ov2 .box h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .ov2 .kpi.bad { background: var(--bad-bg); border-color: var(--bad-bg); color: var(--bad); }
   .ov2 .kpi.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
   .ov2 .kpi.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
@@ -192,7 +162,6 @@
       </div>
       <nav role="tablist">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-        <button role="tab" data-tab="mobile">Mobile</button>
         <button role="tab" data-tab="sync">Sync</button>
         <button role="tab" data-tab="extension">Sync settings</button>
         <button role="tab" data-tab="devices">Browsers</button>
@@ -225,6 +194,13 @@
       </section>
       <div class="two" id="ov-firms"></div>
       <p class="hint" id="today-undated" hidden></p>
+      <section class="box">
+        <div class="boxhead">
+          <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
+          <p class="hint">Waiting to be accepted, whatever day they were placed. Earliest dispatch date first.</p></div>
+        </div>
+        <div class="scroll"><table class="orders" id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
+      </section>
       <section class="box">
         <div class="boxhead">
           <div><h3>New orders today <span class="pill info" id="ov-new-count"></span> <span class="worth" id="ov-new-value"></span></h3>
@@ -260,13 +236,6 @@
         </div>
         <div class="scroll"><table class="orders" id="ov-upcoming"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
       </section>
-      <section class="box">
-        <div class="boxhead">
-          <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
-          <p class="hint">Waiting to be accepted, whatever day they were placed. Earliest dispatch date first.</p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
-      </section>
       <div class="two">
         <section class="box">
           <div class="boxhead"><div><h3>Breaching soon</h3><p class="hint">Flagged by the seller site, due after today</p></div></div>
@@ -277,55 +246,6 @@
           <div id="ov-returns"></div>
         </section>
       </div>
-      </div>
-    </div>
-
-    <!-- Mobile: the phone view of the day -->
-    <div data-panel="mobile" hidden>
-      <div class="mv">
-      <div class="problems" role="status" hidden></div>
-      <section>
-        <button class="btn" type="button" data-all="recent">Sync all</button>
-        <p class="hint" id="m-ov-top-counts"></p>
-      </section>
-      <section>
-        <div class="head"><h2 id="m-today-date">Today</h2><span class="hint">All firms</span></div>
-        <div class="tiles" id="m-today-tiles"></div>
-        <p class="hint" id="m-today-undated" hidden></p>
-      </section>
-      <section>
-        <h2>By firm and platform</h2>
-        <div class="cards" id="m-today-firms"></div>
-      </section>
-      <section>
-        <div class="head"><h2>Breaching orders</h2><span class="pill bad" id="m-breach-count">0</span></div>
-        <p class="hint">Pending or ready for pickup, earliest dispatch date first</p>
-        <div class="cards" id="m-breach-list"></div>
-      </section>
-      <section>
-        <div class="head"><h2>Pending orders</h2><span class="pill warn" id="m-pending-count">0</span></div>
-        <p class="hint">Earliest dispatch date first</p>
-        <div class="cards" id="m-pending-list"></div>
-      </section>
-      <section>
-        <h2>Returns and claims</h2>
-        <p class="hint">Most recently updated first</p>
-        <div class="tiles slim" id="m-return-tiles"></div>
-        <div class="chips" role="group" aria-label="Show">
-          <button class="chip" type="button" data-filter="all" aria-pressed="true">All</button>
-          <button class="chip" type="button" data-filter="returns" aria-pressed="false">Returns</button>
-          <button class="chip" type="button" data-filter="claims" aria-pressed="false">Claims</button>
-        </div>
-        <div class="cards" id="m-return-list"></div>
-      </section>
-      <section class="card">
-        <h2>Extensions</h2>
-        <p class="hint" id="m-ov-counts"></p>
-        <div class="ext-actions">
-          <button class="btn secondary" id="m-sync-now" type="button">Write to sheet</button>
-        </div>
-        <div id="m-ov-writes"></div>
-      </section>
       </div>
     </div>
 
@@ -558,8 +478,8 @@
     $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
-    if (name === "sync" || name === "overview" || name === "mobile") refreshBrowsers();
-    if (name === "overview" || name === "mobile") loadToday();
+    if (name === "sync" || name === "overview") refreshBrowsers();
+    if (name === "overview") loadToday();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
 
@@ -574,17 +494,6 @@
   function render() {
     $("#versions").textContent = "Server " + state.serverVersion + " · Extension " + state.latestExtensionVersion;
     $("#sa-email").textContent = state.serviceAccountEmail ? "Google: " + state.serviceAccountEmail : "Google access not set";
-
-    // Mobile: the last sheet write of each firm
-    var writes = $("#m-ov-writes"); writes.replaceChildren();
-    state.status.forEach(function (s) {
-      var last = s.lastSheetSync;
-      writes.append(el("p", { class: "hint" }, [
-        document.createTextNode(s.firm + ": " + (last ? "sheet written " + when(last.started_at) + " " : "sheet not written yet ")),
-        last && last.error ? pill("failed", "bad") : null,
-        s.waitingForSheet ? document.createTextNode(" · " + s.waitingForSheet + " waiting") : null
-      ]));
-    });
 
     // Writing switch
     $("#review-banner").hidden = state.sheetWrites;
@@ -711,7 +620,7 @@
     ]);
   }
 
-  // What needs attention, at the top of Overview and Mobile.
+  // What needs attention, at the top of the Overview.
   function renderProblems() {
     $all(".problems").forEach(function (box) {
       box.replaceChildren();
@@ -726,8 +635,6 @@
     renderProblems();
     renderHero();
     var c = state.counts;
-    $("#m-ov-counts").textContent = c.paired + " paired · " + c.online + " online · " + c.syncing + " syncing";
-    $("#m-ov-top-counts").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " · " + c.syncing + " syncing now" : "");
     $all(".ext-counts").forEach(function (box) {
       box.replaceChildren();
       [["Paired", c.paired, "Browsers connected to this server"],
@@ -860,7 +767,7 @@
       await load();
     });
   });
-  $all("#sync-now, #m-sync-now").forEach(function (b) { b.addEventListener("click", writeNow); });
+  $("#sync-now").addEventListener("click", writeNow);
   function writeNow(ev) {
     act(ev.target, async function () {
       var r = await api("POST", "/sync");
@@ -875,93 +782,12 @@
   });
 
   var LIMIT = 5;
-  var mobileData = null, expanded = {}, filter = "all";
+  var todayData = null, expanded = {};
   var URGENCY = { overdue: ["Overdue", "bad"], today: ["Due today", "bad"], soon: ["Breaching soon", "warn"], ontime: ["On time", "muted"] };
   var OV_URGENCY = { overdue: URGENCY.overdue, today: ["Due today", "warn"], soon: URGENCY.soon, ontime: URGENCY.ontime };
   var STATUS = { "Ready to Ship": "Ready for pickup", "Returned": "Return delivered" };
 
-  function shortDate(s) { return s ? s.slice(0, 6).replace("-", " ") : "No date"; }
-  function itemLine(o) { return [o.sku, o.size, o.qty == null ? null : "Qty " + o.qty].filter(Boolean).join(" · ") || "—"; }
-  function meta(text) { return el("div", { class: "meta", text: text }); }
-  function tile(value, label, kind) { return el("div", { class: "tile " + kind }, [el("b", { text: String(value) }), document.createTextNode(label)]); }
-
-  function orderCard(o, showStatus) {
-    var u = URGENCY[o.urgency];
-    return el("article", { class: "card2" + (o.urgency === "overdue" || o.urgency === "today" ? " urgent" : "") }, [
-      el("div", { class: "head" }, [el("div", null, [meta("Dispatch date"), el("span", { class: "date", text: shortDate(o.dispatch_date) })]), pill(u[0], u[1])]),
-      el("h3", { text: o.product || o.sku || "Unnamed product" }),
-      meta(itemLine(o)), meta(o.sub_order_id),
-      meta(o.firm + " · " + o.platform + (showStatus ? " · " + (STATUS[o.status] || o.status) : ""))
-    ]);
-  }
-
-  function returnCard(r) {
-    var status = STATUS[r.status] || r.status || "Return";
-    var kind = /rejected|lost/.test(status) ? "bad" : /approved|delivered/.test(status) ? "ok" : /open|transit/.test(status) ? "warn" : "muted";
-    var charges = [r.customer_return_charge == null ? null : "₹" + r.customer_return_charge + " (customer)",
-      r.courier_return_charge == null ? null : "₹" + r.courier_return_charge + " (courier)"].filter(Boolean).join(", ");
-    var facts = [];
-    [["Return type", r.return_type], ["Delivery", r.delivery_status], ["Return charge", charges], ["Claim", r.claim_status || (r.claim_raised === "Yes" ? "Raised" : "Not raised")]]
-      .forEach(function (x) { if (x[1]) facts.push(el("dt", { text: x[0] }), el("dd", { text: x[1] })); });
-    return el("article", { class: "card2" }, [
-      el("div", { class: "head" }, [pill(status, kind), meta(r.is_claim
-        ? "Claim created " + (r.claim_date ? r.claim_date.replace(/-/g, " ") : "(date not read yet)")
-        : "Updated " + when(r.updated_at))]),
-      el("h3", { text: r.product || r.sku || "Unnamed product" }),
-      meta(itemLine(r)), el("dl", { class: "facts" }, facts), meta(r.sub_order_id), meta(r.firm + " · " + r.platform)
-    ]);
-  }
-
-  // The first few cards of a list, with a button for the rest.
-  function list(id, items, card, empty) {
-    var box = $("#" + id); box.replaceChildren();
-    (expanded[id] ? items : items.slice(0, LIMIT)).forEach(function (x) { box.append(card(x)); });
-    if (!items.length) box.append(el("p", { class: "hint", text: empty }));
-    var old = $("#" + id + "-more"); if (old) old.remove();
-    if (items.length > LIMIT) {
-      box.after(el("button", { id: id + "-more", class: "btn secondary small more-btn", type: "button", "aria-expanded": String(Boolean(expanded[id])),
-        text: expanded[id] ? "Show fewer" : "Show all " + items.length, onclick: function () { expanded[id] = !expanded[id]; renderMobile(); } }));
-    }
-  }
-
-  function renderMobile() {
-    var r = mobileData; if (!r) return;
-    var sum = { today: 0, pending: 0, ready: 0, undated: 0 };
-    var firms = $("#m-today-firms"); firms.replaceChildren();
-    r.rows.forEach(function (x) {
-      Object.keys(sum).forEach(function (k) { sum[k] += x[k]; });
-      firms.append(el("article", { class: "card2" }, [
-        el("div", { class: "head" }, [el("h3", { text: x.firm }), pill(x.platform, "muted")]),
-        el("div", { class: "nums" }, [["Today", x.today], ["Pending", x.pending], ["Pickup", x.ready]].map(function (n) {
-          return el("div", null, [el("b", { text: String(n[1]) }), document.createTextNode(n[0])]);
-        })),
-        meta("Data from " + x.platform + ": " + when(x.lastDataAt))
-      ]));
-    });
-    if (!r.rows.length) firms.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
-    $("#m-today-date").textContent = "Today, " + shortDate(r.date);
-    $("#m-today-tiles").replaceChildren(tile(sum.today, "Orders today", "main"), tile(sum.pending, "Pending", "warn"), tile(sum.ready, "Ready for pickup", "ok"));
-    $("#m-today-undated").hidden = !sum.undated;
-    $("#m-today-undated").textContent = sum.undated + " open order(s) have no order date yet, so Orders today may be low. Use Read all again on the Activity tab.";
-    $("#m-breach-count").textContent = r.breaching.length;
-    list("m-breach-list", r.breaching, function (o) { return orderCard(o, true); }, "No breaching orders.");
-    $("#m-pending-count").textContent = r.pending.length;
-    list("m-pending-list", r.pending, function (o) { return orderCard(o, false); }, "No pending orders.");
-    var c = r.returnCounts;
-    $("#m-return-tiles").replaceChildren(tile(c.inTransit, "Returns in transit", ""), tile(c.delivered, "Returns delivered", ""), tile(c.claimsOpen, "Claims open", ""));
-    var shown = r.returns.filter(function (x) { return filter === "all" || (filter === "claims" ? x.is_claim : x.is_return); });
-    list("m-return-list", shown, returnCard, filter === "claims" ? "No claims yet." : filter === "returns" ? "No returns read yet. A full sync reads every returns page." : "No returns or claims yet.");
-  }
-
-  $all("[data-filter]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      filter = b.dataset.filter;
-      $all("[data-filter]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-      renderMobile();
-    });
-  });
-
-  /* The Overview: today's figures (mobileData) plus firms, sheet writes and browsers (state). */
+  /* The Overview: today's figures (todayData) plus firms, sheet writes and browsers (state). */
   function money(n) { return "\u20b9" + Math.round(n).toLocaleString("en-IN"); }
   // A total of 0 for orders that exist means no price has been read, not that they are worth nothing.
   function worth(value, count) { return count && !value ? "No price yet" : money(value); }
@@ -985,9 +811,17 @@
     $("#ov-auto").textContent = auto ? "Auto sync every " + auto + " min" : "Auto sync off";
   }
 
-  function kpi(label, count, value, note, kind) {
-    return el("div", { class: "kpi " + kind }, [el("strong", { text: label }), el("b", { text: String(count) }),
-      value === null ? null : el("em", { text: worth(value, count) }), el("div", { text: note })]);
+  function kpi(label, count, value, note, kind, target) {
+    return el("button", { class: "kpi " + kind, type: "button", "data-target": target, onclick: function () { goTo(target); } }, [
+      el("strong", { text: label }), el("b", { text: String(count) }),
+      value === null ? null : el("em", { text: worth(value, count) }), el("span", { text: note })]);
+  }
+  // Scrolls to the section holding an element and moves the keyboard there.
+  function goTo(id) {
+    var box = $("#" + id).closest(".box"), title = $("h3", box);
+    title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true });
+    var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
   }
 
   // Rows of a list, up to a limit, with a button for the rest.
@@ -1047,7 +881,7 @@
 
   function renderOverview() {
     renderHero();
-    var r = mobileData; if (!r) return;
+    var r = todayData; if (!r) return;
     var sum = {};
     r.rows.forEach(function (x) { Object.keys(x).forEach(function (k) { if (typeof x[k] === "number") sum[k] = (sum[k] || 0) + x[k]; }); });
     var total = function (k) { return sum[k] || 0; };
@@ -1073,13 +907,13 @@
     var c = r.returnCounts;
     var note = function (base, missing) { return missing ? base + " \u00b7 " + unpriced(missing) : base; };
     $("#ov-kpis").replaceChildren(
-      kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : ""),
-      kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : ""),
-      kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn"),
-      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok"),
-      kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok"),
-      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), ""),
-      kpi("Returns and claims", c.inTransit + c.claimsOpen, null, c.inTransit + " in transit \u00b7 " + c.claimsOpen + (c.claimsOpen === 1 ? " claim open" : " claims open"), "")
+      kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : "", "ov-overdue"),
+      kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : "", "ov-duetoday"),
+      kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn", "ov-pending"),
+      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "ov-pickup"),
+      kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "ov-upcoming"),
+      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "today-orders"),
+      kpi("Returns and claims", c.inTransit + c.claimsOpen, null, c.inTransit + " in transit \u00b7 " + c.claimsOpen + (c.claimsOpen === 1 ? " claim open" : " claims open"), "", "ov-returns")
     );
 
     var firms = $("#ov-firms"); firms.replaceChildren();
@@ -1138,7 +972,7 @@
   async function loadToday() {
     try {
       var r = await api("GET", "/today");
-      mobileData = r; renderMobile(); renderOverview();
+      todayData = r; renderOverview();
     } catch (e) { toast(e.message, true); }
   }
 
@@ -1188,8 +1022,8 @@
   function idle() { return Date.now() - lastUse > IDLE_AFTER; }
   function refreshNow() {
     if (!token || !state) return;
-    if (showing(["overview", "mobile", "sync", "devices"])) refreshBrowsers();
-    if (showing(["overview", "mobile"])) loadToday();
+    if (showing(["overview", "sync", "devices"])) refreshBrowsers();
+    if (showing(["overview"])) loadToday();
   }
   function used() { var was = idle(); lastUse = Date.now(); if (was) refreshNow(); }
   ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"].forEach(function (type) {
@@ -1202,8 +1036,8 @@
     var syncing = state.counts && state.counts.syncing;
     if (idle() && !(syncing && showing(["sync"]))) return; // a running sync can still be watched
     // Every 5 s where syncs are controlled, every 15 s on the summaries.
-    if (showing(["sync", "devices"]) || (showing(["overview", "mobile"]) && ticks % 3 === 0)) refreshBrowsers();
-    if (showing(["overview", "mobile"]) && ticks % 12 === 0) loadToday();
+    if (showing(["sync", "devices"]) || (showing(["overview"]) && ticks % 3 === 0)) refreshBrowsers();
+    if (showing(["overview"]) && ticks % 12 === 0) loadToday();
   }, 5000);
 
   if (token) {

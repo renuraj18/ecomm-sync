@@ -1,4 +1,4 @@
-/** What needs attention, shown at the top of the admin Overview and Mobile screens. */
+/** What needs attention, shown at the top of the admin Overview. */
 
 export interface Problem {
   level: "bad" | "warn";

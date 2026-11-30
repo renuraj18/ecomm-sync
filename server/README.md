@@ -81,7 +81,7 @@ Only the first screen of each page is read. Buyer details are removed in the pag
 
 Orders leave **Ready for pickup** when a sync brings the whole ready list of a firm on Meesho or Amazon and they are no longer on it; they are marked Shipped (`src/ready-list.ts`). A partly loaded list changes nothing, and neither does an empty Meesho list. A later sync that shows such an order as cancelled or returned still updates it.
 
-Overview and Mobile list what needs attention (`src/alerts.ts`): offline browsers, failed syncs or platforms, old extensions, old or missing data, and failed sheet writes. The page refreshes itself only while it is visible and has been used in the last 5 minutes.
+The Overview lists what needs attention (`src/alerts.ts`): offline browsers, failed syncs or platforms, old extensions, old or missing data, and failed sheet writes. The page refreshes itself only while it is visible and has been used in the last 5 minutes.
 
 ## Keeping Chrome light
 

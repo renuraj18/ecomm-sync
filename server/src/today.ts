@@ -64,7 +64,7 @@ const VALUE = `CASE WHEN price > 0 THEN price * (CASE WHEN platform = 'Meesho' T
 const NEW_TODAY = "order_date = ?1 AND status IS NOT 'Cancelled'";
 
 /**
- * The admin Overview and Mobile screens: per firm, orders placed today (India time) and everything
+ * The admin Overview screen: per firm, orders placed today (India time) and everything
  * currently Pending or Ready to Ship; the open orders that are breaching,
  * pending or ready for pickup; and the latest returns and claims. Counts are order lines
  * (sub-orders). The Overview also lists today's orders. Values leave out
