@@ -23,6 +23,13 @@ export function urgencyOf(dispatch: string | null, flagged: boolean, today: stri
   return flagged ? "soon" : "ontime";
 }
 
+/** The per-platform figures that are zero when a platform has no orders. */
+const SUMS = [
+  "today", "pending", "ready", "undated",
+  "todayValue", "pendingValue", "readyValue",
+  "todayUnpriced", "pendingUnpriced", "readyUnpriced",
+] as const;
+
 interface OpenRow {
   platform: string;
   firm: string;
@@ -32,7 +39,9 @@ interface OpenRow {
   size: string | null;
   qty: number | null;
   status: string;
+  order_date?: string | null;
   dispatch_date: string | null;
+  value?: number | null;
   breaching: number;
 }
 
@@ -48,10 +57,18 @@ const IS_RETURN = "(status LIKE 'Return%' OR return_type IS NOT NULL)";
 const IS_CLAIM = "(status LIKE 'Claim%' OR claim_status IS NOT NULL OR claim_raised = 'Yes')";
 
 /**
+ * What an order line is worth, in rupees. Meesho prices are per item; Amazon and
+ * Flipkart prices already cover the whole line. NULL when no price is known.
+ */
+const VALUE = `CASE WHEN price > 0 THEN price * (CASE WHEN platform = 'Meesho' THEN COALESCE(qty, 1) ELSE 1 END) END`;
+const NEW_TODAY = "order_date = ?1 AND status IS NOT 'Cancelled'";
+
+/**
  * The admin Overview and Mobile screens: per firm, orders placed today (India time) and everything
  * currently Pending or Ready to Ship; the open orders that are breaching or
  * pending; and the latest returns and claims. Counts are order lines
- * (sub-orders). The Overview also lists today's orders.
+ * (sub-orders). The Overview also lists today's orders. Values leave out
+ * cancelled orders, and count the lines that have no price.
  */
 export async function todaySummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
@@ -71,24 +88,30 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
            SUM(order_date = ?1) AS today,
            SUM(status = 'Pending') AS pending,
            SUM(status = 'Ready to Ship') AS ready,
-           SUM(order_date IS NULL AND status IN ('Pending', 'Ready to Ship')) AS undated
+           SUM(order_date IS NULL AND status IN ('Pending', 'Ready to Ship')) AS undated,
+           SUM(CASE WHEN ${NEW_TODAY} THEN ${VALUE} END) AS todayValue,
+           SUM(CASE WHEN status = 'Pending' THEN ${VALUE} END) AS pendingValue,
+           SUM(CASE WHEN status = 'Ready to Ship' THEN ${VALUE} END) AS readyValue,
+           SUM(${NEW_TODAY} AND (price IS NULL OR price <= 0)) AS todayUnpriced,
+           SUM(status = 'Pending' AND (price IS NULL OR price <= 0)) AS pendingUnpriced,
+           SUM(status = 'Ready to Ship' AND (price IS NULL OR price <= 0)) AS readyUnpriced
          FROM orders GROUP BY firm, platform`,
       )
       .bind(date)
-      .all<{ firm: string; platform: string; total: number; today: number | null; pending: number | null; ready: number | null; undated: number | null }>(),
+      .all<{ firm: string; platform: string; total: number } & Record<(typeof SUMS)[number], number | null>>(),
     db
       .prepare("SELECT firm, platform, at FROM data_seen")
       .all<{ firm: string; platform: string; at: string }>(),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, status, dispatch_date
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date
          FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
       )
       .bind(date)
       .all<Record<string, string | number | null>>(),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, dispatch_date, breaching
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, order_date, dispatch_date, breaching
          FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
       )
       .all<OpenRow>(),
@@ -124,11 +147,8 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
       return [{
         firm,
         platform,
-        today: c?.today ?? 0,
-        pending: c?.pending ?? 0,
-        ready: c?.ready ?? 0,
+        ...(Object.fromEntries(SUMS.map((k) => [k, c?.[k] ?? 0])) as Record<(typeof SUMS)[number], number>),
         total: c?.total ?? 0,
-        undated: c?.undated ?? 0,
         lastDataAt: seen.find((x) => x.firm === firm && x.platform === platform)?.at ?? null,
       }];
     });

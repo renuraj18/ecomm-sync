@@ -9,14 +9,14 @@
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --fg: #1d2430; --muted: #5f6b7a; --line: #e2e6ec;
     --accent: #3c5f90; --accent-fg: #ffffff; --ok: #067647; --ok-bg: #dcfae6; --warn: #93370d; --warn-bg: #fef0c7;
-    --bad: #b42318; --bad-bg: #fee4e2; --code: #eef1f5;
+    --bad: #b42318; --bad-bg: #fee4e2; --code: #eef1f5; --info: #1d4486; --info-bg: #e6eefb; --hero: #16233d;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #12161c; --panel: #1a2029; --fg: #e6eaf0; --muted: #9aa5b4; --line: #2b3340;
       --accent: #7fa3d6; --accent-fg: #0d1218; --ok: #6ce9a6; --ok-bg: #0f2e1f; --warn: #fdb022; --warn-bg: #33260b;
-      --bad: #fda29b; --bad-bg: #3a1513; --code: #222a35;
+      --bad: #fda29b; --bad-bg: #3a1513; --code: #222a35; --info: #a9c6f5; --info-bg: #172a47; --hero: #1d2a45;
       color-scheme: dark;
     }
   }
@@ -107,6 +107,59 @@
   .mv .problems { margin: 0; }
   .problem { padding: 9px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; background: var(--warn-bg); color: var(--warn); }
   .problem.bad { background: var(--bad-bg); color: var(--bad); }
+  /* Overview: scoped to .ov2, a child of its panel, so hiding the panel always works. */
+  .ov2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; font-variant-numeric: tabular-nums; }
+  .ov2 .pill, .ov2 .box code { white-space: nowrap; }
+  .ov2 #ov-pending, .ov2 #today-orders { min-width: 880px; }
+  .ov2 #ov-pending td:first-child, .ov2 #today-orders td:first-child { min-width: 220px; }
+  .ov2 h2, .ov2 h3, .ov2 p { margin: 0; }
+  .ov2 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; background: var(--hero); color: #fff; border-radius: 18px; padding: 24px 24px 72px; }
+  .ov2 .hero h2 { font-size: 28px; line-height: 1.25; }
+  .ov2 .hero p { display: flex; flex-wrap: wrap; column-gap: 18px; align-items: center; margin-top: 6px; color: #c3cee3; }
+  .ov2 .dot { width: 9px; height: 9px; border-radius: 50%; background: #4fd99a; margin-right: -10px; }
+  .ov2 .dot.off { background: #fdb022; }
+  .ov2 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ov2 .actions .btn { min-height: 44px; padding-inline: 20px; border-radius: 10px; }
+  .ov2 .btn.light { background: #fff; border-color: #fff; color: #16233d; }
+  .ov2 .btn.ghost { background: transparent; border-color: #6b7da0; color: #fff; }
+  .ov2 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: -64px; padding-inline: 16px; }
+  .ov2 .kpi { padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 28, 56, .12); font-size: 12.5px; min-width: 0; }
+  .ov2 .kpi strong { display: block; font-size: 13px; }
+  .ov2 .kpi b { display: block; font-size: 40px; line-height: 1.15; margin-top: 4px; }
+  .ov2 .kpi em { display: block; font-style: normal; font-weight: 700; font-size: 17px; margin-bottom: 2px; overflow-wrap: anywhere; }
+  .ov2 .kpi.bad { background: var(--bad-bg); border-color: var(--bad-bg); color: var(--bad); }
+  .ov2 .kpi.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
+  .ov2 .kpi.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
+  .ov2 .problems { margin: 0; }
+  .ov2 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; align-items: start; }
+  .ov2 .box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; min-width: 0; }
+  .ov2 .box h3 { font-size: 17px; }
+  .ov2 .box .hint { margin: 0; }
+  .ov2 .boxhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ov2 .worth { font-size: 15px; font-weight: 700; margin-left: 4px; }
+  .ov2 .box table th { text-transform: none; letter-spacing: 0; white-space: nowrap; }
+  .ov2 .box table td { vertical-align: middle; }
+  .ov2 .box table th:first-child, .ov2 .box table td:first-child { padding-left: 0; }
+  .ov2 .sub { color: var(--muted); font-size: 12.5px; }
+  .ov2 .name { font-weight: 600; }
+  .ov2 .nowrap { white-space: nowrap; }
+  .ov2 .firm table th, .ov2 .firm table td { padding-inline: 6px; }
+  .ov2 .firm table { margin-block: 8px; }
+  .ov2 .big { font-size: 19px; font-weight: 700; }
+  .ov2 .platform { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+  .ov2 .mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; color: #fff; background: #8f1d6f; }
+  .ov2 .mark.Flipkart { background: #1b58b5; }
+  .ov2 .mark.Amazon { background: #8a4600; }
+  .ov2 .foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; color: var(--muted); font-size: 13px; }
+  .ov2 .line { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 10px 0; }
+  .ov2 .line > div:nth-last-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ov2 .datebox { flex: none; width: 52px; padding: 6px 0; border-radius: 10px; text-align: center; font-size: 11px; background: var(--code); color: var(--muted); }
+  .ov2 .datebox b { display: block; font-size: 19px; line-height: 1.15; }
+  .ov2 .datebox.bad { background: var(--bad-bg); color: var(--bad); }
+  .ov2 .datebox.warn { background: var(--warn-bg); color: var(--warn); }
+  .ov2 .more-btn { min-height: 40px; margin-top: 8px; }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  @media (max-width: 560px) { .ov2 .hero { padding: 18px 16px 68px; } .ov2 .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 8px; } .ov2 .box { padding: 14px; } }
   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
 </style>
 </head>
@@ -147,39 +200,50 @@
   <main class="wrap">
     <!-- Overview -->
     <div data-panel="overview">
-      <div class="problems" role="status" hidden></div>
-      <section class="card" style="margin-bottom:16px">
-        <h2>Today <span class="hint" id="today-date"></span></h2>
-        <p class="hint"><strong>New today</strong> counts orders placed today (India time). <strong>Pending</strong> and <strong>Ready to pickup</strong> count every order in that state now, whatever day it was placed. Numbers are as of each row's last data.</p>
-        <div class="scroll"><table id="today-table"><thead><tr><th>Firm</th><th>Platform</th><th class="num">New today</th><th class="num">Pending</th><th class="num">Ready to pickup</th><th class="num">All orders</th><th>Last data</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-        <p class="hint" id="today-undated" style="margin:10px 0 0" hidden></p>
-        <h2 style="margin-top:18px">Today's orders</h2>
-        <div class="scroll"><table id="today-orders"><thead><tr><th>Firm</th><th>Platform</th><th>Sub-order ID</th><th>SKU</th><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Price</th><th>Status</th><th>Dispatch</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="card" id="review-banner" hidden style="border-color:var(--warn);margin-bottom:16px">
-        <h2>Review mode: nothing is written to the sheet yet</h2>
-        <p class="hint" style="margin:0">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
-      </section>
-      <section class="card" style="margin-bottom:16px">
-        <h2>Extensions</h2>
-        <div class="grid ext-counts"></div>
-      </section>
-      <section class="card">
-        <h2>Firms</h2>
-        <p class="hint">Orders the server knows about, and what is still waiting to be written to the sheet.</p>
-        <div class="grid" id="overview-firms"></div>
-      </section>
-      <section class="card" style="margin-top:16px">
-        <div class="row" style="justify-content:space-between;align-items:center">
-          <div>
-            <h2>Sheet sync</h2>
-            <p class="hint" style="margin:0">Changed orders are written every 15 minutes. You can also write them now.</p>
-          </div>
-          <div class="row">
-            <button class="btn" id="sync-now" type="button">Write to sheet now</button>
-          </div>
+      <div class="ov2">
+      <section class="hero">
+        <div>
+          <h2 id="ov-date">Today</h2>
+          <p><span class="dot" id="ov-dot" aria-hidden="true"></span><span id="ov-online"></span><span id="ov-written"></span><span id="ov-auto"></span></p>
+        </div>
+        <div class="actions">
+          <button class="btn light" type="button" data-all="recent">Sync recent orders</button>
+          <button class="btn ghost" id="sync-now" type="button">Write to sheet now</button>
         </div>
       </section>
+      <div class="kpis" id="ov-kpis"></div>
+      <div class="problems" role="status" hidden></div>
+      <section class="box" id="review-banner" hidden style="border-color:var(--warn)">
+        <h3>Review mode: nothing is written to the sheet yet</h3>
+        <p class="hint">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
+      </section>
+      <div class="two" id="ov-firms"></div>
+      <p class="hint" id="today-undated" hidden></p>
+      <section class="box">
+        <div class="boxhead">
+          <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
+          <p class="hint">Waiting to be accepted, whatever day they were placed. Earliest dispatch date first.</p></div>
+        </div>
+        <div class="scroll"><table id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="box">
+        <div class="boxhead">
+          <div><h3>New orders today <span class="pill info" id="ov-new-count"></span> <span class="worth" id="ov-new-value"></span></h3>
+          <p class="hint">Placed today (India time), in any status. The value leaves out cancelled orders.</p></div>
+        </div>
+        <div class="scroll"><table id="today-orders"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <div class="two">
+        <section class="box">
+          <div class="boxhead"><div><h3>Ship these first</h3><p class="hint">Open orders at or near their dispatch date</p></div></div>
+          <div id="ov-urgent"></div>
+        </section>
+        <section class="box">
+          <div class="boxhead"><div><h3>Returns and claims</h3><p class="hint">Latest changes first</p></div></div>
+          <div id="ov-returns"></div>
+        </section>
+      </div>
+      </div>
     </div>
 
     <!-- Mobile: the phone view of the day -->
@@ -477,27 +541,6 @@
     $("#versions").textContent = "Server " + state.serverVersion + " · Extension " + state.latestExtensionVersion;
     $("#sa-email").textContent = state.serviceAccountEmail ? "Google: " + state.serviceAccountEmail : "Google access not set";
 
-    // Overview
-    var ov = $("#overview-firms"); ov.replaceChildren();
-    state.status.forEach(function (s) {
-      var firm = state.firms.find(function (f) { return f.name === s.firm; });
-      var total = Object.values(s.statusCounts).reduce(function (a, b) { return a + b; }, 0);
-      var parts = Object.keys(s.statusCounts).sort().map(function (k) { return k + " " + s.statusCounts[k]; }).join(" · ");
-      var last = s.lastSheetSync;
-      ov.append(el("div", { class: "stat" }, [
-        el("div", { class: "k", text: s.firm + (firm && !firm.active ? " (paused)" : "") }),
-        el("div", { class: "v", text: String(total) + " orders" }),
-        el("div", { class: "s", text: parts || "Nothing received yet." }),
-        el("div", { class: "s", text: "Waiting for sheet: " + s.waitingForSheet }),
-        el("div", { class: "s", text: "Last data from Meesho: " + when(s.lastCaptureAt) }),
-        el("div", { class: "s" }, [
-          document.createTextNode("Last sheet write: " + (last ? when(last.started_at) + " " : "never ")),
-          last ? (last.error ? pill("failed", "bad") : pill("ok", "ok")) : null
-        ])
-      ]));
-    });
-    if (!state.status.length) ov.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
-
     // Mobile: the last sheet write of each firm
     var writes = $("#m-ov-writes"); writes.replaceChildren();
     state.status.forEach(function (s) {
@@ -511,6 +554,7 @@
 
     // Writing switch
     $("#review-banner").hidden = state.sheetWrites;
+    renderOverview();
     $("#writes-state").textContent = state.sheetWrites ? "On" : "Off";
     $("#writes-hint").textContent = state.sheetWrites
       ? "Changed orders are written every 15 minutes and after each extension sync."
@@ -646,6 +690,7 @@
 
   function renderBrowsers() {
     renderProblems();
+    renderHero();
     var c = state.counts;
     $("#m-ov-counts").textContent = c.paired + " paired · " + c.online + " online · " + c.syncing + " syncing";
     $("#m-ov-top-counts").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " · " + c.syncing + " syncing now" : "");
@@ -881,33 +926,156 @@
     });
   });
 
+  /* The Overview: today's figures (mobileData) plus firms, sheet writes and browsers (state). */
+  function money(n) { return "\u20b9" + Math.round(n).toLocaleString("en-IN"); }
+  // A total of 0 for orders that exist means no price has been read, not that they are worth nothing.
+  function worth(value, count) { return count && !value ? "No price yet" : money(value); }
+  function unpriced(n) { return n ? n + " without a price" : ""; }
+  function dayMonth(s) { return s ? s.slice(0, 6).replace("-", " ") : "\u2014"; }
+  function staleData(iso) {
+    var auto = state && state.extension ? state.extension.autoSyncMinutes : 0;
+    return !iso || Date.now() - new Date(iso).getTime() > Math.max(120, 3 * auto) * 60000;
+  }
+
+  function renderHero() {
+    if (!state) return;
+    var c = state.counts;
+    if (c) {
+      $("#ov-online").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " \u00b7 " + c.syncing + " syncing now" : "");
+      $("#ov-dot").classList.toggle("off", !c.paired || c.online < c.paired);
+    }
+    var writes = (state.status || []).map(function (s) { return s.lastSheetSync && s.lastSheetSync.started_at; }).filter(Boolean).sort();
+    $("#ov-written").textContent = writes.length ? "Sheet last written " + when(writes[writes.length - 1]) : "Sheet not written yet";
+    var auto = state.extension.autoSyncMinutes;
+    $("#ov-auto").textContent = auto ? "Auto sync every " + auto + " min" : "Auto sync off";
+  }
+
+  function kpi(label, count, value, note, kind) {
+    return el("div", { class: "kpi " + kind }, [el("strong", { text: label }), el("b", { text: String(count) }),
+      value === null ? null : el("em", { text: worth(value, count) }), el("div", { text: note })]);
+  }
+
+  // Rows of a list, up to a limit, with a button for the rest.
+  function some(id, box, items, row, empty) {
+    box.replaceChildren();
+    (expanded[id] ? items : items.slice(0, LIMIT)).forEach(function (x) { box.append(row(x)); });
+    if (!items.length) box.append(empty());
+    var holder = box.closest(".scroll") || box, old = $("#" + id + "-more"); if (old) old.remove();
+    if (items.length > LIMIT) {
+      holder.after(el("button", { id: id + "-more", class: "btn secondary small more-btn", type: "button", "aria-expanded": String(Boolean(expanded[id])),
+        text: expanded[id] ? "Show fewer" : "Show all " + items.length, onclick: function () { expanded[id] = !expanded[id]; renderOverview(); } }));
+    }
+  }
+  function two(first, second) { return el("td", null, [el("div", { class: "name", text: first }), el("div", { class: "sub", text: second })]); }
+  function orderRow(o, mark) {
+    return el("tr", null, [
+      two(o.product || o.sku || "Unnamed product", [o.sku, o.size].filter(Boolean).join(" \u00b7 ") || "\u2014"),
+      two(o.firm, o.platform), el("td", null, [el("code", { text: o.sub_order_id })]),
+      el("td", { class: "num", text: o.qty == null ? "\u2014" : String(o.qty) }),
+      el("td", { class: "num name", text: o.value == null ? "\u2014" : money(o.value) }),
+      el("td", { class: "nowrap", text: dayMonth(o.order_date) }), el("td", { class: "nowrap", text: dayMonth(o.dispatch_date) }),
+      el("td", null, [mark])
+    ]);
+  }
+  function emptyRow(text) { return function () { return el("tr", null, [el("td", { colspan: "8", class: "hint", text: text })]); }; }
+  function emptyLine(text) { return function () { return el("p", { class: "hint", text: text }); }; }
+
+  function firmCard(name, rows) {
+    var status = state && (state.status || []).find(function (s) { return s.firm === name; });
+    var firm = state && state.firms.find(function (f) { return f.name === name; });
+    var sum = function (k) { return rows.reduce(function (n, x) { return n + x[k]; }, 0); };
+    var last = status && status.lastSheetSync;
+    var figure = function (count, value, kind) {
+      return el("td", { class: "num" }, [kind && count ? pill(String(count), kind) : el("span", { class: kind ? "" : "big", text: String(count) }),
+        el("div", { class: "sub", text: count ? worth(value, count) : "" })]);
+    };
+    return el("section", { class: "box firm" }, [
+      el("div", { class: "boxhead" }, [el("h3", { text: name + (firm && !firm.active ? " (paused)" : "") }),
+        el("span", { class: "sub", text: sum("total") + " orders in all" })]),
+      el("div", { class: "scroll" }, [el("table", null, [
+        el("thead", null, [el("tr", null, [el("th", { text: "Platform" }), el("th", { class: "num", text: "Today" }), el("th", { class: "num", text: "Pending" }), el("th", { class: "num", text: "Pickup" }), el("th", { text: "Last data" })])]),
+        el("tbody", null, rows.map(function (x) {
+          return el("tr", null, [
+            el("td", null, [el("span", { class: "platform" }, [el("span", { class: "mark " + x.platform, "aria-hidden": "true", text: x.platform.charAt(0) }), document.createTextNode(x.platform)])]),
+            figure(x.today, x.todayValue, ""), figure(x.pending, x.pendingValue, "warn"), figure(x.ready, x.readyValue, "ok"),
+            el("td", null, [staleData(x.lastDataAt) ? pill(x.lastDataAt ? when(x.lastDataAt) : "No data yet", "warn") : el("span", { class: "sub", text: when(x.lastDataAt) })])
+          ]);
+        }))
+      ])]),
+      el("div", { class: "foot" }, [
+        el("span", { text: "Today: " + worth(sum("todayValue"), sum("today")) }),
+        el("span", null, [document.createTextNode(last ? "Sheet written " + when(last.started_at) + " " : "Sheet not written yet "), last && last.error ? pill("failed", "bad") : null]),
+        el("span", { text: status && status.waitingForSheet ? status.waitingForSheet + " waiting for the sheet" : "Nothing waiting" })
+      ])
+    ]);
+  }
+
+  function renderOverview() {
+    renderHero();
+    var r = mobileData; if (!r) return;
+    var sum = {};
+    r.rows.forEach(function (x) { Object.keys(x).forEach(function (k) { if (typeof x[k] === "number") sum[k] = (sum[k] || 0) + x[k]; }); });
+    var total = function (k) { return sum[k] || 0; };
+    var parts = r.date.split("-");
+    var day = new Date(parts[0] + " " + parts[1] + " " + parts[2] + " 12:00:00 UTC");
+    $("#ov-date").textContent = isNaN(day) ? r.date : day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+    var by = function (u) { return r.breaching.filter(function (o) { return o.urgency === u; }).length; };
+    var breachValue = r.breaching.reduce(function (n, o) { return n + (o.value || 0); }, 0);
+    var c = r.returnCounts;
+    var note = function (base, missing) { return missing ? base + " \u00b7 " + unpriced(missing) : base; };
+    $("#ov-kpis").replaceChildren(
+      kpi("Breaching dispatch", r.breaching.length, breachValue, by("overdue") + " overdue \u00b7 " + by("today") + " due today \u00b7 " + by("soon") + " soon", r.breaching.length ? "bad" : ""),
+      kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn"),
+      kpi("Ready for pickup", total("ready"), total("readyValue"), note("Waiting for the courier", total("readyUnpriced")), "ok"),
+      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), ""),
+      kpi("Returns and claims", c.inTransit + c.claimsOpen, null, c.inTransit + " in transit \u00b7 " + c.claimsOpen + (c.claimsOpen === 1 ? " claim open" : " claims open"), "")
+    );
+
+    var firms = $("#ov-firms"); firms.replaceChildren();
+    var names = r.rows.map(function (x) { return x.firm; }).filter(function (n, i, all) { return all.indexOf(n) === i; });
+    names.forEach(function (n) { firms.append(firmCard(n, r.rows.filter(function (x) { return x.firm === n; }))); });
+    if (!names.length) firms.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
+    $("#today-undated").hidden = !total("undated");
+    $("#today-undated").textContent = total("undated") + " open order(s) have no order date yet, so New orders today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
+
+    $("#ov-pending-count").textContent = total("pending");
+    $("#ov-pending-value").textContent = worth(total("pendingValue"), total("pending"));
+    some("ov-pending", $("#ov-pending tbody"), r.pending, function (o) {
+      var u = URGENCY[o.urgency]; return orderRow(o, pill(u[0], u[1]));
+    }, emptyRow("No pending orders."));
+    $("#ov-new-count").textContent = total("today");
+    $("#ov-new-value").textContent = worth(total("todayValue"), total("today"));
+    var kinds = { "Pending": "warn", "Ready to Ship": "ok", "Shipped": "info", "Cancelled": "muted" };
+    some("ov-new", $("#today-orders tbody"), r.orders, function (o) {
+      return orderRow(o, pill(STATUS[o.status] || o.status || "\u2014", kinds[o.status] || "muted"));
+    }, emptyRow("No orders placed today have been read yet."));
+
+    some("ov-urgent", $("#ov-urgent"), r.breaching, function (o) {
+      var u = URGENCY[o.urgency], d = dayMonth(o.dispatch_date).split(" ");
+      return el("div", { class: "line" }, [
+        el("div", { class: "datebox " + u[1] }, [el("b", { text: o.dispatch_date ? d[0] : "?" }), document.createTextNode(d[1] || "no date")]),
+        el("div", null, [el("div", { class: "name", text: o.product || o.sku || "Unnamed product" }),
+          el("div", { class: "sub", text: [o.firm, o.platform, STATUS[o.status] || o.status, o.value == null ? null : money(o.value)].filter(Boolean).join(" \u00b7 ") })]),
+        pill(u[0], u[1])
+      ]);
+    }, emptyLine("No breaching orders."));
+    some("ov-returns", $("#ov-returns"), r.returns, function (x) {
+      var status = STATUS[x.status] || x.status || "Return";
+      var kind = /rejected|lost/.test(status) ? "bad" : /approved|delivered/.test(status) ? "ok" : /open|transit/.test(status) ? "warn" : "muted";
+      var what = x.is_claim ? "Claim created " + (x.claim_date ? x.claim_date.replace(/-/g, " ") : "(date not read yet)") : x.return_type;
+      return el("div", { class: "line" }, [
+        el("div", null, [el("div", { class: "name", text: x.product || x.sku || "Unnamed product" }),
+          el("div", { class: "sub", text: [x.firm, x.platform, what].filter(Boolean).join(" \u00b7 ") })]),
+        pill(status, kind)
+      ]);
+    }, emptyLine("No returns or claims yet."));
+  }
+
   async function loadToday() {
     try {
       var r = await api("GET", "/today");
-      mobileData = r; renderMobile();
-      $("#today-date").textContent = r.date;
-      var tb = $("#today-table tbody"); tb.replaceChildren();
-      var foot = $("#today-table tfoot"); foot.replaceChildren();
-      var keys = ["today", "pending", "ready", "total"], sum = { today: 0, pending: 0, ready: 0, total: 0, undated: 0 };
-      function cells(x) { return keys.map(function (k) { return el("td", { class: "num", text: String(x[k]) }); }); }
-      r.rows.forEach(function (x) {
-        keys.concat("undated").forEach(function (k) { sum[k] += x[k]; });
-        tb.append(el("tr", null, [el("td", { text: x.firm }), el("td", { text: x.platform })].concat(cells(x), [el("td", { text: when(x.lastDataAt) })])));
-      });
-      if (r.rows.length) foot.append(el("tr", null, [el("th", { text: "Total" }), el("th")].concat(cells(sum), [el("td")])));
-      $("#today-undated").hidden = !sum.undated;
-      $("#today-undated").textContent = sum.undated + " open order(s) have no order date yet, so New today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
-      var ob = $("#today-orders tbody"); ob.replaceChildren();
-      r.orders.forEach(function (o) {
-        ob.append(el("tr", null, [
-          el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [el("code", { text: o.sub_order_id })]),
-          el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
-          el("td", { class: "num", text: o.qty == null ? "—" : String(o.qty) }),
-          el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }),
-          el("td", { text: o.status === "Ready to Ship" ? "Ready to pickup" : o.status || "—" }), el("td", { text: o.dispatch_date || "—" })
-        ]));
-      });
-      if (!r.orders.length) ob.append(el("tr", null, [el("td", { colspan: "10", class: "hint", text: "No orders placed today have been read yet." })]));
+      mobileData = r; renderMobile(); renderOverview();
     } catch (e) { toast(e.message, true); }
   }
 
