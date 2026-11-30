@@ -25,7 +25,9 @@ import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
 import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type CommandType } from "./remote.js";
 import { syncAll, syncFirm, testSheet } from "./sync.js";
+import { todaySummary } from "./today.js";
 import type { Env } from "./types.js";
+import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
 
 const MAX_CAPTURES = 40;
 const MAX_BODY_CHARS = 1_500_000;
@@ -92,6 +94,8 @@ async function extensionConfig(env: Env, device: Pick<Device, "firm" | "label">)
     storeId: firm?.storeId ?? null,
     active: firm?.active ?? false,
     ...settings,
+    serverVersion: SERVER_VERSION,
+    latestExtensionVersion: EXTENSION_VERSION,
     /** Opened during a sync to read Meesho prices; {store} and {sku} are filled in. */
     priceSearchPath: "/panel/v3/new/services/{store}/inventory/search?query={sku}&type=product",
   };
@@ -261,10 +265,13 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       extension: await getExtensionSettings(env.DB),
       firms,
       ...browsers,
+      serverVersion: SERVER_VERSION,
+      latestExtensionVersion: EXTENSION_VERSION,
       runs,
       status,
     });
   }
+  if (p === "/today" && m === "GET") return json(await todaySummary(env.DB));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
     const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
@@ -365,7 +372,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (req.method === "OPTIONS") return new Response(null, { status: 204 });
-      if (url.pathname === "/health") return json({ ok: true, service: "ecomm-sync" });
+      if (url.pathname === "/health") return json({ ok: true, service: "ecomm-sync", version: SERVER_VERSION });
       if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/") {
         return new Response(ADMIN_HTML, {
           headers: {

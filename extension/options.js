@@ -18,8 +18,11 @@ function originOf(input) {
 }
 
 async function render() {
-  const st = await chrome.storage.local.get(["server", "key", "firm", "device"]);
+  const st = await chrome.storage.local.get(["server", "key", "firm", "device", "config"]);
   const paired = Boolean(st.key);
+  const config = paired ? st.config : null;
+  $("versions").textContent =
+    `Extension ${chrome.runtime.getManifest().version}` + (config ? ` · Server ${config.serverVersion || "unknown"}` : "");
   $("paired-box").hidden = !paired;
   $("pair-title").textContent = paired ? "Pair again" : "Pair this browser";
   if (st.server) $("server").value = st.server;

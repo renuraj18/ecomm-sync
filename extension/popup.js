@@ -63,10 +63,20 @@ function renderProgress() {
   if (!tick) tick = setInterval(() => progress && ($("p-elapsed").textContent = elapsed(progress.startedAt)), 1000);
 }
 
+function showVersions(config) {
+  const mine = chrome.runtime.getManifest().version;
+  const latest = config && config.latestExtensionVersion;
+  $("versions").textContent =
+    `Extension ${mine}` +
+    (latest && latest !== mine ? ` (server expects ${latest})` : "") +
+    (config ? ` · Server ${config.serverVersion || "unknown"}` : "");
+}
+
 async function refresh() {
   const r = await chrome.runtime.sendMessage({ type: "status" });
   $("unpaired").hidden = r.paired;
   $("paired").hidden = !r.paired;
+  showVersions(r.paired ? r.state.config : null);
   if (!r.paired) return;
   const c = r.state.config || {};
   $("firm").textContent = c.firm || r.state.firm || "—";

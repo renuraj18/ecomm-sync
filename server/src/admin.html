@@ -89,6 +89,7 @@
     <div class="wrap">
       <div class="bar">
         <h1>Ecomm Sync</h1>
+        <span class="hint" style="margin:0" id="versions"></span>
         <span class="who" id="sa-email"></span>
         <button class="btn secondary small" id="logout" type="button">Lock</button>
       </div>
@@ -107,6 +108,14 @@
   <main class="wrap">
     <!-- Overview -->
     <div data-panel="overview">
+      <section class="card" style="margin-bottom:16px">
+        <h2>Today <span class="hint" id="today-date"></span></h2>
+        <p class="hint"><strong>New today</strong> counts orders placed today (India time). <strong>Pending</strong> and <strong>Ready to pickup</strong> count every order in that state now, whatever day it was placed. Numbers are as of each firm's last data from Meesho.</p>
+        <div class="scroll"><table id="today-table"><thead><tr><th>Firm</th><th>Platform</th><th class="num">New today</th><th class="num">Pending</th><th class="num">Ready to pickup</th><th class="num">All orders</th><th>Last data</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+        <p class="hint" id="today-undated" style="margin:10px 0 0" hidden></p>
+        <h2 style="margin-top:18px">Today's orders</h2>
+        <div class="scroll"><table id="today-orders"><thead><tr><th>Firm</th><th>Platform</th><th>Sub-order ID</th><th>SKU</th><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Price</th><th>Status</th><th>Dispatch</th></tr></thead><tbody></tbody></table></div>
+      </section>
       <section class="card" id="review-banner" hidden style="border-color:var(--warn);margin-bottom:16px">
         <h2>Review mode: nothing is written to the sheet yet</h2>
         <p class="hint" style="margin:0">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
@@ -151,7 +160,7 @@
             <button class="btn danger" type="button" data-all="stop">Stop all</button>
           </div>
         </div>
-        <div class="scroll" style="margin-top:12px"><table id="sync-table"><thead><tr><th>Browser</th><th>State</th><th>Last sync</th><th>Last full sync</th><th>Settings</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll" style="margin-top:12px"><table id="sync-table"><thead><tr><th>Browser</th><th>State</th><th>Extension</th><th>Last sync</th><th>Last full sync</th><th>Settings</th><th></th></tr></thead><tbody></tbody></table></div>
       </section>
     </div>
 
@@ -222,7 +231,7 @@
       </section>
       <section class="card" style="margin-top:16px">
         <h2>Browsers</h2>
-        <div class="scroll"><table id="devices-table"><thead><tr><th>Name</th><th>Firm</th><th>State</th><th>Last seen</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="devices-table"><thead><tr><th>Name</th><th>Firm</th><th>State</th><th>Extension</th><th>Last seen</th><th></th></tr></thead><tbody></tbody></table></div>
       </section>
     </div>
 
@@ -361,6 +370,7 @@
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
     if (name === "sync" || name === "overview") refreshBrowsers();
+    if (name === "overview") loadToday();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
 
@@ -370,6 +380,7 @@
   }
 
   function render() {
+    $("#versions").textContent = "Server " + state.serverVersion + " · Extension " + state.latestExtensionVersion;
     $("#sa-email").textContent = state.serviceAccountEmail ? "Google: " + state.serviceAccountEmail : "Google access not set";
 
     // Overview
@@ -437,6 +448,7 @@
     if (keep) sel.value = keep;
 
     renderBrowsers();
+    loadToday();
 
     // Extension
     var x = state.extension;
@@ -474,6 +486,14 @@
     await refreshBrowsers();
   }
 
+  function extVersion(d) {
+    var v = d.report && d.report.version, latest = state.latestExtensionVersion;
+    if (!d.paired) return [document.createTextNode("—")];
+    if (!v) return [pill("Unknown", "warn"), sub("No check-in yet. Update to " + latest + " and reload.")];
+    if (v === latest) return [document.createTextNode(v + " "), pill("Latest", "ok")];
+    return [document.createTextNode(v + " "), pill("Update to " + latest, "warn")];
+  }
+
   function syncRow(d) {
     var r = d.report, p = r && r.progress, last = r && r.lastSync;
     var running = d.online && r && r.running;
@@ -483,8 +503,8 @@
       status.push(sub((p.phase ? p.phase + " · " : "") + p.ordersSeen + " order lines"));
     }
     if (d.pending) status.push(sub(MODE[d.pending] + " waiting to be picked up"));
-    if (!r) status.push(sub("No check-in yet. Reload the extension in Chrome to update it."));
-    else status.push(sub("Seen " + when(d.last_seen_at) + " · version " + (r.version || "?")));
+    if (!r) status.push(sub("No check-in yet."));
+    else status.push(sub("Seen " + when(d.last_seen_at)));
     var result = [document.createTextNode("—")];
     if (last) {
       result = [pill(last.ok ? "OK" : last.stopped ? "Stopped" : "Failed", last.ok ? "ok" : last.stopped ? "warn" : "bad"),
@@ -494,6 +514,7 @@
     return el("tr", null, [
       el("td", null, [document.createTextNode(d.label || "Unnamed"), sub(d.firm)]),
       el("td", null, status),
+      el("td", null, extVersion(d)),
       el("td", null, result),
       el("td", { text: when(r && r.lastFullAt) }),
       el("td", null, [!r ? pill("Unknown", "muted") : d.settingsCurrent ? pill("Up to date", "ok") : pill("Update pending", "warn")]),
@@ -520,7 +541,7 @@
     var paired = state.devices.filter(function (d) { return d.paired; });
     var st = $("#sync-table tbody"); st.replaceChildren();
     paired.forEach(function (d) { st.append(syncRow(d)); });
-    if (!paired.length) st.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "No paired browsers. Make a pairing code on the Browsers tab." })]));
+    if (!paired.length) st.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: "No paired browsers. Make a pairing code on the Browsers tab." })]));
     $all("[data-all]").forEach(function (b) { b.disabled = !paired.length; });
 
     var dt = $("#devices-table tbody"); dt.replaceChildren();
@@ -530,7 +551,7 @@
         : (d.pair_expires_at && new Date(d.pair_expires_at) > new Date()) ? pill("Waiting for code", "warn")
         : pill("Code expired", "bad");
       dt.append(el("tr", null, [
-        el("td", { text: d.label || "Unnamed" }), el("td", { text: d.firm }), el("td", null, [tag]),
+        el("td", { text: d.label || "Unnamed" }), el("td", { text: d.firm }), el("td", null, [tag]), el("td", null, extVersion(d)),
         el("td", { text: when(d.last_seen_at) }),
         el("td", null, [
           button("New code", "secondary", async function () { var r = await api("POST", "/devices/" + d.id + "/repair"); showPair(d.label || d.firm, r); await load(); }), " ",
@@ -538,7 +559,7 @@
         ])
       ]));
     });
-    if (!state.devices.length) dt.append(el("tr", null, [el("td", { colspan: "5", class: "hint", text: "No browsers yet. Make a pairing code above." })]));
+    if (!state.devices.length) dt.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: "No browsers yet. Make a pairing code above." })]));
   }
 
   // Updates only the browser lists, so settings being typed aren't overwritten.
@@ -656,6 +677,38 @@
   $("#reextract").addEventListener("click", function (ev) {
     act(ev.target, async function () { var r = await api("POST", "/reextract"); toast("Read " + r.captures + " responses; " + r.ordersChanged + " orders changed."); await load(); loadCaptures(); });
   });
+
+  async function loadToday() {
+    try {
+      var r = await api("GET", "/today");
+      $("#today-date").textContent = r.date;
+      var tb = $("#today-table tbody"); tb.replaceChildren();
+      var foot = $("#today-table tfoot"); foot.replaceChildren();
+      var keys = ["today", "pending", "ready", "total"], sum = { today: 0, pending: 0, ready: 0, total: 0, undated: 0 };
+      function cells(x) { return keys.map(function (k) { return el("td", { class: "num", text: String(x[k]) }); }); }
+      r.rows.forEach(function (x) {
+        keys.concat("undated").forEach(function (k) { sum[k] += x[k]; });
+        tb.append(el("tr", null, [el("td", { text: x.firm }), el("td", { text: x.platform })].concat(cells(x), [el("td", { text: when(x.lastDataAt) })])));
+      });
+      if (r.rows.length) foot.append(el("tr", null, [el("th", { text: "Total" }), el("th")].concat(cells(sum), [el("td")])));
+      $("#today-undated").hidden = !sum.undated;
+      $("#today-undated").textContent = sum.undated + " open order(s) have no order date yet, so New today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
+      var ob = $("#today-orders tbody"); ob.replaceChildren();
+      r.orders.forEach(function (o) {
+        ob.append(el("tr", null, [
+          el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [el("code", { text: o.sub_order_id })]),
+          el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
+          el("td", { class: "num", text: o.qty == null ? "—" : String(o.qty) }),
+          el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }),
+          el("td", { text: o.status === "Ready to Ship" ? "Ready to pickup" : o.status || "—" }), el("td", { text: o.dispatch_date || "—" })
+        ]));
+      });
+      if (!r.orders.length) ob.append(el("tr", null, [el("td", { colspan: "10", class: "hint", text: "No orders placed today have been read yet." })]));
+    } catch (e) { toast(e.message, true); }
+  }
+  setInterval(function () {
+    if (token && state && !document.hidden && !$('[data-panel="overview"]').hidden) loadToday();
+  }, 30000);
 
   async function loadOrders() {
     var r = await api("GET", "/orders");

@@ -140,6 +140,14 @@ describe("extract", () => {
     });
   });
 
+  it("reads the order date from Meesho's created_iso", () => {
+    const body = {
+      data: { groups: [{ orders: [{ created_iso: "2026-11-29T16:54:46+0530", sub_orders: [{ sub_order_num: "358000000000000001_1" }] }] }] },
+    };
+    expect(extract(body, `${PANEL}/orders/pending`).patches[0]!.orderDate).toBe("29-Nov-2026");
+    expect(extract(body, `${PANEL}/claims`).patches[0]!.orderDate).toBeNull();
+  });
+
   it("reads Meesho's real claims list without taking the ticket date as the order date", () => {
     const body = parseJsonSafe(`{"data": [{
       "product": {"name": "Elegant Luxury Soft Silk Saree", "sku": "LSS-SKS-MC-004", "quantity": "1", "variation": "Free Size"},

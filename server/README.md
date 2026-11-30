@@ -101,7 +101,7 @@ To point the extension at the local server, pair it with `http://localhost:8787`
 | `POST /api/capture` | extension | Up to 40 panel responses per call |
 | `POST /api/sync` | extension | Writes this firm's changed orders to the sheet |
 | `GET /api/status` | extension | Order counts and the last sheet write |
-| `/admin/api/*` | admin page | Settings, firms, browsers, sync commands, syncs, stored responses |
+| `/admin/api/*` | admin page | Today's summary, settings, firms, browsers, sync commands, syncs, stored responses |
 
 ## Google key errors
 
