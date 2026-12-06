@@ -11,7 +11,7 @@ Chrome profile (Meesho account)          Cloudflare Worker + D1                 
                                         └────────────────────────────────┘     └──────────────────────────┘
 ```
 
-- **The extension** (`extension/`) is installed in each Chrome profile that is signed in to a Meesho account. It records the JSON the panel loads for itself, drops customer details (names, addresses, phone numbers and so on), and sends the rest to the server. During a sync it opens the configured panel pages in a background tab and scrolls them so every row loads. It never clicks anything on Meesho.
+- **The extension** (`extension/`) is installed in each Chrome profile that is signed in to a Meesho account. It records the JSON the panel loads for itself, drops customer details (names, addresses, phone numbers and so on), and sends the rest to the server. During a sync it opens the configured panel pages in a background tab and scrolls them so every row loads. On Meesho it clicks only on payout pages: page numbers, and each order's View Details and its close button.
 - **The server** keeps every order in D1, merges updates (a status only moves forward), and writes changed orders to the firm's tab in the sheet: after each extension sync and every 15 minutes.
 - **All settings live on the server's admin page** (`/admin`): the sheet, the firms and their tabs, which panel pages to read, how often to sync, and which browsers are paired. The extension only stores the server address and its own key.
 - **Syncs are managed from the admin page.** Every paired browser checks in every 30 seconds (every 5 while syncing). The **Sync** tab shows how many are paired, online and syncing, starts or stops a sync on one or all of them, and shows progress. Changed settings are sent at the next check-in. A browser must be open to receive anything; a command not picked up in 10 minutes is dropped.
@@ -50,7 +50,7 @@ pnpm deploy
 
 Open `https://<server>/admin` and sign in with `ADMIN_TOKEN`.
 
-1. **Google Sheet:** check the sheet link, then **Test sheet access**. Each firm's tab should show OK.
+1. **Google Sheet:** share a new sheet with the service account as an Editor, paste its link and click **Save**. Missing tabs are added: each firm's tab per platform (header row), then Combined Orders, Dashboard Helper and Dashboard, copied from the sheet set as `DASHBOARD_SOURCE` in `src/sheet-setup.ts` (the service account must be able to read it). **Create blank template** on the same card does this on demand. Syncs add them too. Existing tabs are never changed. Then **Test sheet access**; each firm's tab should show OK.
 2. **Firms:** Shanthi Boutique and Key2Global are already set up with their tabs. Add a firm here when you add a Meesho account.
 3. **Browsers:** for each Chrome profile, pick its firm and click **Make pairing code**.
 
@@ -68,14 +68,28 @@ The server starts in **review mode**: it keeps orders but does not write to the 
 2. On the admin page, open **Activity** and check **Orders read from Meesho**: sub-order ids, SKUs, prices and statuses should match the panel.
 3. Turn on writing under **Google Sheet → Writing to the sheet**, then click **Write to sheet now** on **Overview**.
 
+## Packing marks
+
+On the Overview, orders that are overdue or due today have **Packing done** and **No stock** buttons (`src/marks.ts`). The marks stay in this app: nothing changes on the seller site or in the sheet. Run `pnpm db:migrate:local` (or `:remote`) to add their table.
+
+The **Packing** tab marks an order packed when its courier label is scanned (a USB scanner types the code and presses Enter). It matches the saved tracking number, else the sub-order or order id. Cancelled and shipped orders are warned about, never marked.
+
+## Reports
+
+The admin page's **Reports** tab shows orders per day (30), week (12, Monday to Sunday) or month (12), by firm and platform, with today, this week and this month against the same days of the period before, the top master SKUs, and a CSV download (`src/reports.ts`). Periods starting before the first browser was paired are marked as possibly incomplete.
+
+## SKU master
+
+The admin page's **SKUs** tab maps each firm's seller-site SKUs to master SKUs, which carry a product and a cost (`src/sku-master.ts`). The model is the one in `meesho-pnl`, and its saved master (`/api/master`) can be imported. Mapped orders show their master SKU on the Overview and Activity tabs. Run `pnpm db:migrate:remote` before deploying.
+
 ## Flipkart and Amazon (first stage: collecting data)
 
-Enter a firm's seller account name, as the site's header shows it, on the admin page under Firms. Every sync then also reads that site, in its own background tab, before Meesho. A recent sync reads open and newly changed orders (Flipkart: To Accept, To Pack, To Dispatch, In Transit, Cancellations; Amazon: orders and returns); a full sync reads all of these:
+Enter a firm's seller account name, as the site's header shows it, on the admin page under Firms. Every sync then also reads that site, in its own background tab, before Meesho. A recent sync reads open and newly changed orders (Flipkart: To Accept, To Pack, To Dispatch, In Transit, Cancellations; Amazon: orders). Returns and claims are read only in a full sync, on Meesho too; a full sync reads all of these:
 
 - **Flipkart:** each order tab, All Returns, each claim status and Cancellations. Only those view tabs, their "All (n)" list filter and the Order ID view are clicked (`extension/bridge.js`).
 - **Amazon:** unshipped, shipped and cancelled Easy Ship orders, returns and claims, by address only. Nothing is clicked. If Seller Central asks which account to use, the sync stops and says so.
 
-Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Each platform's orders are written to the firm's own tab, named like its Meesho tab with the platform swapped in (`Key2Global Amazon Sync`); the tab must exist with the same header row. Pages are listed in `extension/platforms.js`.
+Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Each platform's orders are written to the firm's own tab, named like its Meesho tab with the platform swapped in (`Key2Global Amazon Sync`); a missing tab is added with its header row. Pages are listed in `extension/platforms.js`.
 
 ## Problems and refreshing
 

@@ -90,6 +90,18 @@ describe("extract", () => {
     expect(patches[0]).toMatchObject({ status: "Shipped", courier: "Valmo", awb: "VL123", adOrder: true });
   });
 
+  it("reads Meesho's delivery partner from the grouping key", () => {
+    const group = (awb: string, key: string, n: number) => ({ awb, grouping_key: key, orders: [{ sub_orders: [{ sub_order_num: `36037803647754214${n}_1` }] }] });
+    const body = {
+      groups: [
+        group("VL0086318989475", "VL0086318989475_MEESHO_LOGISTICS_1_1", 1),
+        group("134096181914474", "134096181914474_XPRESS_BEES", 2),
+        group("1490844499868301", "1490844499868301_DELHIVERY_1_1", 3),
+      ],
+    };
+    expect(extract(body, `${PANEL}/orders/ready-to-ship`).patches.map((p) => p.courier)).toEqual(["Valmo", "Xpressbees", "Delhivery"]);
+  });
+
   it("marks breaching orders", () => {
     const body = { rows: [{ sub_order_num: "357217363061089932_1", sla_status: "Breaching Soon" }] };
     expect(extract(body, `${PANEL}/orders/pending`).patches[0]!.breaching).toBe(true);

@@ -41,7 +41,7 @@ export const PLATFORMS = [
         path: `/orders-v3/mfn/${status}/easyship?page=1&date-range=last-30`,
         recent: true,
       })),
-      { label: "Returns", path: "/manage/returns/mfn", recent: true },
+      { label: "Returns", path: "/manage/returns/mfn" },
       { label: "Claims", path: "/gp/chargebacks/home.html" },
     ],
   },

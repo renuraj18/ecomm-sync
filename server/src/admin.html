@@ -45,6 +45,28 @@
   .btn.small { padding: 4px 10px; font-size: 13px; }
   .btn:disabled { opacity: .5; cursor: default; }
   .scroll { overflow-x: auto; }
+  .repcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+  .repcards b { display: block; font-size: 34px; line-height: 1.2; }
+  .legend { display: flex; gap: 14px; font-size: 12.5px; margin: 6px 0 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .chart { display: flex; align-items: stretch; gap: 4px; height: 220px; }
+  .chart .col { flex: 1 1 0; min-width: 22px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 11px; }
+  .chart .stack { width: 100%; max-width: 46px; display: flex; flex-direction: column; gap: 1px; }
+  .chart .col.partial .stack { opacity: .5; }
+  .chart .tick { height: 30px; padding-top: 4px; color: var(--muted); text-align: center; line-height: 1.15; overflow: hidden; }
+  .net { background: var(--accent); }
+  .returned { background: #d98a00; }
+  .cancelled { background: #9aa3b2; }
+  .packing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  #scan-code { font-size: 22px; padding: 12px; }
+  .scanresult { margin-top: 14px; padding: 16px; border-radius: 10px; border: 3px solid; }
+  .scanresult.ok { background: var(--ok-bg); color: var(--ok); }
+  .scanresult.warn { background: var(--warn-bg); color: var(--warn); }
+  .scanresult.bad { background: var(--bad-bg); color: var(--bad); }
+  .scanresult h3 { margin: 0 0 8px; font-size: 26px; }
+  .scanresult .item { margin-top: 8px; color: var(--fg); }
+  .scanresult .item b { font-size: 18px; }
+  td.skuproduct { min-width: 220px; font-size: 12.5px; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
@@ -93,6 +115,10 @@
   .ov2 .kpi b { display: block; font-size: 40px; line-height: 1.15; margin-top: 4px; }
   .ov2 .kpi em { display: block; font-style: normal; font-weight: 700; font-size: 17px; margin-bottom: 2px; overflow-wrap: anywhere; }
   .ov2 .kpi > span { display: block; }
+  .ov2 .kpi > span.partners { align-self: stretch; margin-top: 8px; padding-top: 6px; border-top: 1px solid currentColor; }
+  .ov2 .partners > span { display: flex; justify-content: space-between; gap: 8px; }
+  .ov2 .partners strong { display: inline; font-size: inherit; }
+  .ov2 table.orders tr.grouphead th { text-align: left; font-weight: 700; padding-top: 14px; }
   .ov2 .kpi:hover { border-color: currentColor; }
   .ov2 .box { scroll-margin-top: 12px; }
   .ov2 .box h3:focus { outline: none; }
@@ -162,11 +188,14 @@
       </div>
       <nav role="tablist">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="packing">Packing</button>
+        <button role="tab" data-tab="reports">Reports</button>
         <button role="tab" data-tab="sync">Sync</button>
         <button role="tab" data-tab="extension">Sync settings</button>
         <button role="tab" data-tab="devices">Browsers</button>
         <button role="tab" data-tab="firms">Firms</button>
         <button role="tab" data-tab="sheet">Google Sheet</button>
+        <button role="tab" data-tab="skus">SKUs</button>
         <button role="tab" data-tab="activity">Activity</button>
       </nav>
     </div>
@@ -211,21 +240,21 @@
       <section class="box late">
         <div class="boxhead">
           <div><h3>Overdue orders <span class="pill bad" id="ov-overdue-count"></span> <span class="worth" id="ov-overdue-value"></span></h3>
-          <p class="hint">Dispatch date has passed and still waiting to be accepted or picked up. Oldest first.</p></div>
+          <p class="hint">Dispatch date has passed and still waiting to be accepted or picked up. Oldest first. <b id="ov-overdue-pack"></b></p></div>
         </div>
         <div class="scroll"><table class="orders" id="ov-overdue"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="box due">
         <div class="boxhead">
           <div><h3>Breaching today <span class="pill warn" id="ov-duetoday-count"></span> <span class="worth" id="ov-duetoday-value"></span></h3>
-          <p class="hint">Dispatch date is today and still waiting to be accepted or picked up.</p></div>
+          <p class="hint">Dispatch date is today and still waiting to be accepted or picked up. <b id="ov-duetoday-pack"></b></p></div>
         </div>
         <div class="scroll"><table class="orders" id="ov-duetoday"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="box">
         <div class="boxhead">
           <div><h3>Today pickup <span class="pill ok" id="ov-pickup-count"></span> <span class="worth" id="ov-pickup-value"></span></h3>
-          <p class="hint">Ready for pickup with a dispatch date of today or earlier.</p></div>
+          <p class="hint">Ready for pickup with a dispatch date of today or earlier. <b id="ov-pickup-pack"></b></p></div>
         </div>
         <div class="scroll"><table class="orders" id="ov-pickup"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
       </section>
@@ -242,8 +271,20 @@
           <div id="ov-urgent"></div>
         </section>
         <section class="box">
-          <div class="boxhead"><div><h3>Returns and claims</h3><p class="hint">Latest changes first</p></div></div>
-          <div id="ov-returns"></div>
+          <div class="boxhead"><div><h3>RTO returns</h3><p class="hint" id="ov-rto-note"></p></div></div>
+          <div id="ov-rto"></div>
+        </section>
+        <section class="box">
+          <div class="boxhead"><div><h3>Customer returns</h3><p class="hint" id="ov-customer-note"></p></div></div>
+          <div id="ov-customer"></div>
+        </section>
+        <section class="box">
+          <div class="boxhead"><div><h3>Claims</h3><p class="hint" id="ov-claims-note"></p></div></div>
+          <div id="ov-claims"></div>
+        </section>
+        <section class="box" id="ov-other-box" hidden>
+          <div class="boxhead"><div><h3>Other returns</h3><p class="hint" id="ov-other-note"></p></div></div>
+          <div id="ov-other"></div>
         </section>
       </div>
       </div>
@@ -272,6 +313,89 @@
     </div>
 
     <!-- Sheet -->
+    <div data-panel="packing" hidden>
+      <section class="card">
+        <h2>Scan the courier label after packing</h2>
+        <p class="hint">Use a barcode scanner, or type the tracking number and press Enter. The order is marked packed.</p>
+        <form id="scan-form" class="row">
+          <label>Label barcode <input id="scan-code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+          <button class="btn" type="submit">Mark packed</button>
+        </form>
+        <p class="hint" id="scan-counts" style="margin-top:12px"></p>
+        <div id="scan-result" class="scanresult" role="status" aria-live="assertive" hidden></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Scanned on this screen</h2>
+        <div class="scroll"><table id="scan-log"><thead><tr><th>Time</th><th>Product</th><th>Firm</th><th>Result</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+    </div>
+
+    <div data-panel="reports" hidden>
+      <section class="card">
+        <div class="row">
+          <label>Show by <select id="rep-period"><option value="day">Day (last 30)</option><option value="week">Week (last 12)</option><option value="month">Month (last 12)</option></select></label>
+          <label>Firm <select id="rep-firm"><option value="">All firms</option></select></label>
+          <label>Platform <select id="rep-platform"><option value="">All platforms</option></select></label>
+          <button class="btn secondary" id="rep-csv" type="button">Download CSV</button>
+        </div>
+      </section>
+      <div class="repcards" id="rep-cards"></div>
+      <section class="card">
+        <h2>Orders per <span id="rep-unit">day</span></h2>
+        <p class="legend"><span><i class="net"></i>Net</span><span><i class="returned"></i>Returned</span><span><i class="cancelled"></i>Cancelled</span></p>
+        <div class="scroll"><div class="chart" id="rep-chart" role="img" aria-label="Orders per period; the table below has the figures"></div></div>
+        <p class="hint" id="rep-note"></p>
+        <div class="scroll"><table id="rep-table"><thead><tr><th>Period</th><th class="num">Orders</th><th class="num">Cancelled</th><th class="num">Returned</th><th class="num">Net orders</th><th class="num">Value</th><th class="num">Without a price</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Top master SKUs</h2>
+        <p class="hint" id="rep-masters-note"></p>
+        <div class="scroll"><table id="rep-masters"><thead><tr><th>Master SKU</th><th class="num">Orders</th><th class="num">Pieces</th><th class="num">Returned</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>By firm and platform</h2>
+        <div class="scroll"><table id="rep-sources"><thead><tr><th>Firm</th><th>Platform</th><th class="num">Orders</th><th class="num">Cancelled</th><th class="num">Returned</th><th class="num">Net orders</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
+      </section>
+    </div>
+
+    <div data-panel="skus" hidden>
+      <section class="card">
+        <h2>Import from meesho-pnl</h2>
+        <p class="hint">Choose the SKU master file saved from meesho-pnl (open its /api/master address and save the page). Importing again updates what the file holds and removes nothing.</p>
+        <form id="sku-import" class="row">
+          <label>Master file <input id="sku-file" type="file" accept=".json,application/json" required></label>
+          <button class="btn" type="submit">Import</button>
+        </form>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Master SKUs</h2>
+        <p class="hint">Saving a code that already exists replaces it. Leave cost blank to use the product's cost, or the total of a combo's parts.</p>
+        <form id="sku-master-form" class="row">
+          <label>Master SKU <input name="code" required></label>
+          <label>Product <input name="product" required></label>
+          <label>Variety <input name="variety"></label>
+          <label>Colour <input name="colour"></label>
+          <label>Cost (₹) <input name="cost" type="number" min="0" step="0.01"></label>
+          <label>Combo parts <input name="components" placeholder="KOL + 2x VES-SHI"></label>
+          <button class="btn" type="submit">Save</button>
+        </form>
+        <div class="scroll" style="margin-top:12px"><table id="sku-masters"><thead><tr><th>Master SKU</th><th>Product</th><th>Colour</th><th>Combo parts</th><th class="num">Cost</th><th class="num">SKUs mapped</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
+        <h2>Seller site SKUs <span class="pill warn" id="sku-unmapped"></span></h2>
+        <p class="hint">Every SKU seen on orders, busiest first. The selling price is per piece, from the latest priced order (or Meesho's inventory page). Pick a master SKU to map it; clear the box to remove the mapping.</p>
+        <div class="row">
+          <label>Show <select id="sku-show"><option value="unmapped">Unmapped</option><option value="mapped">Mapped</option><option value="all">All</option></select></label>
+          <label>Search <input id="sku-search" type="search" placeholder="SKU, product, firm or platform"></label>
+          <label>Map ticked SKUs to <input id="sku-bulk" list="sku-codes"></label>
+          <button class="btn" id="sku-bulk-go" type="button">Map ticked</button>
+        </div>
+        <datalist id="sku-codes"></datalist>
+        <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th class="num">Selling price</th><th>Master SKU</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
+        <p class="hint" id="sku-more"></p>
+      </section>
+    </div>
+
     <div data-panel="sheet" hidden>
       <section class="card" id="writes-card">
         <div class="row" style="justify-content:space-between;align-items:center">
@@ -284,11 +408,13 @@
       </section>
       <section class="card" style="margin-top:16px">
         <h2>Google Sheet</h2>
-        <p class="hint">Paste the sheet link. The server writes each firm's orders to that firm's tab for each platform (for example Key2Global Meesho Sync, Key2Global Flipkart Sync). Combined Orders and the Dashboard update from those tabs by themselves.</p>
+        <p class="hint">Paste the sheet link. The server writes each firm's orders to that firm's tab for each platform (for example Key2Global Meesho Sync, Key2Global Flipkart Sync). Tabs a new sheet is missing, including Combined Orders and the Dashboard, are added by themselves.</p>
         <form id="sheet-form" class="row">
           <label>Sheet link or id <input id="sheet-id" required></label>
           <button class="btn" type="submit">Save</button>
+          <button class="btn secondary" id="make-template" type="button">Create blank template</button>
         </form>
+        <p class="hint" style="margin-top:10px">Create blank template saves the link above and adds the tabs it is missing, with headers only, plus the Dashboard. Existing tabs are not changed. Orders are filled in at the next write to the sheet.</p>
         <p class="hint" style="margin-top:14px" id="sheet-link"></p>
       </section>
       <section class="card" style="margin-top:16px">
@@ -478,6 +604,9 @@
     $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
+    if (name === "skus") act(null, loadSkus);
+    if (name === "reports") act(null, loadReport);
+    if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); $("#scan-code").focus(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
     if (name === "overview") loadToday();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
@@ -715,9 +844,24 @@
     showTab("devices");
   }
 
+  /* Saving a sheet link also adds the tabs that sheet is missing. */
+  async function saveSheet(done) {
+    var r = await api("PUT", "/settings", { sheetId: $("#sheet-id").value });
+    if (r.setupError) toast("Sheet saved, but its tabs couldn't be set up: " + r.setupError, true);
+    else toast(done(r.added || []));
+    await load();
+  }
   $("#sheet-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    act(ev.submitter, async function () { await api("PUT", "/settings", { sheetId: $("#sheet-id").value }); toast("Sheet saved."); await load(); });
+    act(ev.submitter, function () {
+      return saveSheet(function (added) { return added.length ? "Sheet saved. Added: " + added.join(", ") + "." : "Sheet saved."; });
+    });
+  });
+  $("#make-template").addEventListener("click", function (ev) {
+    if (!$("#sheet-form").reportValidity()) return;
+    act(ev.target, function () {
+      return saveSheet(function (added) { return added.length ? "Template created. Added: " + added.join(", ") + "." : "Nothing to add: this sheet already has every tab."; });
+    });
   });
   $("#test-sheet").addEventListener("click", function (ev) {
     act(ev.target, async function () {
@@ -811,10 +955,10 @@
     $("#ov-auto").textContent = auto ? "Auto sync every " + auto + " min" : "Auto sync off";
   }
 
-  function kpi(label, count, value, note, kind, target) {
+  function kpi(label, count, value, note, kind, target, extra) {
     return el("button", { class: "kpi " + kind, type: "button", "data-target": target, onclick: function () { goTo(target); } }, [
       el("strong", { text: label }), el("b", { text: String(count) }),
-      value === null ? null : el("em", { text: worth(value, count) }), el("span", { text: note })]);
+      value === null ? null : el("em", { text: worth(value, count) }), el("span", { text: note }), extra || null]);
   }
   // Scrolls to the section holding an element and moves the keyboard there.
   function goTo(id) {
@@ -838,7 +982,7 @@
   function two(first, second) { return el("td", null, [el("div", { class: "name", text: first }), el("div", { class: "sub", text: second })]); }
   function orderRow(o, mark) {
     return el("tr", null, [
-      two(o.product || o.sku || "Unnamed product", [o.sku, o.size].filter(Boolean).join(" \u00b7 ") || "\u2014"),
+      two(o.product || o.sku || "Unnamed product", [o.sku, o.size, o.master ? "Master " + o.master : null].filter(Boolean).join(" \u00b7 ") || "\u2014"),
       two(o.firm, o.platform), el("td", null, [el("code", { text: o.sub_order_id })]),
       el("td", { class: "num", text: o.qty == null ? "\u2014" : String(o.qty) }),
       el("td", { class: "num name", text: o.value == null ? "\u2014" : money(o.value) }),
@@ -846,7 +990,47 @@
       el("td", null, [mark])
     ]);
   }
+  // Ready orders by who collects them: busiest partner first, unnamed ones last.
+  function partner(o) { return o.courier || (o.platform === "Amazon" ? "Amazon" : "Partner not read yet"); }
+  function byPartner(list) {
+    var groups = {};
+    list.forEach(function (o) { var name = partner(o); (groups[name] = groups[name] || { name: name, named: Boolean(o.courier) || o.platform === "Amazon", list: [] }).list.push(o); });
+    return Object.keys(groups).map(function (k) { return groups[k]; })
+      .sort(function (a, b) { return b.named - a.named || b.list.length - a.list.length || a.name.localeCompare(b.name); });
+  }
+  function partnerCounts(list) {
+    return list.length ? el("span", { class: "partners" }, byPartner(list).map(function (g) {
+      return el("span", null, [document.createTextNode(g.name), el("strong", { text: String(g.list.length) })]);
+    })) : null;
+  }
   function emptyRow(text) { return function () { return el("tr", null, [el("td", { colspan: "8", class: "hint", text: text })]); }; }
+
+  /* Staff packing marks on orders that are overdue or due today. */
+  function markButton(o, mark, text, kind) {
+    return el("button", { class: "btn small " + kind, type: "button", text: text, "aria-label": text + ": order " + o.sub_order_id, onclick: function (ev) {
+      act(ev.target, async function () {
+        await api("PUT", "/orders/mark", { firm: o.firm, subOrderId: o.sub_order_id, mark: mark });
+        toast(mark === "packed" ? "Marked as packed." : mark === "nostock" ? "Marked as no stock." : "Mark removed.");
+        await loadToday();
+      });
+    } });
+  }
+  function packing(row, o) {
+    // Under the product name, so the buttons stay in view on narrow screens.
+    row.firstChild.append(el("div", { class: "packing" }, o.mark
+      ? [pill(o.mark === "packed" ? "Packed" : "No stock", o.mark === "packed" ? "ok" : "bad"), el("span", { class: "sub", text: when(o.marked_at) }), markButton(o, null, "Undo", "secondary")]
+      : [markButton(o, "packed", "Packing done", ""), markButton(o, "nostock", "No stock", "secondary")]));
+    return row;
+  }
+  // Still to pack first, then no stock, then packed.
+  function toDoFirst(list) {
+    var rank = function (o) { return o.mark === "packed" ? 2 : o.mark === "nostock" ? 1 : 0; };
+    return list.slice().sort(function (a, b) { return rank(a) - rank(b); });
+  }
+  function packCounts(list) {
+    var count = function (m) { return list.filter(function (o) { return (o.mark || "") === m; }).length; };
+    return list.length ? count("") + " to pack \u00b7 " + count("packed") + " packed \u00b7 " + count("nostock") + " no stock" : "";
+  }
   function emptyLine(text) { return function () { return el("p", { class: "hint", text: text }); }; }
 
   function firmCard(name, rows) {
@@ -910,10 +1094,12 @@
       kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : "", "ov-overdue"),
       kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : "", "ov-duetoday"),
       kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn", "ov-pending"),
-      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "ov-pickup"),
-      kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "ov-upcoming"),
+      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "ov-pickup", partnerCounts(todayPickup.list)),
+      kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "ov-upcoming", partnerCounts(upcoming.list)),
       kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "today-orders"),
-      kpi("Returns and claims", c.inTransit + c.claimsOpen, null, c.inTransit + " in transit \u00b7 " + c.claimsOpen + (c.claimsOpen === 1 ? " claim open" : " claims open"), "", "ov-returns")
+      kpi("RTO returns", c.rto.inTransit, null, "In transit \u00b7 " + c.rto.delivered + " delivered", "", "ov-rto"),
+      kpi("Customer returns", c.customer.inTransit, null, "In transit \u00b7 " + c.customer.delivered + " delivered", "", "ov-customer"),
+      kpi("Open claims", c.claimsOpen, null, "Waiting for a decision", "", "ov-claims")
     );
 
     var firms = $("#ov-firms"); firms.replaceChildren();
@@ -928,14 +1114,24 @@
     [["overdue", overdue, "No overdue orders."], ["duetoday", dueToday, "Nothing else has to be dispatched today."]].forEach(function (x) {
       $("#ov-" + x[0] + "-count").textContent = x[1].list.length;
       $("#ov-" + x[0] + "-value").textContent = x[1].list.length ? worth(x[1].value, x[1].list.length) : "";
-      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), x[1].list, function (o) { return orderRow(o, statusPill(o)); }, emptyRow(x[2]));
+      $("#ov-" + x[0] + "-pack").textContent = packCounts(x[1].list);
+      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), toDoFirst(x[1].list), function (o) { return packing(orderRow(o, statusPill(o)), o); }, emptyRow(x[2]));
     });
 
     [["pickup", todayPickup, "Nothing to be picked up today."], ["upcoming", upcoming, "No upcoming pickups."]].forEach(function (x) {
       $("#ov-" + x[0] + "-count").textContent = x[1].list.length;
       $("#ov-" + x[0] + "-value").textContent = x[1].list.length ? worth(x[1].value, x[1].list.length) : "";
-      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), x[1].list, function (o) {
-        var u = OV_URGENCY[o.urgency]; return orderRow(o, pill(u[0], u[1]));
+      var today = x[0] === "pickup";
+      var groups = byPartner(x[1].list), ordered = [], heads = new Map();
+      groups.forEach(function (g) { var list = today ? toDoFirst(g.list) : g.list; heads.set(list[0], g); ordered = ordered.concat(list); });
+      if (today) $("#ov-pickup-pack").textContent = packCounts(x[1].list);
+      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), ordered, function (o) {
+        var u = OV_URGENCY[o.urgency], row = orderRow(o, pill(u[0], u[1])), g = heads.get(o);
+        if (today) packing(row, o);
+        if (!g) return row;
+        var both = document.createDocumentFragment();
+        both.append(el("tr", { class: "grouphead" }, [el("th", { colspan: "8", scope: "colgroup", text: g.name + " \u00b7 " + g.list.length })]), row);
+        return both;
       }, emptyRow(x[2]));
     });
 
@@ -957,16 +1153,28 @@
         pill(u[0], u[1])
       ]);
     }, emptyLine("Nothing else is breaching soon."));
-    some("ov-returns", $("#ov-returns"), r.returns, function (x) {
-      var status = STATUS[x.status] || x.status || "Return";
-      var kind = /rejected|lost/.test(status) ? "bad" : /approved|delivered/.test(status) ? "ok" : /open|transit/.test(status) ? "warn" : "muted";
-      var what = x.is_claim ? "Claim created " + (x.claim_date ? x.claim_date.replace(/-/g, " ") : "(date not read yet)") : x.return_type;
-      return el("div", { class: "line" }, [
-        el("div", null, [el("div", { class: "name", text: x.product || x.sku || "Unnamed product" }),
-          el("div", { class: "sub", text: [x.firm, x.platform, what].filter(Boolean).join(" \u00b7 ") })]),
-        pill(status, kind)
-      ]);
-    }, emptyLine("No returns or claims yet."));
+    var returnLine = function (claim) {
+      return function (x) {
+        var status = STATUS[x.status] || x.status || "Return";
+        var kind = /rejected|lost/.test(status) ? "bad" : /approved|delivered/.test(status) ? "ok" : /open|transit/.test(status) ? "warn" : "muted";
+        // The box already says RTO or customer return, so a customer return shows only its reason.
+        var what = claim ? "Claim created " + (x.claim_date ? x.claim_date.replace(/-/g, " ") : "(date not read yet)")
+          : (/\((?!RTO\))(.*)\)$/.exec(x.return_type || "") || [])[1];
+        return el("div", { class: "line" }, [
+          el("div", null, [el("div", { class: "name", text: x.product || x.sku || "Unnamed product" }),
+            el("div", { class: "sub", text: [x.firm, x.platform, what].filter(Boolean).join(" \u00b7 ") })]),
+          pill(status, kind)
+        ]);
+      };
+    };
+    [["rto", "No RTO returns yet."], ["customer", "No customer returns yet."], ["other", ""]].forEach(function (x) {
+      var n = c[x[0]];
+      $("#ov-" + x[0] + "-note").textContent = n.inTransit + " in transit \u00b7 " + n.delivered + " delivered";
+      some("ov-" + x[0], $("#ov-" + x[0]), r.returns[x[0]], returnLine(false), emptyLine(x[1]));
+    });
+    $("#ov-other-box").hidden = !r.returns.other.length; // returns whose site didn't say which kind
+    $("#ov-claims-note").textContent = c.claimsOpen + " open \u00b7 latest changes first";
+    some("ov-claims", $("#ov-claims"), r.claims, returnLine(true), emptyLine("No claims yet."));
   }
 
   async function loadToday() {
@@ -976,13 +1184,209 @@
     } catch (e) { toast(e.message, true); }
   }
 
+  /* The Packing tab: a barcode scanner types the code and presses Enter. */
+  var OUTCOMES = {
+    packed: ["Packed", "ok"], already: ["Already packed", "warn"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
+    closed: ["Not waiting to ship", "bad"], unknown: ["Label not found", "bad"], choose: ["Scan the tracking barcode", "warn"]
+  };
+  var audio;
+  function beep(kind) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      var tone = audio.createOscillator(), gain = audio.createGain();
+      tone.frequency.value = kind === "ok" ? 880 : 220; gain.gain.value = 0.15;
+      tone.connect(gain); gain.connect(audio.destination); tone.start(); tone.stop(audio.currentTime + (kind === "ok" ? 0.12 : 0.5));
+    } catch (e) {}
+  }
+  function showCounts(c) { $("#scan-counts").textContent = "Ready for pickup: " + c.toPack + " to pack \u00b7 " + c.packed + " packed \u00b7 " + c.nostock + " no stock, of " + c.total; }
+  function showScan(r) {
+    var o = OUTCOMES[r.outcome], box = $("#scan-result");
+    var help = { unknown: "No order has " + r.code + ". Sync the extension, then scan again.", choose: "This order number covers more than one parcel.", closed: "Check the status below before sending this parcel." }[r.outcome];
+    box.className = "scanresult " + o[1]; box.hidden = false;
+    box.replaceChildren.apply(box, [el("h3", { text: o[0] }), help ? el("div", { text: help }) : null].concat(r.orders.map(function (x) {
+      return el("div", { class: "item" }, [el("b", { text: [x.sku || "No SKU", x.size, "Qty " + (x.qty || 1)].filter(Boolean).join(" \u00b7 ") }),
+        el("div", { text: x.product || "Unnamed product" }),
+        el("div", { class: "sub", text: [x.firm, x.platform, x.sub_order_id, STATUS[x.status] || x.status, r.outcome === "already" ? "packed " + when(x.marked_at) : null].filter(Boolean).join(" \u00b7 ") })]);
+    })).filter(Boolean));
+    var first = r.orders[0], tb = $("#scan-log tbody");
+    var line = el("tr", null, [el("td", { class: "nowrap", text: when(new Date().toISOString()) }),
+      el("td", { text: first ? [first.sku, first.size].filter(Boolean).join(" \u00b7 ") + (r.orders.length > 1 ? " + " + (r.orders.length - 1) + " more" : "") : r.code }),
+      el("td", { text: first ? first.firm : "\u2014" }), el("td", null, [pill(o[0], o[1])]),
+      el("td", null, [r.marked.length ? el("button", { class: "btn secondary small", type: "button", text: "Undo", onclick: function (ev) {
+        act(ev.target, async function () {
+          for (var m of r.marked) await api("PUT", "/orders/mark", { firm: m.firm, subOrderId: m.subOrderId, mark: m.before });
+          line.remove(); box.hidden = true; showCounts((await api("GET", "/packing")).counts); toast("Scan undone."); $("#scan-code").focus();
+        });
+      } }) : null])]);
+    tb.prepend(line);
+    showCounts(r.counts); beep(o[1]);
+  }
+  // One scan at a time, in the order scanned; the box stays open for the next.
+  var scans = Promise.resolve();
+  $("#scan-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var input = $("#scan-code"), code = input.value.trim();
+    input.value = ""; input.focus();
+    if (!code) return;
+    scans = scans.then(function () {
+      return act(null, async function () {
+        try { showScan(await api("POST", "/packing/scan", { code: code })); }
+        catch (e) { $("#scan-result").hidden = true; beep("bad"); throw new Error(code + " was not saved: " + e.message); }
+      });
+    });
+  });
+
+  /* The Reports tab. */
+  var report = null;
+  async function loadReport() {
+    var q = new URLSearchParams({ period: $("#rep-period").value, firm: $("#rep-firm").value, platform: $("#rep-platform").value });
+    report = await api("GET", "/reports?" + q);
+    renderReport();
+  }
+  function choices(select, all, names) {
+    var kept = select.value; select.replaceChildren(el("option", { value: "", text: all }));
+    names.forEach(function (n) { select.append(el("option", { value: n, text: n })); });
+    select.value = kept;
+  }
+  function fill(id, rows, empty) {
+    var tb = $(id + " tbody"); tb.replaceChildren();
+    rows.forEach(function (cells) { tb.append(el("tr", null, cells.map(function (v, i) { return el("td", { class: typeof v === "number" || /^\u20b9/.test(v) ? "num" : "", text: String(v) }); }))); });
+    if (!rows.length) tb.append(el("tr", null, [el("td", { colspan: String($all(id + " th").length), class: "hint", text: empty })]));
+  }
+  function renderReport() {
+    var r = report;
+    choices($("#rep-firm"), "All firms", r.firms); choices($("#rep-platform"), "All platforms", r.platforms);
+    var names = { day: ["Today", "yesterday"], week: ["This week", "same days last week"], month: ["This month", "same days last month"] };
+    $("#rep-cards").replaceChildren.apply($("#rep-cards"), r.cards.map(function (c) {
+      var change = c.now.orders - c.before.orders;
+      return el("section", { class: "card" }, [
+        el("h2", { text: names[c.period][0] }), el("b", { text: String(c.now.orders) }),
+        el("div", { text: c.now.net + " net \u00b7 " + money(c.now.value) }),
+        el("div", { class: "hint", text: (change > 0 ? "\u25b2 " + change + " more than " : change < 0 ? "\u25bc " + -change + " fewer than " : "Same as ") + names[c.period][1] + " (" + c.before.orders + ")" + (c.beforePartial ? ", which may be incomplete" : "") })
+      ]);
+    }));
+    $("#rep-unit").textContent = r.period;
+    var top = Math.max.apply(null, r.periods.map(function (p) { return p.orders; }).concat(1));
+    $("#rep-chart").replaceChildren.apply($("#rep-chart"), r.periods.map(function (p) {
+      var bar = el("div", { class: "stack" }, ["cancelled", "returned", "net"].map(function (k) {
+        if (!p[k]) return null;
+        var part = el("div", { class: k }); part.style.height = Math.max(2, Math.round(p[k] / top * 160)) + "px"; return part;
+      }));
+      var tick = r.period === "month" ? p.label : p.label.split(" \u2013 ")[0];
+      return el("div", { class: "col" + (p.partial ? " partial" : ""), title: p.label + ": " + p.orders + " orders, " + p.net + " net, " + p.returned + " returned, " + p.cancelled + " cancelled" + (p.partial ? " (may be incomplete)" : "") },
+        [el("span", { text: p.orders ? String(p.orders) : "" }), bar, el("div", { class: "tick", text: tick })]);
+    }));
+    var notes = [];
+    if (r.periods.some(function (p) { return p.partial; })) notes.push("Faded bars and * start before " + r.since.replace(/-/g, " ") + ", when the first browser was paired, so they may be incomplete.");
+    if (r.undated) notes.push(r.undated + " order(s) have no order date and are not shown.");
+    notes.push("Returned and cancelled orders count on the day the order was placed.");
+    $("#rep-note").textContent = notes.join(" ");
+    fill("#rep-table", r.periods.slice().reverse().map(function (p) {
+      return [p.label + (p.current ? " (so far)" : "") + (p.partial ? " *" : ""), p.orders, p.cancelled, p.returned, p.net, money(p.value), p.unpriced];
+    }), "No orders.");
+    $("#rep-masters-note").textContent = "Over the periods shown, leaving out cancelled orders." + (r.unmappedOrders ? " " + r.unmappedOrders + " orders have SKUs that aren't mapped yet." : "");
+    fill("#rep-masters", r.masters.map(function (m) { return [m.name, m.orders - m.cancelled, m.qty, m.returned, money(m.value)]; }), "No mapped SKUs ordered in these periods.");
+    fill("#rep-sources", r.sources.map(function (s) { return [s.firm, s.platform, s.orders, s.cancelled, s.returned, s.net, money(s.value)]; }), "No orders in these periods.");
+  }
+  ["#rep-period", "#rep-firm", "#rep-platform"].forEach(function (id) { $(id).addEventListener("change", function () { act(null, loadReport); }); });
+  $("#rep-csv").addEventListener("click", function () {
+    if (!report) return;
+    var rows = [["Period", "Orders", "Cancelled", "Returned", "Net orders", "Value (Rs)", "Without a price", "May be incomplete"]]
+      .concat(report.periods.map(function (p) { return [p.label.replace("\u2013", "-"), p.orders, p.cancelled, p.returned, p.net, p.value, p.unpriced, p.partial ? "yes" : ""]; }));
+    var csv = rows.map(function (r) { return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+    var a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "orders-by-" + report.period + ".csv" });
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  /* The SKUs tab. */
+  var skuData = null, SKU_ROWS = 200;
+  async function loadSkus() { skuData = await api("GET", "/skus"); renderSkus(); }
+  function mapTo(items, code) {
+    return api("PUT", "/skus/map", { items: items.map(function (s) { return { platform: s.platform, firm: s.firm, sku: s.sku }; }), code: code })
+      .then(function () { toast(code ? "Mapped " + items.length + " SKU(s) to " + code.toUpperCase() + "." : "Mapping removed."); return loadSkus(); });
+  }
+  var ticked = [];
+  function renderSkus() {
+    if (!skuData) return;
+    var codes = $("#sku-codes"); codes.replaceChildren();
+    var masters = $("#sku-masters tbody"); masters.replaceChildren();
+    skuData.masters.forEach(function (m) {
+      var name = m.product ? [m.product.name, m.product.variety].filter(Boolean).join(" \u00b7 ") : "\u2014";
+      var parts = m.components.map(function (c) { return (c.qty > 1 ? c.qty + "x " : "") + c.code; }).join(" + ");
+      codes.append(el("option", { value: m.code, text: name }));
+      masters.append(el("tr", null, [
+        el("td", null, [el("code", { text: m.code })]), el("td", { text: name }), el("td", { text: m.colour || "\u2014" }), el("td", { text: parts || "\u2014" }),
+        el("td", { class: "num" }, [m.effectiveCost == null ? pill("No cost", "warn") : document.createTextNode("\u20b9" + m.effectiveCost)]),
+        el("td", { class: "num", text: String(m.skus) }),
+        el("td", null, [el("button", { class: "btn secondary small", type: "button", text: "Edit", onclick: function () {
+          var f = $("#sku-master-form").elements;
+          f.code.value = m.code; f.product.value = m.product ? m.product.name : ""; f.variety.value = m.product ? m.product.variety : "";
+          f.colour.value = m.colour; f.cost.value = m.cost == null ? "" : m.cost; f.components.value = parts; f.cost.focus();
+        } })])
+      ]));
+    });
+    if (!skuData.masters.length) masters.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: "No master SKUs yet. Import from meesho-pnl or add one." })]));
+    var unmapped = skuData.skus.filter(function (s) { return !s.master; }).length;
+    $("#sku-unmapped").textContent = unmapped + " unmapped";
+    var show = $("#sku-show").value, query = $("#sku-search").value.trim().toLowerCase();
+    var list = skuData.skus.filter(function (s) {
+      if (show !== "all" && Boolean(s.master) !== (show === "mapped")) return false;
+      return !query || [s.sku, s.product, s.firm, s.platform, s.master].join(" ").toLowerCase().indexOf(query) >= 0;
+    });
+    var tb = $("#sku-table tbody"); tb.replaceChildren(); ticked = []; $("#sku-all").checked = false;
+    list.slice(0, SKU_ROWS).forEach(function (s) {
+      var box = el("input", { type: "checkbox", "aria-label": "Tick " + s.sku });
+      var input = el("input", { list: "sku-codes", "aria-label": "Master SKU for " + s.sku });
+      input.value = s.master || "";
+      input.addEventListener("change", function () { act(input, function () { return mapTo([s], input.value.trim()).catch(function (e) { input.value = s.master || ""; throw e; }); }); });
+      ticked.push({ box: box, sku: s });
+      tb.append(el("tr", null, [
+        el("td", null, [box]), el("td", null, [el("code", { text: s.sku })]),
+        el("td", { class: "num", text: s.price == null ? "\u2014" : "\u20b9" + s.price.toLocaleString("en-IN") }),
+        el("td", null, [input, s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null]),
+        two(s.firm, s.platform), el("td", { class: "num", text: String(s.orders) }), el("td", { class: "skuproduct", text: s.product || "\u2014" })
+      ]));
+    });
+    if (!list.length) tb.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: "Nothing to show." })]));
+    $("#sku-more").textContent = list.length > SKU_ROWS ? "Showing " + SKU_ROWS + " of " + list.length + ". Search to narrow the list." : "";
+  }
+  $("#sku-show").addEventListener("change", renderSkus);
+  $("#sku-search").addEventListener("input", renderSkus);
+  $("#sku-all").addEventListener("change", function (ev) { ticked.forEach(function (t) { t.box.checked = ev.target.checked; }); });
+  $("#sku-bulk-go").addEventListener("click", function (ev) {
+    act(ev.target, async function () {
+      var items = ticked.filter(function (t) { return t.box.checked; }).map(function (t) { return t.sku; });
+      var code = $("#sku-bulk").value.trim();
+      if (!items.length || !code) throw new Error("Tick some SKUs and enter a master SKU.");
+      await mapTo(items, code);
+    });
+  });
+  $("#sku-master-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    act(ev.submitter, async function () {
+      var r = await api("POST", "/skus/master", Object.fromEntries(new FormData(ev.target)));
+      ev.target.reset(); toast("Saved " + r.code + "."); await loadSkus();
+    });
+  });
+  $("#sku-import").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    act(ev.submitter, async function () {
+      var data;
+      try { data = JSON.parse(await $("#sku-file").files[0].text()); } catch (e) { throw new Error("That file is not JSON."); }
+      var r = await api("POST", "/skus/import", data);
+      ev.target.reset();
+      toast("Imported " + r.masters + " master SKUs and " + r.mapped + " mappings." + (r.skipped.length ? " No firm for: " + r.skipped.join(", ") + "." : ""), r.skipped.length > 0);
+      await loadSkus();
+    });
+  });
+
   async function loadOrders() {
     var r = await api("GET", "/orders");
     var tb = $("#orders-table tbody"); tb.replaceChildren();
     r.orders.forEach(function (o) {
       tb.append(el("tr", null, [
         el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [el("code", { text: o.sub_order_id })]),
-        el("td", { text: o.sku || "—" }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
+        el("td", { text: (o.sku || "—") + (o.master ? " → " + o.master : "") }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
         el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }), el("td", { text: o.status || "—" }),
         el("td", { text: o.dispatch_date || "—" }), el("td", { text: o.courier || "—" }),
         el("td", null, [o.dirty ? pill("waiting", "warn") : pill("written", "ok")])

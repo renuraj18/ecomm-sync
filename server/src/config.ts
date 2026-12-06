@@ -69,11 +69,11 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
     { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship", recent: "all" },
     { label: "Shipped", path: "/panel/v3/new/fulfillment/{store}/orders/shipped", recent: "top" },
     { label: "Cancelled", path: "/panel/v3/new/fulfillment/{store}/orders/cancelled", recent: "top" },
-    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit", recent: "top" },
-    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery", recent: "top" },
+    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit", recent: "skip" },
+    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery", recent: "skip" },
     { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered", recent: "skip" },
     { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost", recent: "skip" },
-    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "top" },
+    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "skip" },
   ],
 };
 
@@ -81,7 +81,8 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
 export function defaultRecentFor(path: string): RecentMode {
   const p = path.toLowerCase();
   if (/pending|ready-to-ship|readytoship/.test(p)) return "all";
-  if (/delivered|lost|disposed/.test(p)) return "skip";
+  // Returns and claims are left for the full sync.
+  if (/return|claim|delivered|lost|disposed/.test(p)) return "skip";
   return "top";
 }
 

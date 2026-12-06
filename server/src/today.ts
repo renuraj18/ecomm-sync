@@ -1,6 +1,8 @@
 import { listFirms } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 import { SITES } from "./sites.js";
+import { MASTER_OF_ORDER } from "./sku-master.js";
+import { markOfOrder } from "./marks.js";
 
 
 export type Urgency = "overdue" | "today" | "soon" | "ontime";
@@ -39,6 +41,10 @@ interface OpenRow {
   size: string | null;
   qty: number | null;
   status: string;
+  courier?: string | null;
+  master?: string | null;
+  mark?: string | null;
+  marked_at?: string | null;
   order_date?: string | null;
   dispatch_date: string | null;
   value?: number | null;
@@ -53,20 +59,39 @@ export function openOrders(rows: OpenRow[], today: string) {
     .sort((a, b) => (dayNumber(a.dispatch_date) ?? last) - (dayNumber(b.dispatch_date) ?? last) || a.firm.localeCompare(b.firm));
 }
 
-const IS_RETURN = "(status LIKE 'Return%' OR return_type IS NOT NULL)";
+export const IS_RETURN = "(status LIKE 'Return%' OR return_type IS NOT NULL)";
 const IS_CLAIM = "(status LIKE 'Claim%' OR claim_status IS NOT NULL OR claim_raised = 'Yes')";
+// Returns by who sent the parcel back: the courier (RTO) or the customer. Some sites don't say.
+const IS_RTO = "COALESCE(return_type, '') LIKE 'Courier return%'";
+const IS_CUSTOMER = "COALESCE(return_type, '') LIKE 'Customer return%'";
+const RETURN_KINDS = {
+  rto: IS_RTO,
+  customer: IS_CUSTOMER,
+  other: `${IS_RETURN} AND NOT ${IS_RTO} AND NOT ${IS_CUSTOMER}`,
+};
+const IN_TRANSIT = "status IN ('Return in transit', 'Return requested')";
+
+function latestReturns(db: D1Database, where: string) {
+  return db
+    .prepare(
+      `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at
+       FROM orders WHERE ${where} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
+    )
+    .all<Record<string, string | number | null>>();
+}
 
 /**
  * What an order line is worth, in rupees. Meesho prices are per item; Amazon and
  * Flipkart prices already cover the whole line. NULL when no price is known.
  */
-const VALUE = `CASE WHEN price > 0 THEN price * (CASE WHEN platform = 'Meesho' THEN COALESCE(qty, 1) ELSE 1 END) END`;
+export const VALUE = `CASE WHEN price > 0 THEN price * (CASE WHEN platform = 'Meesho' THEN COALESCE(qty, 1) ELSE 1 END) END`;
 const NEW_TODAY = "order_date = ?1 AND status IS NOT 'Cancelled'";
 
 /**
  * The admin Overview screen: per firm, orders placed today (India time) and everything
  * currently Pending or Ready to Ship; the open orders that are breaching,
- * pending or ready for pickup; and the latest returns and claims. Counts are order lines
+ * pending or ready for pickup; and the latest RTO returns, customer returns and claims. Counts are order lines
  * (sub-orders). The Overview also lists today's orders. Values leave out
  * cancelled orders, and count the lines that have no price.
  */
@@ -78,7 +103,10 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
     { results: seen },
     { results: orders },
     { results: openRows },
-    { results: returns },
+    { results: rto },
+    { results: customer },
+    { results: other },
+    { results: claims },
     returnCounts,
     firms,
   ] = await Promise.all([
@@ -104,31 +132,29 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
       .all<{ firm: string; platform: string; at: string }>(),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, ${MASTER_OF_ORDER} AS master
          FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
       )
       .bind(date)
       .all<Record<string, string | number | null>>(),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, order_date, dispatch_date, breaching
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, order_date, dispatch_date, breaching, ${MASTER_OF_ORDER} AS master,
+           ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at
          FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
       )
       .all<OpenRow>(),
+    latestReturns(db, RETURN_KINDS.rto),
+    latestReturns(db, RETURN_KINDS.customer),
+    latestReturns(db, RETURN_KINDS.other),
+    latestReturns(db, IS_CLAIM),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
-           courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
-           ${IS_RETURN} AS is_return, ${IS_CLAIM} AS is_claim
-         FROM orders WHERE ${IS_RETURN} OR ${IS_CLAIM} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
+        `SELECT ${Object.entries(RETURN_KINDS)
+          .map(([k, is]) => `SUM(${is} AND ${IN_TRANSIT}) AS ${k}InTransit, SUM(${is} AND status = 'Returned') AS ${k}Delivered`)
+          .join(", ")}, SUM(status = 'Claim open') AS claimsOpen FROM orders`,
       )
-      .all<Record<string, string | number | null>>(),
-    db
-      .prepare(
-        `SELECT SUM(status IN ('Return in transit', 'Return requested')) AS inTransit, SUM(status = 'Returned') AS delivered,
-           SUM(status = 'Claim open') AS claimsOpen FROM orders`,
-      )
-      .first<{ inTransit: number | null; delivered: number | null; claimsOpen: number | null }>(),
+      .first<Record<string, number | null>>(),
     listFirms(db),
   ]);
 
@@ -161,10 +187,15 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
     breaching: open.filter((o) => o.urgency !== "ontime"),
     pending: open.filter((o) => o.status === "Pending"),
     ready: open.filter((o) => o.status === "Ready to Ship"),
-    returns,
+    returns: { rto, customer, other },
+    claims,
     returnCounts: {
-      inTransit: returnCounts?.inTransit ?? 0,
-      delivered: returnCounts?.delivered ?? 0,
+      ...(Object.fromEntries(
+        Object.keys(RETURN_KINDS).map((k) => [
+          k,
+          { inTransit: returnCounts?.[`${k}InTransit`] ?? 0, delivered: returnCounts?.[`${k}Delivered`] ?? 0 },
+        ]),
+      ) as Record<keyof typeof RETURN_KINDS, { inTransit: number; delivered: number }>),
       claimsOpen: returnCounts?.claimsOpen ?? 0,
     },
   };

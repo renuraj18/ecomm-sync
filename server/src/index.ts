@@ -22,13 +22,17 @@ import {
 } from "./db.js";
 import { findProblems } from "./alerts.js";
 import { UserError } from "./errors.js";
+import { formatSheetDate } from "./dates.js";
 import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
 import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type CommandType } from "./remote.js";
-import { syncAll, syncFirm, testSheet } from "./sync.js";
+import { prepareSheet, syncAll, syncFirm, testSheet } from "./sync.js";
 import { platformOfUrl } from "./sites.js";
 import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
 import { todaySummary } from "./today.js";
+import { ordersReport } from "./reports.js";
+import { markOrder, packingSummary, scanLabel } from "./marks.js";
+import { importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, skuOverview } from "./sku-master.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
 
@@ -68,22 +72,28 @@ async function body<T>(req: Request): Promise<T> {
 
 /* ---------------- extension API ---------------- */
 
+/** Prices are looked up only for orders placed in this many days, today included. */
+const PRICE_LOOKUP_DAYS = 3;
+
 /**
- * SKUs of this firm's new orders (never written to the sheet yet) that have no
- * price, open orders first, leaving out ones searched recently. Orders
- * already in the sheet keep the price the sheet has; only their status changes.
+ * SKUs of this firm's recent open orders (Pending or Ready to Ship, not written
+ * to the sheet yet) that have no price, Pending first, leaving out ones searched
+ * recently. Shipped, cancelled, returned and older orders are left alone, and
+ * orders already in the sheet keep the price the sheet has.
  */
 async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const { priceLookupsPerSync, priceRetryHours } = await getExtensionSettings(env.DB);
   if (priceLookupsPerSync === 0) return [];
   const since = new Date(Date.now() - priceRetryHours * 3_600_000).toISOString();
+  const days = Array.from({ length: PRICE_LOOKUP_DAYS }, (_, i) => formatSheetDate(Date.now() - i * 86_400_000));
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
      WHERE o.firm = ?1 AND o.platform = 'Meesho' AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
+       AND o.status IN ('Pending', 'Ready to Ship') AND o.order_date IN (SELECT value FROM json_each(?4))
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
-    .bind(firm, since, priceLookupsPerSync)
+    .bind(firm, since, priceLookupsPerSync, JSON.stringify(days))
     .all<{ sku: string }>();
   return results.map((r) => r.sku);
 }
@@ -336,6 +346,14 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     });
   }
   if (p === "/today" && m === "GET") return json(await todaySummary(env.DB));
+  if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
+  if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
+  if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
+  if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
+  if (p === "/skus" && m === "GET") return json(await skuOverview(env.DB));
+  if (p === "/skus/import" && m === "POST") return json(await importMaster(env.DB, await body(req)));
+  if (p === "/skus/map" && m === "PUT") return json(await mapSkus(env.DB, await body(req)));
+  if (p === "/skus/master" && m === "POST") return json(await saveMaster(env.DB, await body(req)));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
     const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
@@ -345,8 +363,15 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     return json({ queued });
   }
   if (p === "/settings" && m === "PUT") {
-    await saveSettings(env.DB, await body(req));
-    return json({ ok: true });
+    const input = await body<Parameters<typeof saveSettings>[1]>(req);
+    await saveSettings(env.DB, input);
+    if (input.sheetId === undefined) return json({ ok: true });
+    // A new sheet gets its tabs and dashboard right away. The link stays saved if that fails.
+    try {
+      return json({ ok: true, added: await prepareSheet(env) });
+    } catch (err) {
+      return json({ ok: true, setupError: err instanceof Error ? err.message : String(err) });
+    }
   }
   if (p === "/firms" && m === "POST") return json(await saveFirm(env.DB, await body(req)));
   const firmDel = p.match(/^\/firms\/(.+)$/);
@@ -419,7 +444,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/orders" && m === "GET") {
     const firm = url.searchParams.get("firm");
     const { results } = await env.DB.prepare(
-      `SELECT platform, firm, sub_order_id, sku, product, size, price, status, dispatch_date, courier, dirty, updated_at
+      `SELECT platform, firm, sub_order_id, sku, ${MASTER_OF_ORDER} AS master, product, size, price, status, dispatch_date, courier, dirty, updated_at
        FROM orders WHERE (?1 IS NULL OR firm = ?1) ORDER BY updated_at DESC LIMIT 200`,
     )
       .bind(firm)

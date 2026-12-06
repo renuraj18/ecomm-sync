@@ -18,6 +18,8 @@ export type PageKind =
   | { kind: "claims" }
   | { kind: "inventory" }
   | { kind: "ticket" }
+  /** Payout pages: never read as order lines. */
+  | { kind: "payments" }
   | { kind: "other" };
 
 export function pageKindFromUrl(pageUrl: string): PageKind {
@@ -31,6 +33,7 @@ export function pageKindFromUrl(pageUrl: string): PageKind {
   // A support ticket's title is the issue and its status ("Closed") isn't the
   // claim decision; the claims list carries both properly, so tickets are skipped.
   if (/\/support\/ticket/.test(p)) return { kind: "ticket" };
+  if (/\/payouts\//.test(p)) return { kind: "payments" };
   const returnTab = p.match(/returntracking-([a-z_-]+)/);
   if (returnTab) return { kind: "returns", tab: returnTab[1]!.replace(/_/g, "-") };
   if (/\/returns?(\/|$)/.test(p)) return { kind: "returns", tab: "unknown" };
@@ -237,12 +240,25 @@ export function extract(body: unknown, pageUrl: string): Extracted {
   if (AMAZON.test(pageUrl)) return { patches: extractAmazon(body), prices: [] };
   if (FLIPKART.test(pageUrl)) return { patches: extractFlipkart(body), prices: [] };
   const page = pageKindFromUrl(pageUrl);
-  if (page.kind === "ticket") return { patches: [], prices: [] };
+  if (page.kind === "ticket" || page.kind === "payments") return { patches: [], prices: [] };
   const lines: Fields[] = [];
   collect(body, new Map(), lines);
   const patches = dedupeById(lines).map((f) => toPatch(f, page));
   const prices = page.kind === "inventory" ? extractPrices(body) : [];
   return { patches, prices };
+}
+
+// Meesho's own delivery service goes by Valmo on labels.
+const MEESHO_COURIERS: Record<string, string> = { MEESHO_LOGISTICS: "Valmo", XPRESS_BEES: "Xpressbees" };
+
+/** Meesho names the delivery partner only inside grouping_key: <AWB>_XPRESS_BEES, sometimes with numbers after. */
+function meeshoCourier(f: Fields): string | null {
+  const awb = str(pick(f, KEYS.awb));
+  const key = str(pick(f, ["groupingkey"]));
+  if (!awb || !key?.startsWith(`${awb}_`)) return null;
+  const code = key.slice(awb.length + 1).replace(/(_\d+)+$/, "").toUpperCase();
+  if (!/^[A-Z]+(_[A-Z]+)*$/.test(code)) return null;
+  return MEESHO_COURIERS[code] ?? code.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join(" ");
 }
 
 function toPatch(f: Fields, page: PageKind): OrderPatch {
@@ -256,7 +272,7 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     // On claims and returns, "created" dates belong to the ticket or the return, not the order.
     orderDate: page.kind === "orders" || page.kind === "other" ? normalizeDate(pick(f, KEYS.orderDate)) : null,
     dispatchDate: normalizeDate(pick(f, KEYS.dispatch)),
-    courier: str(pick(f, KEYS.courier)),
+    courier: str(pick(f, KEYS.courier)) ?? meeshoCourier(f),
     awb: str(pick(f, KEYS.awb)),
     adOrder: adFlag(f),
     breaching: anyText(f, /breach/i),

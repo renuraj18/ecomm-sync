@@ -19,10 +19,25 @@ async function setState(patch) {
 async function serverFetch(path, init = {}) {
   const { server, key } = await getState();
   if (!server || !key) throw new Error("This browser is not paired. Open the extension settings to pair it.");
-  const res = await fetch(server + path, {
-    ...init,
-    headers: { authorization: `Bearer ${key}`, ...(init.body ? { "content-type": "application/json" } : {}) },
-  });
+  // A dropped connection (the server restarting, say) is tried again, but only
+  // for requests that are safe to repeat: reads, and captures, which the server
+  // takes only once.
+  const tries = !init.method || path === "/api/capture" ? 4 : 1;
+  let res;
+  for (let n = 1; !res; n++) {
+    try {
+      res = await fetch(server + path, {
+        ...init,
+        headers: { authorization: `Bearer ${key}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+      });
+    } catch (e) {
+      if (n >= tries) {
+        const size = init.body ? `, ${Math.ceil(init.body.length / 1024)} KB` : "";
+        throw new Error(`Couldn't reach the server (${init.method || "GET"} ${path}${size}): ${e.message}`);
+      }
+      await sleep(n * 3000);
+    }
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     // Keep the key (the server may have been reset or be the wrong one); say so and offer to pair again.
@@ -581,11 +596,10 @@ async function runSync(trigger, requestedMode = "recent") {
         await waitForLoad(tabId, 30_000);
         await wait((config.priceWaitSeconds || 5) * 1000);
         looked.push(sku);
+        // Noted one at a time, so a stopped or failed sync doesn't search it again.
+        await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: [sku] }) }).catch(() => {});
       }
-      if (looked.length) {
-        await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: looked }) }).catch(() => {});
-        pagesDone.push(`${looked.length} price lookups`);
-      }
+      if (looked.length) pagesDone.push(`${looked.length} price lookups`);
 
       await setProgress({ phase: "Sending data to the server…" });
       await wait(3000); // let the last responses arrive
