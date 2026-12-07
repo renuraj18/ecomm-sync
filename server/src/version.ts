@@ -4,4 +4,4 @@
  */
 export const SERVER_VERSION = "0.9.0";
 /** The extension that ships with this server; browsers on another version are flagged. */
-export const EXTENSION_VERSION = "0.5.3";
+export const EXTENSION_VERSION = "0.7.2";

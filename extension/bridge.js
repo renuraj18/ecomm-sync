@@ -1,6 +1,6 @@
 // Runs in the extension's own world on Meesho, Flipkart and Amazon seller pages. Passes captured
 // panel data to the background worker, reports the page address (for the
-// store id), and scrolls tables during a sync so every row loads.
+// store id), passes on requests to repeat one of the page's reads, and scrolls tables during a sync so every row loads.
 (() => {
   function send(msg) {
     try {
@@ -93,7 +93,27 @@
     return false;
   }
 
+  // Asks hook.js to repeat one of the page's own reads and waits for its answer.
+  function askHook(msg) {
+    return new Promise((resolve) => {
+      const id = crypto.randomUUID();
+      const listen = (ev) => {
+        if (ev.source !== window || ev.origin !== location.origin) return;
+        const d = ev.data;
+        if (!d || d.__sellerDesk !== "repeated" || d.id !== id) return;
+        window.removeEventListener("message", listen);
+        resolve({ ok: d.ok, refused: d.refused, error: d.error, texts: d.texts, urls: d.urls, store: d.store });
+      };
+      window.addEventListener("message", listen);
+      window.postMessage({ __sellerDesk: "repeat", id, path: msg.path, patch: msg.patch, all: msg.all, waitMs: msg.waitMs }, location.origin);
+    });
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    if (msg && msg.type === "repeat") {
+      askHook(msg).then(reply);
+      return true;
+    }
     if (msg && msg.type === "view") {
       reply({ clicked: clickView(msg.label) });
       return false;

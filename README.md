@@ -5,7 +5,7 @@ Keeps the Shanthi Tex & Key2Global order tracker Google Sheet up to date from th
 | Folder | What it is |
 |---|---|
 | [`server/`](server/) | Cloudflare Worker + D1. Stores orders, writes them to the Google Sheet, and serves the admin page where every setting lives. |
-| [`extension/`](extension/) | Chrome extension, one install per Chrome profile (Meesho account). Reads the data the panel loads and sends it to the server. Holds only the server address and its pairing. |
+| [`extension/`](extension/) | Chrome extension, one install per Chrome profile (Meesho account). Reads the data the panel loads and sends it to the server. For order lists (and Meesho prices) it repeats the panel's own read requests instead of opening each page. Holds only the server address and its pairing. |
 | [`sheets/`](sheets/) | The dashboard template (a Google Sheet) and `restore-dashboard.mjs`, which rebuilds a sheet's Dashboard, Combined Orders and Dashboard Helper from it if they break. |
 
 Setup, deployment and how to fix a page that reads wrong are all in [server/README.md](server/README.md).

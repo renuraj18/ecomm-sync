@@ -353,6 +353,31 @@ async function setBadge(text, color) {
   if (color) await chrome.action.setBadgeBackgroundColor({ color });
 }
 
+/* ---------- asking Meesho directly ---------- */
+
+// The order lists the panel loads from one address, told apart by these values.
+const ORDER_LISTS = { pending: 1, "ready-to-ship": 3, shipped: 4, cancelled: 5 };
+const ORDERS_API = "/api/fulfillment/orders";
+const SEARCH_API = "/api/services/catalogManagement/fetchV2SearchResults";
+
+function orderListOf(path) {
+  const type = (path.match(/\/orders\/([a-z-]+)\/?$/) || [])[1];
+  return type && Object.hasOwn(ORDER_LISTS, type) ? { type, status: ORDER_LISTS[type] } : null;
+}
+
+/** Has the sync tab repeat one of its page's own reads. Never throws, except for Stop. */
+async function repeatInTab(tabId, request) {
+  const answer = chrome.tabs.sendMessage(tabId, { type: "repeat", ...request }).catch((e) => ({ ok: false, error: e.message }));
+  const result = await Promise.race([answer, wait(120_000).then(() => null, () => null)]);
+  checkStop();
+  return result || { ok: false, error: "no answer from the page" };
+}
+
+/** The same account check as for page addresses, on the store the request was made for. */
+function checkStore(seen, expected, firm) {
+  if (seen) checkAccount(`${PANEL}/panel/v3/new/fulfillment/${encodeURIComponent(seen)}/`, expected, firm);
+}
+
 /* ---------- the sync tab ---------- */
 
 // Pictures, video and fonts are not needed to read data: blocking them in the
@@ -400,10 +425,28 @@ async function readPlatform(platform, config, pagesDone, mode) {
   reading = { origin: platform.origin, tabId, confirmed: false, held: [] };
   const missed = [];
   let read = 0;
+  let direct = Boolean(platform.api); // off once the site turns a request down
+  /** Asks for a page's list from the page already open. False: read the page instead. */
+  async function askFor(page) {
+    if (!direct || !page.list || !reading.confirmed) return false;
+    await setProgress({ phase: "Asking for the list…" });
+    const r = await repeatInTab(tabId, { path: platform.api, patch: page.list, waitMs: platform.prime ? 4000 : 12_000 });
+    if (!r.ok) {
+      console.warn(`${platform.name} ${page.label}: opening the page instead (${r.error}).`);
+      if (r.refused) direct = false;
+      return false;
+    }
+    for (const [i, text] of r.texts.entries()) await addCapture({ pageUrl: platform.origin + page.path, apiUrl: r.urls[i], text });
+    pagesDone.push(`${platform.name}: ${page.label}`);
+    read++;
+    await wait(1000);
+    return true;
+  }
   try {
     for (const [i, page] of pages.entries()) {
       checkStop();
       await setProgress({ step: i + 1, total: pages.length, page: `${platform.name}: ${page.label}`, phase: "Opening page…" });
+      if (await askFor(page)) continue;
       await chrome.tabs.update(tabId, { url: platform.origin + page.path });
       await waitForLoad(tabId, 15_000);
       await wait(seconds * 1000);
@@ -425,6 +468,12 @@ async function readPlatform(platform, config, pagesDone, mode) {
         }
         reading.confirmed = true;
         for (const held of reading.held.splice(0)) await addCapture(held);
+        if (direct && platform.prime) {
+          await chrome.tabs.sendMessage(tabId, { type: "view", label: platform.prime }).catch(() => {});
+          await wait(3000);
+        }
+        // The first list is asked for too, now the account is known: all of it, not one screen.
+        if (await askFor(page)) continue;
       }
       let opened = true;
       for (const label of page.clicks || []) {
@@ -516,10 +565,33 @@ async function runSync(trigger, requestedMode = "recent") {
         .map((p) => ({ ...p, how: mode === "full" ? "all" : p.recent || "top" }))
         .filter((p) => p.how !== "skip");
       let total = pages.length;
+      let direct = true; // off for the rest of this sync once Meesho turns a request down
       for (const [i, page] of pages.entries()) {
         checkStop();
         await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
+        // Order lists are asked for from the page already open (the first one is opened
+        // for that). If that doesn't work, the list's page is read as before.
+        const list = direct ? orderListOf(page.path) : null;
+        if (list) {
+          if (tabId === null) {
+            tabId = await openSyncTab();
+            await chrome.tabs.update(tabId, { url });
+            await waitForLoad(tabId, 30_000);
+            checkStop();
+          }
+          await setProgress({ phase: "Asking Meesho for the list…" });
+          const r = await repeatInTab(tabId, { path: ORDERS_API, patch: list, all: page.how === "all", waitMs: 12_000 });
+          if (r.ok) {
+            checkStore(r.store, storeId, config.firm);
+            for (const text of r.texts) await addCapture({ pageUrl: url, apiUrl: PANEL + ORDERS_API, text });
+            pagesDone.push(page.label);
+            await wait(1000);
+            continue;
+          }
+          console.warn(`${page.label}: opening the page instead (${r.error}).`);
+          if (r.refused) direct = false;
+        }
         pageCalls = [];
         if (tabId === null) tabId = await openSyncTab();
         await chrome.tabs.update(tabId, { url });
@@ -590,11 +662,22 @@ async function runSync(trigger, requestedMode = "recent") {
         const url =
           PANEL +
           config.priceSearchPath.replace("{store}", encodeURIComponent(storeId)).replace("{sku}", encodeURIComponent(sku));
-        if (tabId === null) tabId = await openSyncTab();
-        await chrome.tabs.update(tabId, { url });
-        syncTabId = tabId;
-        await waitForLoad(tabId, 30_000);
-        await wait((config.priceWaitSeconds || 5) * 1000);
+        // The first search is opened as a page; the rest repeat the request it made.
+        let r = null;
+        if (direct && tabId !== null) {
+          r = await repeatInTab(tabId, { path: SEARCH_API, patch: { query: sku } });
+          if (r.refused) direct = false;
+        }
+        if (r && r.ok) {
+          await addCapture({ pageUrl: url, apiUrl: PANEL + SEARCH_API, text: r.texts[0] });
+          await wait(1000);
+        } else {
+          if (tabId === null) tabId = await openSyncTab();
+          await chrome.tabs.update(tabId, { url });
+          syncTabId = tabId;
+          await waitForLoad(tabId, 30_000);
+          await wait((config.priceWaitSeconds || 5) * 1000);
+        }
         looked.push(sku);
         // Noted one at a time, so a stopped or failed sync doesn't search it again.
         await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: [sku] }) }).catch(() => {});
