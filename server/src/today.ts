@@ -92,28 +92,48 @@ function latestReturns(db: D1Database, where: string) {
 export const VALUE = `CASE WHEN price > 0 THEN price * (CASE WHEN platform = 'Meesho' THEN COALESCE(qty, 1) ELSE 1 END) END`;
 const NEW_TODAY = "order_date = ?1 AND status IS NOT 'Cancelled'";
 
+function returnCountsOf(db: D1Database) {
+  return db
+    .prepare(
+      `SELECT ${Object.entries(RETURN_KINDS)
+        .map(([k, is]) => `SUM(${is} AND ${IN_TRANSIT}) AS ${k}InTransit, SUM(${is} AND status = 'Returned') AS ${k}Delivered`)
+        .join(", ")}, SUM(status = 'Claim open') AS claimsOpen FROM orders`,
+    )
+    .first<Record<string, number | null>>();
+}
+
+function shapeReturnCounts(c: Record<string, number | null> | null) {
+  return {
+    ...(Object.fromEntries(
+      Object.keys(RETURN_KINDS).map((k) => [
+        k,
+        { inTransit: c?.[`${k}InTransit`] ?? 0, delivered: c?.[`${k}Delivered`] ?? 0 },
+      ]),
+    ) as Record<keyof typeof RETURN_KINDS, { inTransit: number; delivered: number }>),
+    claimsOpen: c?.claimsOpen ?? 0,
+  };
+}
+
+/** Pending and Ready to Ship orders with their urgency, split the way the screens show them. */
+function splitOpen(rows: OpenRow[], date: string) {
+  const open = openOrders(rows, date);
+  return {
+    breaching: open.filter((o) => o.urgency !== "ontime"),
+    pending: open.filter((o) => o.status === "Pending"),
+    ready: open.filter((o) => o.status === "Ready to Ship"),
+  };
+}
+
 /**
- * The admin Overview screen: per firm, orders placed today (India time) and everything
- * currently Pending or Ready to Ship; the open orders that are breaching,
- * pending or ready for pickup; and the latest RTO returns, customer returns and claims. Counts are order lines
- * (sub-orders). The Overview also lists today's orders. Values leave out
- * cancelled orders, and count the lines that have no price.
+ * The admin Overview tab: per firm and site, orders placed today (India time) and
+ * everything currently Pending or Ready to Ship, with their values; the open orders
+ * for the KPI figures (without photos, SKU master or packing marks, which only the
+ * Orders tab shows); and the return and claim counts. Counts are order lines
+ * (sub-orders). Values leave out cancelled orders, and count the lines that have no price.
  */
-export async function todaySummary(db: D1Database, now = Date.now()) {
+export async function overviewSummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
-  // Independent queries, run together.
-  const [
-    { results: counts },
-    { results: seen },
-    { results: orders },
-    { results: openRows },
-    { results: rto },
-    { results: customer },
-    { results: other },
-    { results: claims },
-    returnCounts,
-    firms,
-  ] = await Promise.all([
+  const [{ results: counts }, { results: seen }, { results: openRows }, returnCounts, firms] = await Promise.all([
     db
       .prepare(
         `SELECT firm, platform, COUNT(*) AS total,
@@ -136,31 +156,11 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
       .all<{ firm: string; platform: string; at: string }>(),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
-           ${TIME_OF_ORDER} AS order_time
-         FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
-      )
-      .bind(date)
-      .all<Record<string, string | number | null>>(),
-    db
-      .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, order_date, dispatch_date, breaching, ${MASTER_OF_ORDER} AS master,
-           ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at, ${IMAGE_OF_ORDER} AS image,
-           ${TIME_OF_ORDER} AS order_time
+        `SELECT firm, platform, sub_order_id, ${VALUE} AS value, status, courier, dispatch_date, breaching
          FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
       )
       .all<OpenRow>(),
-    latestReturns(db, RETURN_KINDS.rto),
-    latestReturns(db, RETURN_KINDS.customer),
-    latestReturns(db, RETURN_KINDS.other),
-    latestReturns(db, IS_CLAIM),
-    db
-      .prepare(
-        `SELECT ${Object.entries(RETURN_KINDS)
-          .map(([k, is]) => `SUM(${is} AND ${IN_TRANSIT}) AS ${k}InTransit, SUM(${is} AND status = 'Returned') AS ${k}Delivered`)
-          .join(", ")}, SUM(status = 'Claim open') AS claimsOpen FROM orders`,
-      )
-      .first<Record<string, number | null>>(),
+    returnCountsOf(db),
     listFirms(db),
   ]);
 
@@ -185,24 +185,41 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
       }];
     });
   });
-  const open = openOrders(openRows, date);
-  return {
-    date,
-    rows,
-    orders,
-    breaching: open.filter((o) => o.urgency !== "ontime"),
-    pending: open.filter((o) => o.status === "Pending"),
-    ready: open.filter((o) => o.status === "Ready to Ship"),
-    returns: { rto, customer, other },
-    claims,
-    returnCounts: {
-      ...(Object.fromEntries(
-        Object.keys(RETURN_KINDS).map((k) => [
-          k,
-          { inTransit: returnCounts?.[`${k}InTransit`] ?? 0, delivered: returnCounts?.[`${k}Delivered`] ?? 0 },
-        ]),
-      ) as Record<keyof typeof RETURN_KINDS, { inTransit: number; delivered: number }>),
-      claimsOpen: returnCounts?.claimsOpen ?? 0,
-    },
-  };
+  return { date, rows, ...splitOpen(openRows, date), returnCounts: shapeReturnCounts(returnCounts) };
+}
+
+/** The admin Orders tab: today's orders and the open ones, with photos, SKU master and packing marks. */
+export async function ordersSummary(db: D1Database, now = Date.now()) {
+  const date = formatSheetDate(now);
+  const [{ results: orders }, { results: openRows }] = await Promise.all([
+    db
+      .prepare(
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
+           ${TIME_OF_ORDER} AS order_time
+         FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
+      )
+      .bind(date)
+      .all<Record<string, string | number | null>>(),
+    db
+      .prepare(
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, order_date, dispatch_date, breaching, ${MASTER_OF_ORDER} AS master,
+           ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at, ${IMAGE_OF_ORDER} AS image,
+           ${TIME_OF_ORDER} AS order_time
+         FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
+      )
+      .all<OpenRow>(),
+  ]);
+  return { date, orders, ...splitOpen(openRows, date) };
+}
+
+/** The admin Returns tab: the latest RTO returns, customer returns, other returns and claims, with counts. */
+export async function returnsSummary(db: D1Database) {
+  const [{ results: rto }, { results: customer }, { results: other }, { results: claims }, returnCounts] = await Promise.all([
+    latestReturns(db, RETURN_KINDS.rto),
+    latestReturns(db, RETURN_KINDS.customer),
+    latestReturns(db, RETURN_KINDS.other),
+    latestReturns(db, IS_CLAIM),
+    returnCountsOf(db),
+  ]);
+  return { returns: { rto, customer, other }, claims, returnCounts: shapeReturnCounts(returnCounts) };
 }

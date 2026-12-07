@@ -121,6 +121,8 @@
   .ov2 table.orders tr.grouphead th { text-align: left; font-weight: 700; padding-top: 14px; }
   .ov2 .kpi:hover { border-color: currentColor; }
   .ov2 .box { scroll-margin-top: 12px; }
+  .ov2 .tabbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ov2 .tabbar h2 { font-size: 22px; }
   .ov2 .box h3:focus { outline: none; }
   .ov2 .box h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .ov2 .kpi.bad { background: var(--bad-bg); border-color: var(--bad-bg); color: var(--bad); }
@@ -202,6 +204,8 @@
       </div>
       <nav role="tablist">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="orders">Orders</button>
+        <button role="tab" data-tab="returns">Returns</button>
         <button role="tab" data-tab="packing">Packing</button>
         <button role="tab" data-tab="reports">Reports</button>
         <button role="tab" data-tab="sync">Sync</button>
@@ -227,6 +231,7 @@
         <div class="actions">
           <button class="btn light" type="button" data-all="recent">Sync recent orders</button>
           <button class="btn ghost" id="sync-now" type="button">Write to sheet now</button>
+          <button class="btn ghost" id="overview-refresh" type="button">Refresh</button>
         </div>
       </section>
       <div class="kpis" id="ov-kpis"></div>
@@ -237,6 +242,13 @@
       </section>
       <div class="two" id="ov-firms"></div>
       <p class="hint" id="today-undated" hidden></p>
+      </div>
+    </div>
+
+    <div data-panel="orders" hidden>
+      <div class="ov2">
+      <div class="tabbar"><div><h2>Orders</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="orders-updated"></span></p></div>
+        <button class="btn secondary" type="button" id="orders-refresh">Refresh</button></div>
       <section class="box">
         <div class="boxhead">
           <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
@@ -279,11 +291,18 @@
         </div>
         <div class="scroll"><table class="orders" id="ov-upcoming"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
       </section>
-      <div class="two">
         <section class="box">
           <div class="boxhead"><div><h3>Breaching soon</h3><p class="hint">Flagged by the seller site, due after today</p></div></div>
           <div id="ov-urgent"></div>
         </section>
+      </div>
+    </div>
+
+    <div data-panel="returns" hidden>
+      <div class="ov2">
+      <div class="tabbar"><div><h2>Returns and claims</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="returns-updated"></span></p></div>
+        <button class="btn secondary" type="button" id="returns-refresh">Refresh</button></div>
+      <div class="two">
         <section class="box">
           <div class="boxhead"><div><h3>RTO returns</h3><p class="hint" id="ov-rto-note"></p></div></div>
           <div id="ov-rto"></div>
@@ -637,6 +656,7 @@
       await load();
       try { sessionStorage.setItem(KEY, token); } catch (e) {}
       $("#login").hidden = true; $("#app").hidden = false; $("#login-token").value = "";
+      var t = location.hash.slice(1); showTab(t && $('[data-panel="' + t + '"]') ? t : "overview");
     } catch (e) { toast(e.message, true); }
   });
   $("#logout").addEventListener("click", lock);
@@ -652,15 +672,15 @@
     if (name === "reports") act(null, loadReport);
     if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); $("#scan-code").focus(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
-    if (name === "overview") loadToday();
+    if (name === "overview") loadOverview();
+    if (name === "orders") loadOrdersTab();
+    if (name === "returns") loadReturnsTab();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
 
   async function load() {
-    // Asked for together; today's figures don't wait for the rest.
-    var rest = api("GET", "/overview");
-    loadToday();
-    state = await rest;
+    // Order figures load with their tab (showTab), not here.
+    state = await api("GET", "/overview");
     render();
   }
 
@@ -970,12 +990,12 @@
   });
 
   var LIMIT = 5;
-  var todayData = null, expanded = {};
+  var overviewData = null, ordersData = null, returnsData = null, expanded = {};
   var URGENCY = { overdue: ["Overdue", "bad"], today: ["Due today", "bad"], soon: ["Breaching soon", "warn"], ontime: ["On time", "muted"] };
   var OV_URGENCY = { overdue: URGENCY.overdue, today: ["Due today", "warn"], soon: URGENCY.soon, ontime: URGENCY.ontime };
   var STATUS = { "Ready to Ship": "Ready for pickup", "Returned": "Return delivered" };
 
-  /* The Overview: today's figures (todayData) plus firms, sheet writes and browsers (state). */
+  /* The Overview: today's figures (overviewData) plus firms, sheet writes and browsers (state). */
   function money(n) { return "\u20b9" + Math.round(n).toLocaleString("en-IN"); }
   // A total of 0 for orders that exist means no price has been read, not that they are worth nothing.
   function worth(value, count) { return count && !value ? "No price yet" : money(value); }
@@ -1006,6 +1026,8 @@
   }
   // Scrolls to the section holding an element and moves the keyboard there.
   function goTo(id) {
+    var panel = $("#" + id).closest("[data-panel]");
+    if (panel.hidden) showTab(panel.dataset.panel); // the KPI's list is on another tab
     var box = $("#" + id).closest(".box"), title = $("h3", box);
     title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true });
     var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1020,7 +1042,7 @@
     var holder = box.closest(".scroll") || box, old = $("#" + id + "-more"); if (old) old.remove();
     if (items.length > LIMIT) {
       holder.after(el("button", { id: id + "-more", class: "btn secondary small more-btn", type: "button", "aria-expanded": String(Boolean(expanded[id])),
-        text: expanded[id] ? "Show fewer" : "Show all " + items.length, onclick: function () { expanded[id] = !expanded[id]; renderOverview(); } }));
+        text: expanded[id] ? "Show fewer" : "Show all " + items.length, onclick: function () { expanded[id] = !expanded[id]; renderAll(); } }));
     }
   }
   function two(first, second) { return el("td", null, [el("div", { class: "name", text: first }), el("div", { class: "sub", text: second })]); }
@@ -1058,7 +1080,7 @@
       act(ev.target, async function () {
         await api("PUT", "/orders/mark", { firm: o.firm, subOrderId: o.sub_order_id, mark: mark });
         toast(mark === "packed" ? "Marked as packed." : mark === "nostock" ? "Marked as no stock." : "Mark removed.");
-        await loadToday();
+        await loadOrdersTab();
       });
     } });
   }
@@ -1110,33 +1132,35 @@
     ]);
   }
 
+  function sumValue(list) { return list.reduce(function (n, o) { return n + (o.value || 0); }, 0); }
+  // Open orders by urgency; used by the Overview figures and the Orders tab.
+  function dueOf(r, u) {
+    var list = r.breaching.filter(function (o) { return o.urgency === u; });
+    var ready = list.filter(function (o) { return o.status === "Ready to Ship"; }).length;
+    return { list: list, value: sumValue(list),
+      note: list.length ? (list.length - ready) + " pending · " + ready + " ready for pickup" : "Nothing waiting" };
+  }
+  // Ready orders split by when they must leave; overdue ones are waiting for today's pickup too.
+  function pickupsOf(r, now) {
+    var list = r.ready.filter(function (o) { return (o.urgency === "overdue" || o.urgency === "today") === now; });
+    return { list: list, value: sumValue(list), unpriced: list.filter(function (o) { return o.value == null; }).length };
+  }
+
+  /* Overview tab: figures only. Order and return lists live on their own tabs. */
   function renderOverview() {
     renderHero();
-    var r = todayData; if (!r) return;
+    var r = overviewData; if (!r) return;
     var sum = {};
     r.rows.forEach(function (x) { Object.keys(x).forEach(function (k) { if (typeof x[k] === "number") sum[k] = (sum[k] || 0) + x[k]; }); });
     var total = function (k) { return sum[k] || 0; };
     var parts = r.date.split("-");
     var day = new Date(parts[0] + " " + parts[1] + " " + parts[2] + " 12:00:00 UTC");
     $("#ov-date").textContent = isNaN(day) ? r.date : day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-
-    var due = function (u) {
-      var list = r.breaching.filter(function (o) { return o.urgency === u; });
-      var ready = list.filter(function (o) { return o.status === "Ready to Ship"; }).length;
-      return { list: list, value: list.reduce(function (n, o) { return n + (o.value || 0); }, 0),
-        note: list.length ? (list.length - ready) + " pending \u00b7 " + ready + " ready for pickup" : "Nothing waiting" };
-    };
-    var overdue = due("overdue"), dueToday = due("today"), soon = due("soon");
-    // Ready orders split by when they must leave; overdue ones are waiting for today's pickup too.
-    var pickups = function (now) {
-      var list = r.ready.filter(function (o) { return (o.urgency === "overdue" || o.urgency === "today") === now; });
-      return { list: list, value: list.reduce(function (n, o) { return n + (o.value || 0); }, 0),
-        unpriced: list.filter(function (o) { return o.value == null; }).length };
-    };
-    var todayPickup = pickups(true), upcoming = pickups(false);
+    var overdue = dueOf(r, "overdue"), dueToday = dueOf(r, "today");
+    var todayPickup = pickupsOf(r, true), upcoming = pickupsOf(r, false);
     var late = todayPickup.list.filter(function (o) { return o.urgency === "overdue"; }).length;
     var c = r.returnCounts;
-    var note = function (base, missing) { return missing ? base + " \u00b7 " + unpriced(missing) : base; };
+    var note = function (base, missing) { return missing ? base + " · " + unpriced(missing) : base; };
     $("#ov-kpis").replaceChildren(
       kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : "", "ov-overdue"),
       kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : "", "ov-duetoday"),
@@ -1156,6 +1180,13 @@
     $("#today-undated").hidden = !total("undated");
     $("#today-undated").textContent = total("undated") + " open order(s) have no order date yet, so New orders today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
 
+  }
+
+  /* Orders tab. */
+  function renderOrders() {
+    var r = ordersData; if (!r) return;
+    var overdue = dueOf(r, "overdue"), dueToday = dueOf(r, "today"), soon = dueOf(r, "soon");
+    var todayPickup = pickupsOf(r, true), upcoming = pickupsOf(r, false);
     var kinds = { "Pending": "warn", "Ready to Ship": "ok", "Shipped": "info", "Cancelled": "muted" };
     var statusPill = function (o) { return pill(STATUS[o.status] || o.status || "\u2014", kinds[o.status] || "muted"); };
     [["overdue", overdue, "No overdue orders."], ["duetoday", dueToday, "Nothing else has to be dispatched today."]].forEach(function (x) {
@@ -1182,13 +1213,14 @@
       }, emptyRow(x[2]));
     });
 
-    $("#ov-pending-count").textContent = total("pending");
-    $("#ov-pending-value").textContent = worth(total("pendingValue"), total("pending"));
+    $("#ov-pending-count").textContent = r.pending.length;
+    $("#ov-pending-value").textContent = worth(sumValue(r.pending), r.pending.length);
     some("ov-pending", $("#ov-pending tbody"), r.pending, function (o) {
       var u = OV_URGENCY[o.urgency]; return orderRow(o, pill(u[0], u[1]));
     }, emptyRow("No pending orders."));
-    $("#ov-new-count").textContent = total("today");
-    $("#ov-new-value").textContent = worth(total("todayValue"), total("today"));
+    var placed = r.orders.filter(function (o) { return o.status !== "Cancelled"; });
+    $("#ov-new-count").textContent = r.orders.length;
+    $("#ov-new-value").textContent = worth(sumValue(placed), r.orders.length);
     some("ov-new", $("#today-orders tbody"), r.orders, function (o) { return orderRow(o, statusPill(o)); }, emptyRow("No orders placed today have been read yet."));
 
     some("ov-urgent", $("#ov-urgent"), soon.list, function (o) {
@@ -1201,6 +1233,12 @@
         pill(u[0], u[1])
       ]);
     }, emptyLine("Nothing else is breaching soon."));
+  }
+
+  /* Returns tab. */
+  function renderReturns() {
+    var r = returnsData; if (!r) return;
+    var c = r.returnCounts;
     var returnLine = function (claim) {
       return function (x) {
         var status = STATUS[x.status] || x.status || "Return";
@@ -1226,12 +1264,23 @@
     some("ov-claims", $("#ov-claims"), r.claims, returnLine(true), emptyLine("No claims yet."));
   }
 
-  async function loadToday() {
-    try {
-      var r = await api("GET", "/today");
-      todayData = r; renderOverview();
-    } catch (e) { toast(e.message, true); }
+  function renderAll() { renderOverview(); renderOrders(); renderReturns(); }
+  function stamp(name) {
+    $("#" + name + "-updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) + ".";
   }
+  /* Each tab reads the database only when it is opened or its Refresh is clicked. */
+  async function loadOverview() {
+    try { overviewData = await api("GET", "/today"); renderOverview(); } catch (e) { toast(e.message, true); }
+  }
+  async function loadOrdersTab() {
+    try { ordersData = await api("GET", "/today/orders"); renderOrders(); stamp("orders"); } catch (e) { toast(e.message, true); }
+  }
+  async function loadReturnsTab() {
+    try { returnsData = await api("GET", "/today/returns"); renderReturns(); stamp("returns"); } catch (e) { toast(e.message, true); }
+  }
+  $("#overview-refresh").addEventListener("click", function (ev) { act(ev.target, loadOverview); });
+  $("#orders-refresh").addEventListener("click", function (ev) { act(ev.target, loadOrdersTab); });
+  $("#returns-refresh").addEventListener("click", function (ev) { act(ev.target, loadReturnsTab); });
 
   /* The Packing tab: a barcode scanner types the code and presses Enter. */
   var OUTCOMES = {
@@ -1477,7 +1526,6 @@
   function refreshNow() {
     if (!token || !state) return;
     if (showing(["overview", "sync", "devices"])) refreshBrowsers();
-    if (showing(["overview"])) loadToday();
   }
   function used() { var was = idle(); lastUse = Date.now(); if (was) refreshNow(); }
   ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"].forEach(function (type) {
@@ -1491,13 +1539,12 @@
     if (idle() && !(syncing && showing(["sync"]))) return; // a running sync can still be watched
     // Every 5 s where syncs are controlled, every 15 s on the summaries.
     if (showing(["sync", "devices"]) || (showing(["overview"]) && ticks % 3 === 0)) refreshBrowsers();
-    if (showing(["overview"]) && ticks % 12 === 0) loadToday();
   }, 5000);
 
   if (token) {
     load().then(function () {
       $("#app").hidden = false;
-      var t = location.hash.slice(1); if (t && $('[data-panel="' + t + '"]')) showTab(t);
+      var t = location.hash.slice(1); showTab(t && $('[data-panel="' + t + '"]') ? t : "overview");
     }).catch(function () { lock(); });
   } else { lock(); }
 })();

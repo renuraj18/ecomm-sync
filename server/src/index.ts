@@ -30,7 +30,7 @@ import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type 
 import { prepareSheet, syncAll, syncFirm, testSheet } from "./sync.js";
 import { platformOfUrl } from "./sites.js";
 import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
-import { todaySummary } from "./today.js";
+import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
 import { markOrder, packingSummary, scanLabel } from "./marks.js";
 import { importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, skuOverview } from "./sku-master.js";
@@ -42,6 +42,8 @@ const MAX_BODY_CHARS = 1_500_000;
 const KEEP_CAPTURES_DAYS = 21;
 /** Flipkart and Amazon responses are large and read on arrival, so they are kept briefly. */
 const KEEP_OTHER_CAPTURES_DAYS = 3;
+/** The scheduled run in this UTC hour also removes old captures. */
+const CLEANUP_HOUR_UTC = 21;
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -346,7 +348,10 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       status,
     });
   }
-  if (p === "/today" && m === "GET") return json(await todaySummary(env.DB));
+  // One endpoint per admin tab, so a tab reads only what it shows.
+  if (p === "/today" && m === "GET") return json(await overviewSummary(env.DB));
+  if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
+  if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
   if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
   if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
@@ -485,11 +490,14 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
         const results = await syncAll(env, "schedule");
         for (const r of results) if ("error" in r) console.error(`Sheet sync failed for ${r.firm}: ${r.error}`);
+        // Old captures are removed once a day (the 21:00 UTC run, 2:30 AM India time), not every 15 minutes.
+        const at = new Date(event.scheduledTime);
+        if (at.getUTCHours() !== CLEANUP_HOUR_UTC || at.getUTCMinutes() >= 15) return;
         const cutoff = new Date(Date.now() - KEEP_CAPTURES_DAYS * 86_400_000).toISOString();
         const otherCutoff = new Date(Date.now() - KEEP_OTHER_CAPTURES_DAYS * 86_400_000).toISOString();
         await env.DB.prepare(
