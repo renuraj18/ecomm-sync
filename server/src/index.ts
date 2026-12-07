@@ -1,3 +1,4 @@
+import { IMAGE_HOSTS } from "./images.js";
 import ADMIN_HTML from "./admin.html";
 import {
   getExtensionSettings,
@@ -468,7 +469,7 @@ export default {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
             "content-security-policy":
-              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+              `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: ${IMAGE_HOSTS.map((h) => `https://${h}`).join(" ")}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
             "x-content-type-options": "nosniff",
             "referrer-policy": "no-referrer",
           },

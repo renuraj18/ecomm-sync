@@ -213,6 +213,23 @@ async function loadOrders(db: D1Database, firm: string, ids: string[]): Promise<
   return out;
 }
 
+/** Photos and order times are written on their own: they change nothing the sheet shows. */
+async function saveExtra(
+  db: D1Database,
+  firm: string,
+  patches: OrderPatch[],
+  field: "image" | "orderTime",
+  table: "order_images" | "order_times",
+  column: "url" | "time",
+): Promise<void> {
+  const values = [...new Map(patches.flatMap((p) => (p[field] ? [[p.subOrderId, p[field]!] as const] : [])))];
+  const save = db.prepare(`INSERT INTO ${table} (firm, sub_order_id, ${column}) VALUES (?, ?, ?)
+    ON CONFLICT (firm, sub_order_id) DO UPDATE SET ${column} = excluded.${column} WHERE ${column} <> excluded.${column}`);
+  for (let i = 0; i < values.length; i += 50) {
+    await db.batch(values.slice(i, i + 50).map(([id, value]) => save.bind(firm, id, value)));
+  }
+}
+
 /** Merges patches into stored orders. Returns how many orders changed. */
 export async function applyPatches(db: D1Database, firm: string, patches: OrderPatch[]): Promise<number> {
   if (patches.length === 0) return 0;
@@ -227,6 +244,8 @@ export async function applyPatches(db: D1Database, firm: string, patches: OrderP
   for (let i = 0; i < rows.length; i += 50) {
     await db.batch(rows.slice(i, i + 50).map((o) => upsertStatement(db, o)));
   }
+  await saveExtra(db, firm, patches, "image", "order_images", "url");
+  await saveExtra(db, firm, patches, "orderTime", "order_times", "time");
   return rows.length;
 }
 

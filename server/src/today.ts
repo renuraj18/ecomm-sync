@@ -1,3 +1,4 @@
+import { IMAGE_OF_ORDER } from "./images.js";
 import { listFirms } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 import { SITES } from "./sites.js";
@@ -59,6 +60,8 @@ export function openOrders(rows: OpenRow[], today: string) {
     .sort((a, b) => (dayNumber(a.dispatch_date) ?? last) - (dayNumber(b.dispatch_date) ?? last) || a.firm.localeCompare(b.firm));
 }
 
+const TIME_OF_ORDER = `(SELECT t.time FROM order_times t WHERE t.firm = orders.firm AND t.sub_order_id = orders.sub_order_id)`;
+
 export const IS_RETURN = "(status LIKE 'Return%' OR return_type IS NOT NULL)";
 const IS_CLAIM = "(status LIKE 'Claim%' OR claim_status IS NOT NULL OR claim_raised = 'Yes')";
 // Returns by who sent the parcel back: the courier (RTO) or the customer. Some sites don't say.
@@ -75,7 +78,8 @@ function latestReturns(db: D1Database, where: string) {
   return db
     .prepare(
       `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
-         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
+         ${IMAGE_OF_ORDER} AS image
        FROM orders WHERE ${where} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
     )
     .all<Record<string, string | number | null>>();
@@ -132,7 +136,8 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
       .all<{ firm: string; platform: string; at: string }>(),
     db
       .prepare(
-        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, ${MASTER_OF_ORDER} AS master
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
+           ${TIME_OF_ORDER} AS order_time
          FROM orders WHERE order_date = ? ORDER BY firm, platform, sub_order_id DESC LIMIT 500`,
       )
       .bind(date)
@@ -140,7 +145,8 @@ export async function todaySummary(db: D1Database, now = Date.now()) {
     db
       .prepare(
         `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, order_date, dispatch_date, breaching, ${MASTER_OF_ORDER} AS master,
-           ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at
+           ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at, ${IMAGE_OF_ORDER} AS image,
+           ${TIME_OF_ORDER} AS order_time
          FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
       )
       .all<OpenRow>(),

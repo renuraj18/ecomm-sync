@@ -1,4 +1,5 @@
-import { normalizeDate } from "./dates.js";
+import { imageUrl } from "./images.js";
+import { normalizeDate, normalizeTime } from "./dates.js";
 import { extractAmazon } from "./amazon.js";
 import { extractFlipkart } from "./flipkart.js";
 import type { OrderPatch, PricePatch } from "./types.js";
@@ -101,6 +102,7 @@ const KEYS = {
   subOrder: ["subordernum", "subordernumber", "suborderid", "suborderno", "subordercode", "suborder"],
   sku: ["suppliersku", "supplierskuid", "skuid", "sku", "productsku", "skucode", "sellersku"],
   product: ["productname", "producttitle", "catalogname", "productdisplayname", "name"],
+  image: ["image", "imageurl", "imageurls"],
   size: ["variation", "variationname", "size", "sizename", "productsize", "variant"],
   qty: ["quantity", "qty", "orderquantity", "itemquantity"],
   price: [
@@ -171,6 +173,8 @@ function flatten(obj: Record<string, unknown>, out: Fields = new Map(), depth = 
     // Meesho writes empty values as the text "None".
     if (typeof v === "string" && /^(none|null|undefined)$/i.test(v.trim())) continue;
     if (typeof v === "object") {
+      // Returns and claims give a list of photos: the first one stands for the product.
+      if (Array.isArray(v) && norm(k) === "imageurls" && typeof v[0] === "string" && !out.has("imageurls")) out.set("imageurls", v[0]);
       if (!Array.isArray(v) && depth < 3) nested.push(v as Record<string, unknown>);
       continue;
     }
@@ -277,6 +281,10 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     adOrder: adFlag(f),
     breaching: anyText(f, /breach/i),
   };
+  const image = imageUrl(pick(f, KEYS.image));
+  if (image) patch.image = image;
+  const time = patch.orderDate ? normalizeTime(pick(f, KEYS.orderDate)) : null;
+  if (time) patch.orderTime = time;
   const rawStatus = str(pick(f, KEYS.status));
 
   if (page.kind === "orders") {

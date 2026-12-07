@@ -84,6 +84,7 @@ export function firmForAccount(account: string, firms: string[]): string | null 
 
 interface Listed {
   platform: string;
+  image?: string | null;
   firm: string;
   sku: string;
   product: string | null;
@@ -134,11 +135,13 @@ export async function skuOverview(db: D1Database) {
          FROM orders WHERE price > 0 AND TRIM(COALESCE(sku, '')) <> ''
        )
        SELECT s.platform, s.firm, s.sku, s.product, s.orders,
-         ROUND(COALESCE(p.price, ${INVENTORY_PRICE("s")}), 2) AS price, m.master_code AS master
+         ROUND(COALESCE(p.price, ${INVENTORY_PRICE("s")}), 2) AS price, m.master_code AS master,
+         (SELECT i.url FROM orders o JOIN order_images i ON i.firm = o.firm AND i.sub_order_id = o.sub_order_id
+           WHERE o.platform = s.platform AND o.firm = s.firm AND TRIM(o.sku) = s.sku COLLATE NOCASE LIMIT 1) AS image
        FROM seen s LEFT JOIN sku_map m ON m.platform = s.platform AND m.firm = s.firm AND m.sku = s.sku
        LEFT JOIN priced p ON p.n = 1 AND p.platform = s.platform AND p.firm = s.firm AND p.sku = s.sku COLLATE NOCASE
        UNION ALL
-       SELECT m.platform, m.firm, m.sku, NULL, 0, ${INVENTORY_PRICE("m")}, m.master_code FROM sku_map m
+       SELECT m.platform, m.firm, m.sku, NULL, 0, ${INVENTORY_PRICE("m")}, m.master_code, NULL FROM sku_map m
        WHERE NOT EXISTS (SELECT 1 FROM seen s WHERE s.platform = m.platform AND s.firm = m.firm AND s.sku = m.sku COLLATE NOCASE)
        ORDER BY orders DESC, sku`,
     ).all<Listed>(),

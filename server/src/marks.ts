@@ -1,4 +1,5 @@
 import { UserError } from "./errors.js";
+import { IMAGE_OF_ORDER } from "./images.js";
 
 /**
  * Staff marks on orders: packed, or no stock. They live only in this app:
@@ -44,6 +45,7 @@ export interface Scanned {
   dispatch_date: string | null;
   mark: string | null;
   marked_at: string | null;
+  image?: string | null;
 }
 
 export type Outcome = "packed" | "already" | "cancelled" | "closed" | "unknown" | "choose";
@@ -71,7 +73,8 @@ export function judge(lines: Scanned[], byTracking: boolean): { outcome: Outcome
 }
 
 const FIND = `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, awb, courier, dispatch_date,
-  ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at FROM orders`;
+  ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at,
+  ${IMAGE_OF_ORDER} AS image FROM orders`;
 
 /** Orders that still have to leave: how many are packed. */
 async function packingCounts(db: D1Database) {

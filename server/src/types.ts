@@ -18,6 +18,8 @@ export interface OrderPatch {
   qty?: number | null;
   price?: number | null;
   orderDate?: string | null;
+  /** HH:MM, India; kept apart from the order (order_times). */
+  orderTime?: string | null;
   dispatchDate?: string | null;
   status?: string | null;
   courier?: string | null;
@@ -31,6 +33,8 @@ export interface OrderPatch {
   claimRaised?: string | null;
   claimStatus?: string | null;
   claimDate?: string | null;
+  /** Product photo link; kept apart from the order (order_images). */
+  image?: string | null;
 }
 
 export interface PricePatch {

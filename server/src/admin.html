@@ -66,7 +66,7 @@
   .scanresult h3 { margin: 0 0 8px; font-size: 26px; }
   .scanresult .item { margin-top: 8px; color: var(--fg); }
   .scanresult .item b { font-size: 18px; }
-  td.skuproduct { min-width: 220px; font-size: 12.5px; color: var(--muted); }
+  td.skuproduct { min-width: 180px; font-size: 12.5px; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
@@ -98,7 +98,7 @@
   .ov2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; font-variant-numeric: tabular-nums; }
   .ov2 .pill, .ov2 .box code { white-space: nowrap; }
   .ov2 table.orders { min-width: 880px; }
-  .ov2 table.orders td:first-child { min-width: 220px; }
+  .ov2 table.orders td:first-child { min-width: 290px; }
   .ov2 h2, .ov2 h3, .ov2 p { margin: 0; }
   .ov2 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; background: var(--hero); color: #fff; border-radius: 18px; padding: 24px 24px 72px; }
   .ov2 .hero h2 { font-size: 28px; line-height: 1.25; }
@@ -162,6 +162,20 @@
   .ov2 .more-btn { min-height: 40px; margin-top: 8px; }
   .pill.info { background: var(--info-bg); color: var(--info); }
   @media (max-width: 560px) { .ov2 .hero { padding: 18px 16px 68px; } .ov2 .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 8px; } .ov2 .box { padding: 14px; } }
+  /* Product photos. */
+  .thumb { flex: none; width: 56px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--code); cursor: zoom-in; display: inline-block; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb.none { cursor: default; }
+  .thumb.large { width: 200px; height: 200px; }
+  .withphoto { display: flex; align-items: center; gap: 10px; }
+  .withphoto > div { min-width: 0; }
+  #sku-table .withphoto { min-width: 230px; }
+  .scanresult .item.withphoto { align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .scanresult .item.withphoto > div { flex: 1 1 220px; }
+  #photo { border: 0; padding: 12px; border-radius: 14px; background: var(--panel); color: var(--fg); max-width: min(92vw, 640px); cursor: zoom-out; }
+  #photo::backdrop { background: rgba(0, 0, 0, .7); }
+  #photo img { display: block; max-width: 100%; max-height: 76vh; margin: 0 auto; border-radius: 8px; }
+  #photo p { margin: 8px 0 0; font-size: 13px; }
   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
 </style>
 </head>
@@ -530,6 +544,7 @@
 </div>
 
 <div class="toast" id="toast" hidden role="status"></div>
+<dialog id="photo" aria-label="Product photo"><img alt="" referrerpolicy="no-referrer"><p></p></dialog>
 
 <script>
 (function () {
@@ -553,6 +568,35 @@
     return n;
   }
   function pill(text, kind) { return el("span", { class: "pill " + kind, text: text }); }
+
+  /* Product photos, loaded from the seller sites' image servers at the size shown. */
+  function sized(url, px) {
+    var base = url.split("?")[0];
+    if (url.indexOf("//images.meesho.com/") > 0) return base + "?width=" + px;
+    if (url.indexOf("//img.fkcdn.com/image/") > 0) return url.replace(/\/image\/(?!\d+\/\d+\/)/, "/image/" + px + "/" + px + "/");
+    if (url.indexOf("//m.media-amazon.com/") > 0) return base.replace(/(\._[^/]*_)?(\.\w+)$/, "._SL" + px + "_$2");
+    return url;
+  }
+  // The smaller size first; the link as the site gave it if that fails.
+  function showPhoto(img, url, px, failed) {
+    img.onerror = function () { img.onerror = failed; img.src = url; };
+    img.src = sized(url, px);
+  }
+  function thumb(url, name, large) {
+    var cls = "thumb" + (large ? " large" : "");
+    if (!url) return el("span", { class: cls + " none", title: "No photo yet" });
+    var img = el("img", { alt: "", loading: large ? "eager" : "lazy", referrerpolicy: "no-referrer" });
+    var button = el("button", { class: cls, type: "button", "aria-label": "Show photo of " + name, onclick: function () {
+      var box = $("#photo"), big = $("img", box);
+      big.removeAttribute("src"); showPhoto(big, url, 600, null); big.alt = name; $("p", box).textContent = name;
+      box.showModal();
+    } }, [img]);
+    showPhoto(img, url, large ? 416 : 128, function () { button.replaceWith(el("span", { class: cls + " none", title: "Photo did not load" })); });
+    return button;
+  }
+  $("#photo").addEventListener("click", function () { this.close(); });
+  // The scanner types into the code box, so the cursor goes back there.
+  $("#photo").addEventListener("close", function () { if (!$("[data-panel=packing]").hidden) $("#scan-code").focus(); });
   function when(iso) {
     if (!iso) return "—";
     var d = new Date(iso);
@@ -981,12 +1025,15 @@
   }
   function two(first, second) { return el("td", null, [el("div", { class: "name", text: first }), el("div", { class: "sub", text: second })]); }
   function orderRow(o, mark) {
+    var name = o.product || o.sku || "Unnamed product";
+    var first = two(name, [o.sku, o.size, o.master ? "Master " + o.master : null].filter(Boolean).join(" \u00b7 ") || "\u2014");
+    first.replaceChildren(el("div", { class: "withphoto" }, [thumb(o.image, name), el("div", null, Array.prototype.slice.call(first.childNodes))]));
     return el("tr", null, [
-      two(o.product || o.sku || "Unnamed product", [o.sku, o.size, o.master ? "Master " + o.master : null].filter(Boolean).join(" \u00b7 ") || "\u2014"),
+      first,
       two(o.firm, o.platform), el("td", null, [el("code", { text: o.sub_order_id })]),
       el("td", { class: "num", text: o.qty == null ? "\u2014" : String(o.qty) }),
       el("td", { class: "num name", text: o.value == null ? "\u2014" : money(o.value) }),
-      el("td", { class: "nowrap", text: dayMonth(o.order_date) }), el("td", { class: "nowrap", text: dayMonth(o.dispatch_date) }),
+      el("td", { class: "nowrap" }, [document.createTextNode(dayMonth(o.order_date)), o.order_time ? el("strong", { text: " " + o.order_time }) : null]), el("td", { class: "nowrap", text: dayMonth(o.dispatch_date) }),
       el("td", null, [mark])
     ]);
   }
@@ -1148,6 +1195,7 @@
       var u = OV_URGENCY[o.urgency], d = dayMonth(o.dispatch_date).split(" ");
       return el("div", { class: "line" }, [
         el("div", { class: "datebox " + u[1] }, [el("b", { text: o.dispatch_date ? d[0] : "?" }), document.createTextNode(d[1] || "no date")]),
+        thumb(o.image, o.product || o.sku || "Unnamed product"),
         el("div", null, [el("div", { class: "name", text: o.product || o.sku || "Unnamed product" }),
           el("div", { class: "sub", text: [o.firm, o.platform, STATUS[o.status] || o.status, o.value == null ? null : money(o.value)].filter(Boolean).join(" \u00b7 ") })]),
         pill(u[0], u[1])
@@ -1161,6 +1209,7 @@
         var what = claim ? "Claim created " + (x.claim_date ? x.claim_date.replace(/-/g, " ") : "(date not read yet)")
           : (/\((?!RTO\))(.*)\)$/.exec(x.return_type || "") || [])[1];
         return el("div", { class: "line" }, [
+          thumb(x.image, x.product || x.sku || "Unnamed product"),
           el("div", null, [el("div", { class: "name", text: x.product || x.sku || "Unnamed product" }),
             el("div", { class: "sub", text: [x.firm, x.platform, what].filter(Boolean).join(" \u00b7 ") })]),
           pill(status, kind)
@@ -1204,9 +1253,10 @@
     var help = { unknown: "No order has " + r.code + ". Sync the extension, then scan again.", choose: "This order number covers more than one parcel.", closed: "Check the status below before sending this parcel." }[r.outcome];
     box.className = "scanresult " + o[1]; box.hidden = false;
     box.replaceChildren.apply(box, [el("h3", { text: o[0] }), help ? el("div", { text: help }) : null].concat(r.orders.map(function (x) {
-      return el("div", { class: "item" }, [el("b", { text: [x.sku || "No SKU", x.size, "Qty " + (x.qty || 1)].filter(Boolean).join(" \u00b7 ") }),
+      return el("div", { class: "item withphoto" }, [thumb(x.image, x.product || x.sku || "Unnamed product", true), el("div", null, [
+        el("b", { text: [x.sku || "No SKU", x.size, "Qty " + (x.qty || 1)].filter(Boolean).join(" \u00b7 ") }),
         el("div", { text: x.product || "Unnamed product" }),
-        el("div", { class: "sub", text: [x.firm, x.platform, x.sub_order_id, STATUS[x.status] || x.status, r.outcome === "already" ? "packed " + when(x.marked_at) : null].filter(Boolean).join(" \u00b7 ") })]);
+        el("div", { class: "sub", text: [x.firm, x.platform, x.sub_order_id, STATUS[x.status] || x.status, r.outcome === "already" ? "packed " + when(x.marked_at) : null].filter(Boolean).join(" \u00b7 ") })])]);
     })).filter(Boolean));
     var first = r.orders[0], tb = $("#scan-log tbody");
     var line = el("tr", null, [el("td", { class: "nowrap", text: when(new Date().toISOString()) }),
@@ -1341,7 +1391,7 @@
       input.addEventListener("change", function () { act(input, function () { return mapTo([s], input.value.trim()).catch(function (e) { input.value = s.master || ""; throw e; }); }); });
       ticked.push({ box: box, sku: s });
       tb.append(el("tr", null, [
-        el("td", null, [box]), el("td", null, [el("code", { text: s.sku })]),
+        el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("code", { text: s.sku })])]),
         el("td", { class: "num", text: s.price == null ? "\u2014" : "\u20b9" + s.price.toLocaleString("en-IN") }),
         el("td", null, [input, s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null]),
         two(s.firm, s.platform), el("td", { class: "num", text: String(s.orders) }), el("td", { class: "skuproduct", text: s.product || "\u2014" })
