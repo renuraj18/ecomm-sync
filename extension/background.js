@@ -422,6 +422,35 @@ function takeCapture(msg, tabId) {
   else if (reading.held.length < 60) reading.held.push(msg);
 }
 
+/**
+ * Amazon's order page holds the tracking number a label carries, and the order list does not.
+ * Asks the open Amazon page for the page of each open order that has no tracking number yet.
+ * The answers are kept like any other read; a refusal stops the rest.
+ */
+async function readAmazonTracking(tabId, pagesDone) {
+  let ids = [];
+  try {
+    ({ ids } = await serverFetch("/api/amazon/needs-tracking"));
+  } catch (e) {
+    console.warn(`Amazon tracking numbers: ${e.message}`);
+    return;
+  }
+  let got = 0;
+  for (const id of ids) {
+    checkStop();
+    const r = await repeatInTab(tabId, { path: "/orders-api/order", patch: { id }, waitMs: 12_000 });
+    if (!r.ok) {
+      console.warn(`Amazon order ${id}: ${r.error}`);
+      if (r.refused) break;
+      continue;
+    }
+    await addCapture({ pageUrl: `https://sellercentral.amazon.in/orders-v3/order/${id}`, apiUrl: r.urls[0], text: r.texts[0] });
+    got++;
+    await wait(1000);
+  }
+  if (ids.length) pagesDone.push(`Amazon: tracking numbers (${got} of ${ids.length})`);
+}
+
 /** Reads the first screen of a platform's pages for this kind of sync, in a tab of its own that is closed afterwards. */
 async function readPlatform(platform, config, pagesDone, mode) {
   const pages = mode === "full" ? platform.pages : platform.pages.filter((p) => p.recent);
@@ -511,6 +540,7 @@ async function readPlatform(platform, config, pagesDone, mode) {
       await wait(1500); // a pause between pages keeps the computer responsive
     }
     await wait(2000);
+    if (platform.id === "amazon" && direct) await readAmazonTracking(tabId, pagesDone);
   } finally {
     reading = null;
     await closeSyncTab(tabId);
@@ -809,8 +839,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return false;
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "auto-sync") runSync("schedule", "auto");
+/** Quiet hours in IST, as set on the admin page. The window may run past midnight. */
+function inQuietHours(nowMs, from, to) {
+  if (from == null || to == null || from === to) return false;
+  const hour = new Date(nowMs + 330 * 60_000).getUTCHours();
+  return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+}
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === "auto-sync") {
+    const { config } = await getState();
+    if (config && inQuietHours(Date.now(), config.quietFromHour, config.quietToHour)) return;
+    runSync("schedule", "auto");
+  }
   if (alarm.name === "check-in") checkIn();
 });
 

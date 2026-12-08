@@ -1,5 +1,17 @@
 import type { OrderPatch } from "./types.js";
 
+/** Amazon orders still to ship that have no tracking number yet; the extension reads each one's order page. */
+export async function amazonNeedingTracking(db: D1Database, firm: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT sub_order_id FROM orders WHERE firm = ? AND platform = 'Amazon' AND status IN ('Pending', 'Ready to Ship')
+         AND (awb IS NULL OR awb = '') ORDER BY order_date DESC LIMIT 200`,
+    )
+    .bind(firm)
+    .all<{ sub_order_id: string }>();
+  return results.map((r) => r.sub_order_id);
+}
+
 /**
  * Keeps whether Meesho's shipping label is downloaded for each order, as its
  * Ready to Ship tab shows it. Only that flag is refreshed; the order is left alone.

@@ -151,9 +151,9 @@ export async function overviewSummary(db: D1Database, now = Date.now()) {
            SUM(${NEW_TODAY} AND (price IS NULL OR price <= 0)) AS todayUnpriced,
            SUM(status = 'Pending' AND (price IS NULL OR price <= 0)) AS pendingUnpriced,
            SUM(status = 'Ready to Ship' AND (price IS NULL OR price <= 0)) AS readyUnpriced,
-           SUM(status = 'Cancelled' AND updated_at >= ?2) AS cancelled,
-           SUM(CASE WHEN status = 'Cancelled' AND updated_at >= ?2 THEN ${VALUE} END) AS cancelledValue,
-           SUM(status = 'Cancelled' AND updated_at >= ?2 AND (price IS NULL OR price <= 0)) AS cancelledUnpriced
+           SUM(status = 'Cancelled' AND cancelled_at >= ?2) AS cancelled,
+           SUM(CASE WHEN status = 'Cancelled' AND cancelled_at >= ?2 THEN ${VALUE} END) AS cancelledValue,
+           SUM(status = 'Cancelled' AND cancelled_at >= ?2 AND (price IS NULL OR price <= 0)) AS cancelledUnpriced
          FROM orders GROUP BY firm, platform`,
       )
       .bind(date, cancelledSince(now))
@@ -272,7 +272,7 @@ export async function ordersSummary(db: D1Database, now = Date.now()) {
       .prepare(
         `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, awb, updated_at, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
            ${TIME_OF_ORDER} AS order_time
-         FROM orders WHERE status = 'Cancelled' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 300`,
+         FROM orders WHERE status = 'Cancelled' AND cancelled_at >= ? ORDER BY cancelled_at DESC LIMIT 300`,
       )
       .bind(cancelledSince(now))
       .all<Record<string, string | number | null>>(),

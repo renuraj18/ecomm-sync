@@ -37,7 +37,7 @@ import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart
 import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
 import { findLabel, markOrder, packingSummary, scanLabel } from "./marks.js";
-import { saveLabelFlags } from "./labels.js";
+import { amazonNeedingTracking, saveLabelFlags } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
 } from "./sku-master.js";
@@ -157,6 +157,8 @@ async function browsersOverview(env: Env) {
   const problems = findProblems({
     now: Date.now(),
     autoSyncMinutes: settings.autoSyncMinutes,
+    quietFromHour: settings.quietFromHour,
+    quietToHour: settings.quietToHour,
     latestExtensionVersion: EXTENSION_VERSION,
     browsers: browsers.devices,
     firms,
@@ -328,6 +330,9 @@ async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Res
   if (url.pathname === "/api/capture" && req.method === "POST") return handleCapture(req, env, device);
   if (url.pathname === "/api/sync" && req.method === "POST") return json(await syncFirm(env, device.firm, "extension"));
   if (url.pathname === "/api/status" && req.method === "GET") return json(await firmStatus(env, device.firm));
+  if (url.pathname === "/api/amazon/needs-tracking" && req.method === "GET") {
+    return json({ ids: await amazonNeedingTracking(env.DB, device.firm) });
+  }
   return fail(404, "Not found.");
 }
 

@@ -77,7 +77,8 @@ export function completeLists(parts: ReadyPart[]): Map<OrderRow["platform"], str
 export async function markLeftReady(db: D1Database, firm: string, platform: string, ids: string[]): Promise<number> {
   const res = await db
     .prepare(
-      `UPDATE orders SET status = 'Shipped', status_rank = 3, breaching = 0, dirty = 1, updated_at = ?
+      // Rank 2, not 3: a provisional Shipped that a later Ready to Ship read can still move back.
+      `UPDATE orders SET status = 'Shipped', status_rank = 2, breaching = 0, dirty = 1, updated_at = ?
        WHERE firm = ? AND platform = ? AND status = 'Ready to Ship'
          AND sub_order_id NOT IN (SELECT value FROM json_each(?))`,
     )

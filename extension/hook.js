@@ -103,6 +103,8 @@
   const SEARCH = "/api/services/catalogManagement/fetchV2SearchResults";
   const AMAZON_ORDERS = "/orders-api/search";
   const AMAZON_LISTS = ["unshipped", "shipped", "canceled"];
+  // One order's page data: the tracking number a label carries. Asked for by id, never learned from a page.
+  const AMAZON_DETAIL = "/orders-api/order";
   // Flipkart serves everything from one address: only this query on it is ever repeated.
   const FK_API = "/orchestrator/graphql";
   const FK_QUERY = "GetShipmentListByOrderId";
@@ -110,7 +112,7 @@
   // The only calls ever repeated on each site, and the only values that may be changed.
   const REPEATABLE = {
     meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"] },
-    amazon: { [AMAZON_ORDERS]: ["orderStatus"] },
+    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [] },
     flipkart: { [FK_API]: ["status"] },
   }[site];
   const MAX_PAGES = 100;
@@ -208,9 +210,22 @@
     return { ok: false, error: "the list did not end" };
   }
 
+  /** One order's page data, asked for by its id with the headers of the page's own order list. */
+  async function repeatAmazonDetail(id, waitMs) {
+    if (!/^\d{3}-\d{7}-\d{7}$/.test(String(id))) return { ok: false, error: "not an order id" };
+    for (const end = Date.now() + (Number(waitMs) || 0); !templates[AMAZON_ORDERS] && Date.now() < end; ) await sleep(250);
+    const own = templates[AMAZON_ORDERS];
+    if (!own) return { ok: false, error: "the page has not made this request" };
+    const url = new URL(`${AMAZON_DETAIL}/${id}`, location.origin).href;
+    const { parsed, error } = await send(url, "GET", own.headers, undefined);
+    if (error) return { ok: false, refused: true, error };
+    return { ok: true, texts: [JSON.stringify(redact(parsed, 0))], urls: [url] };
+  }
+
   /** Sends the remembered request with the changes asked for, following the order list's cursor when all of it is wanted. */
   async function repeat({ path, patch, all, waitMs }) {
     if (!Object.hasOwn(REPEATABLE, path)) return { ok: false, error: "not allowed" };
+    if (site === "amazon" && path === AMAZON_DETAIL) return repeatAmazonDetail(patch && patch.id, waitMs);
     // The page may still be making its first request.
     for (const end = Date.now() + (Number(waitMs) || 0); !templates[path] && Date.now() < end; ) await sleep(250);
     const own = templates[path];

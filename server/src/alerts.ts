@@ -1,4 +1,5 @@
 /** What needs attention, shown at the top of the admin Overview. */
+import { inQuietHours } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 import { reopenDays, type ClaimRow } from "./today.js";
 
@@ -12,6 +13,8 @@ export interface Problem {
 export interface AlertInput {
   now: number;
   autoSyncMinutes: number;
+  quietFromHour?: number | null;
+  quietToHour?: number | null;
   latestExtensionVersion: string;
   browsers: {
     firm: string;
@@ -52,7 +55,8 @@ export function findProblems(i: AlertInput): Problem[] {
     }
   }
 
-  if (i.autoSyncMinutes > 0) {
+  // Automatic syncs are paused in quiet hours, so old data is expected then.
+  if (i.autoSyncMinutes > 0 && !inQuietHours(i.now, i.quietFromHour, i.quietToHour)) {
     const limit = Math.max(MIN_STALE_MINUTES, i.autoSyncMinutes * 3) * 60_000;
     for (const f of i.firms.filter((x) => x.active)) {
       const sites = ["Meesho", ...(f.flipkartAccount ? ["Flipkart"] : []), ...(f.amazonAccount ? ["Amazon"] : [])];

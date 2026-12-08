@@ -9,6 +9,14 @@ const HEADER = [
 ];
 
 describe("mergeOrder", () => {
+  it("lets a Ready to Ship read move a provisional Shipped back, but not a real one", () => {
+    let o = emptyOrder("Shanthi Boutique", "Y_1");
+    o = mergeOrder(o, { subOrderId: "Y_1", status: "Ready to Ship" }).row;
+    o = { ...o, status: "Shipped", statusRank: 2 }; // as markLeftReady leaves it
+    expect(mergeOrder(o, { subOrderId: "Y_1", status: "Ready to Ship" }).row.status).toBe("Ready to Ship");
+    const real = { ...o, status: "Shipped", statusRank: 3 };
+    expect(mergeOrder(real, { subOrderId: "Y_1", status: "Ready to Ship" }).row.status).toBe("Shipped");
+  });
   it("moves status forward only", () => {
     let o = emptyOrder("Key2Global", "X_1");
     o = mergeOrder(o, { subOrderId: "X_1", status: "Shipped", courier: "Valmo" }).row;

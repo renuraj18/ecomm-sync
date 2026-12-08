@@ -169,7 +169,8 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
          customer_return_charge = excluded.customer_return_charge,
          claim_raised = excluded.claim_raised, claim_status = excluded.claim_status,
          claim_date = excluded.claim_date,
-         dirty = 1, updated_at = excluded.updated_at`,
+         dirty = 1, updated_at = excluded.updated_at,
+         cancelled_at = CASE WHEN excluded.status = 'Cancelled' THEN COALESCE(orders.cancelled_at, excluded.updated_at) ELSE NULL END`,
     )
     .bind(
       o.firm,

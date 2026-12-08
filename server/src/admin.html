@@ -310,6 +310,11 @@
   .ov2 .big { font-size: 28px; font-weight: 700; line-height: 1.2; }
   .ov2 .big.warn { color: var(--warn); }
   .ov2 .big.ok { color: var(--ok); }
+  .countlink { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: right; display: block; margin-left: auto; text-decoration: underline dotted; text-underline-offset: 4px; }
+  .countlink:hover, .countlink:focus-visible { text-decoration: underline; }
+  .countlink.warn { color: var(--warn); }
+  .countlink.ok { color: var(--ok); }
+  .countlink.bad { color: var(--bad, #c0392b); }
   .ov2 .big.bad { color: var(--bad); }
   .ov2 .firm td .sub { font-size: 14px; }
   .ov2 .platform { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -517,6 +522,7 @@
       <div class="ov2">
       <div class="tabbar"><div><h2>Returns and claims</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="returns-updated"></span></p></div>
         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
+      <div class="kpis" id="ret-kpis"></div>
       <section class="box">
         <div class="boxhead"><div><h3>Returns coming this week</h3><p class="hint" id="ret-upcoming-note"></p></div>
           <div class="legend"><span><i class="cust"></i>Customer</span><span><i class="returned"></i>Courier (RTO)</span><span><i class="unknown"></i>Not said</span></div></div>
@@ -826,6 +832,8 @@
             <label>Automatic full sync every (hours, 0 = never)
               <input id="ext-full-hours" type="number" min="0" max="720" step="1" required>
             </label>
+            <label>Quiet hours: no automatic sync from (IST hour, blank = off) <input id="ext-quiet-from" type="number" min="0" max="23" step="1"></label>
+            <label>Quiet hours: automatic sync resumes at (IST hour) <input id="ext-quiet-to" type="number" min="0" max="23" step="1"></label>
             <label>Wait on first-screen pages (seconds) <input id="ext-first" type="number" min="3" max="60" step="1" required></label>
             <label>Price lookups per sync (0 = off) <input id="ext-price-max" type="number" min="0" max="100" step="1" required></label>
             <label>Wait on each price search (seconds) <input id="ext-price-wait" type="number" min="3" max="60" step="1" required></label>
@@ -1124,6 +1132,8 @@
     var x = state.extension;
     $("#ext-minutes").value = x.autoSyncMinutes; $("#ext-wait").value = x.pageWaitSeconds; $("#ext-scroll").value = x.scrollPages ? "1" : "0";
     $("#ext-full-hours").value = x.fullSyncEveryHours;
+    $("#ext-quiet-from").value = x.quietFromHour == null ? "" : x.quietFromHour;
+    $("#ext-quiet-to").value = x.quietToHour == null ? "" : x.quietToHour;
     $("#ext-first").value = x.firstScreenSeconds; $("#ext-price-max").value = x.priceLookupsPerSync;
     $("#ext-price-wait").value = x.priceWaitSeconds; $("#ext-price-retry").value = x.priceRetryHours;
     var pages = $("#pages"); pages.replaceChildren();
@@ -1347,6 +1357,8 @@
       await api("PUT", "/settings", { extension: {
         autoSyncMinutes: Number($("#ext-minutes").value), pageWaitSeconds: Number($("#ext-wait").value),
         scrollPages: $("#ext-scroll").value === "1", fullSyncEveryHours: Number($("#ext-full-hours").value),
+        quietFromHour: $("#ext-quiet-from").value === "" ? null : Number($("#ext-quiet-from").value),
+        quietToHour: $("#ext-quiet-to").value === "" ? null : Number($("#ext-quiet-to").value),
         firstScreenSeconds: Number($("#ext-first").value), priceLookupsPerSync: Number($("#ext-price-max").value),
         priceWaitSeconds: Number($("#ext-price-wait").value), priceRetryHours: Number($("#ext-price-retry").value), pages: pages } });
       toast("Settings saved. Browsers pick them up within about 30 seconds."); await load();
@@ -1377,8 +1389,15 @@
   function worth(value, count) { return count && !value ? "No price yet" : money(value); }
   function unpriced(n) { return n ? n + " without a price" : ""; }
   function dayMonth(s) { return s ? s.slice(0, 6).replace("-", " ") : "\u2014"; }
+  // Same rule as the server and the extension: the window is in IST and may run past midnight.
+  function inQuietHours(nowMs, from, to) {
+    if (from == null || to == null || from === to) return false;
+    var hour = new Date(nowMs + 330 * 60000).getUTCHours();
+    return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+  }
   function staleData(iso) {
     var auto = state && state.extension ? state.extension.autoSyncMinutes : 0;
+    if (state && state.extension && inQuietHours(Date.now(), state.extension.quietFromHour, state.extension.quietToHour)) return false;
     return !iso || Date.now() - new Date(iso).getTime() > Math.max(120, 3 * auto) * 60000;
   }
 
@@ -1486,9 +1505,12 @@
   function firmCard(name, rows, overdue, open) {
     var firm = state && state.firms.find(function (f) { return f.name === name; });
     var sum = function (k) { return rows.reduce(function (n, x) { return n + x[k]; }, 0); };
-    var figure = function (count, value, kind) {
-      return el("td", { class: "num" }, [el("span", { class: "big " + (count ? kind : ""), text: String(count) }),
-        el("div", { class: "sub", text: count ? worth(value, count) : "" })]);
+    // With go, a non-zero count is a button that opens those orders on the Orders tab.
+    var figure = function (count, value, kind, go) {
+      var big = go && count
+        ? el("button", { type: "button", class: "big countlink " + kind, title: "Show these orders", onclick: go, text: String(count) })
+        : el("span", { class: "big " + (count ? kind : ""), text: String(count) });
+      return el("td", { class: "num" }, [big, el("div", { class: "sub", text: count ? worth(value, count) : "" })]);
     };
     return el("section", { class: "box firm" }, [
       el("div", { class: "boxhead" }, [el("h3", { text: name + (firm && !firm.active ? " (paused)" : "") }),
@@ -1499,16 +1521,27 @@
           var here = function (o) { return o.firm === x.firm && o.platform === x.platform; };
           var late = overdue.filter(here), mine = open.filter(here);
           var done = mine.filter(function (o) { return o.mark === "packed"; }), toPack = mine.filter(function (o) { return o.mark !== "packed"; });
+          // Each figure opens the Orders stage that holds the same orders, for this firm and marketplace.
+          var go = function (stage, mark) { return function () { openOrders(stage, x.firm, x.platform, mark); }; };
           return el("tr", null, [
             el("td", null, [el("span", { class: "platform" }, [el("span", { class: "mark " + x.platform, "aria-hidden": "true", text: x.platform.charAt(0) }), document.createTextNode(x.platform)])]),
-            figure(x.today, x.todayValue, ""), figure(x.pending, x.pendingValue, "warn"), figure(late.length, sumValue(late), "bad"),
-            figure(x.ready, x.readyValue, "ok"), figure(toPack.length, sumValue(toPack), "warn"), figure(done.length, sumValue(done), "ok"), figure(x.cancelled, x.cancelledValue, ""),
+            figure(x.today, x.todayValue, "", go("new")), figure(x.pending, x.pendingValue, "warn", go("all")), figure(late.length, sumValue(late), "bad", go("overdue")),
+            figure(x.ready, x.readyValue, "ok", go("pickup")), figure(toPack.length, sumValue(toPack), "warn", go("all", "unpacked")), figure(done.length, sumValue(done), "ok", go("all", "packed")), figure(x.cancelled, x.cancelledValue, "", go("cancelled")),
             el("td", null, [staleData(x.lastDataAt) ? pill(x.lastDataAt ? when(x.lastDataAt) : "No data yet", "warn") : el("span", { class: "sub", text: when(x.lastDataAt) })])
           ]);
         }))
       ])]),
       el("div", { class: "foot" }, [el("span", { text: "Today: " + worth(sum("todayValue"), sum("today")) })])
     ]);
+  }
+
+  /** Opens the Orders tab on one stage, for one firm and marketplace, with an optional packing mark. */
+  function openOrders(stage, firm, platform, mark) {
+    ordersView = { stage: stage, show: "", all: false, mark: mark || "", kind: "", firm: firm || "", platform: platform || "" };
+    $("#orders-search").value = "";
+    $("#orders-platform").value = platform || "";
+    showTab("orders");
+    renderOrders();
   }
 
   function sumValue(list) { return list.reduce(function (n, o) { return n + (o.value || 0); }, 0); }
@@ -1558,9 +1591,10 @@
       kpi("Returns", c.rto.inTransit + c.customer.inTransit, null, "In transit \u00b7 " + (c.rto.delivered + c.customer.delivered) + " delivered", "", "ov-rto",
         el("span", { class: "partners" }, [["RTO", c.rto], ["Customer", c.customer]].map(function (x) {
           return el("span", null, [document.createTextNode(x[0]), el("strong", { text: String(x[1].inTransit) })]);
-        }))),
-      kpi("Open claims", c.claimsOpen, null, "Waiting for a decision", "", "ov-claims")
+        })))
     );
+    // The claims tile lives on the Returns tab, beside the claims list it opens.
+    $("#ret-kpis").replaceChildren(kpi("Open claims", c.claimsOpen, null, "Waiting for a decision", "", "ov-claims"));
 
     var unlisted = r.breaching.filter(function (o) { return o.urgency === "check"; }).length;
     $("#ov-check").hidden = !unlisted;

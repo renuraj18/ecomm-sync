@@ -192,6 +192,15 @@ function hasSubOrder(obj: Record<string, unknown>): boolean {
   );
 }
 
+/**
+ * Meesho's label flag can sit on the shipment group and on each sub-order. A label
+ * is downloaded only when every flag says so, so one "not downloaded" wins.
+ */
+function keepNotDownloaded(merged: Fields, ...parts: Fields[]): void {
+  const flags = parts.map((p) => p.get("labeldownloaded")).filter((v): v is boolean => typeof v === "boolean");
+  if (flags.length) merged.set("labeldownloaded", flags.every(Boolean));
+}
+
 /** Collects order-line objects, each with the scalar fields of the objects around it. */
 function collect(node: unknown, ctx: Fields, out: Fields[], depth = 0): void {
   if (depth > 12 || node === null || typeof node !== "object") return;
@@ -202,6 +211,7 @@ function collect(node: unknown, ctx: Fields, out: Fields[], depth = 0): void {
   const obj = node as Record<string, unknown>;
   const own = flatten(obj);
   const merged: Fields = new Map([...ctx, ...own]);
+  keepNotDownloaded(merged, ctx, own);
   if (hasSubOrder(obj)) out.push(merged);
   for (const v of Object.values(obj)) {
     if (v && typeof v === "object") collect(v, merged, out, depth + 1);
@@ -214,7 +224,10 @@ function dedupeById(lines: Fields[]): Fields[] {
   for (const f of lines) {
     const id = str(pick(f, KEYS.subOrder));
     if (!id) continue;
-    byId.set(id, new Map([...(byId.get(id) ?? []), ...f]));
+    const prev = byId.get(id) ?? new Map<string, Scalar>();
+    const merged: Fields = new Map([...prev, ...f]);
+    keepNotDownloaded(merged, prev, f);
+    byId.set(id, merged);
   }
   return [...byId.values()];
 }
