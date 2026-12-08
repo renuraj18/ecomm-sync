@@ -137,7 +137,7 @@ function splitOpen(rows: OpenRow[], date: string) {
  */
 export async function overviewSummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
-  const [{ results: counts }, { results: seen }, { results: openRows }, returnCounts, firms, packed] = await Promise.all([
+  const [{ results: counts }, { results: seen }, { results: openRows }, returnCounts, firms, packed, labelCounts] = await Promise.all([
     db
       .prepare(
         `SELECT firm, platform, COUNT(*) AS total,
@@ -151,12 +151,12 @@ export async function overviewSummary(db: D1Database, now = Date.now()) {
            SUM(${NEW_TODAY} AND (price IS NULL OR price <= 0)) AS todayUnpriced,
            SUM(status = 'Pending' AND (price IS NULL OR price <= 0)) AS pendingUnpriced,
            SUM(status = 'Ready to Ship' AND (price IS NULL OR price <= 0)) AS readyUnpriced,
-           SUM(status = 'Cancelled' AND order_date = ?1) AS cancelled,
-           SUM(CASE WHEN status = 'Cancelled' AND order_date = ?1 THEN ${VALUE} END) AS cancelledValue,
-           SUM(status = 'Cancelled' AND order_date = ?1 AND (price IS NULL OR price <= 0)) AS cancelledUnpriced
+           SUM(status = 'Cancelled' AND updated_at >= ?2) AS cancelled,
+           SUM(CASE WHEN status = 'Cancelled' AND updated_at >= ?2 THEN ${VALUE} END) AS cancelledValue,
+           SUM(status = 'Cancelled' AND updated_at >= ?2 AND (price IS NULL OR price <= 0)) AS cancelledUnpriced
          FROM orders GROUP BY firm, platform`,
       )
-      .bind(date)
+      .bind(date, cancelledSince(now))
       .all<{ firm: string; platform: string; total: number } & Record<(typeof SUMS)[number], number | null>>(),
     db
       .prepare("SELECT firm, platform, at FROM data_seen")
@@ -177,6 +177,15 @@ export async function overviewSummary(db: D1Database, now = Date.now()) {
       )
       .bind(date)
       .first<{ today: number | null; cancelled: number | null }>(),
+    // Meesho orders placed today that are not cancelled, by whether their label is downloaded.
+    db
+      .prepare(
+        `SELECT SUM(l.downloaded = 1) AS downloaded, SUM(l.downloaded = 0) AS notDownloaded, SUM(l.downloaded IS NULL) AS unread
+         FROM orders LEFT JOIN label_downloads l ON l.firm = orders.firm AND l.sub_order_id = orders.sub_order_id
+         WHERE orders.platform = 'Meesho' AND orders.order_date = ?1 AND orders.status != 'Cancelled'`,
+      )
+      .bind(date)
+      .first<{ downloaded: number | null; notDownloaded: number | null; unread: number | null }>(),
   ]);
 
   // Every firm gets a Meesho row, and a row for each other site that is set up or has orders.
@@ -205,17 +214,34 @@ export async function overviewSummary(db: D1Database, now = Date.now()) {
     rows,
     ...splitOpen(openRows, date),
     packed: { today: packed?.today ?? 0, cancelled: packed?.cancelled ?? 0 },
+    labels: {
+      downloaded: labelCounts?.downloaded ?? 0,
+      notDownloaded: labelCounts?.notDownloaded ?? 0,
+      unread: labelCounts?.unread ?? 0,
+    },
     returnCounts: shapeReturnCounts(returnCounts),
   };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/**
+ * The start of the cancellation window: midnight India time at the start of
+ * yesterday, so the list covers yesterday and today. As the sync stores times (ISO, UTC).
+ */
+export function cancelledSince(now: number): string {
+  const startOfToday = Math.floor((now + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
+  return new Date(startOfToday - DAY_MS).toISOString();
+}
+
 /**
  * The admin Orders tab: today's orders and the open ones, with photos, SKU master and packing marks,
- * and the orders cancelled after they were packed.
+ * the orders cancelled after they were packed, and the orders cancelled in the last week.
  */
 export async function ordersSummary(db: D1Database, now = Date.now()) {
   const date = formatSheetDate(now);
-  const [{ results: orders }, { results: openRows }, { results: cancelledPacked }] = await Promise.all([
+  const [{ results: orders }, { results: openRows }, { results: cancelledPacked }, { results: cancelledRecent }] = await Promise.all([
     db
       .prepare(
         `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, awb, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
@@ -228,6 +254,7 @@ export async function ordersSummary(db: D1Database, now = Date.now()) {
       .prepare(
         `SELECT firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, awb, order_date, dispatch_date, breaching, ${UNLISTED} AS unlisted, ${MASTER_OF_ORDER} AS master,
            ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at, ${IMAGE_OF_ORDER} AS image,
+           (SELECT l.downloaded FROM label_downloads l WHERE l.firm = orders.firm AND l.sub_order_id = orders.sub_order_id) AS label_downloaded,
            ${TIME_OF_ORDER} AS order_time
          FROM orders WHERE status IN ('Pending', 'Ready to Ship') LIMIT 1000`,
       )
@@ -240,9 +267,18 @@ export async function ordersSummary(db: D1Database, now = Date.now()) {
          WHERE k.mark = 'packed' AND orders.status = 'Cancelled' ORDER BY k.marked_at DESC LIMIT 100`,
       )
       .all<Record<string, string | number | null>>(),
+    // Cancelled in the last week, whatever their order date: the Cancelled tab lists these.
+    db
+      .prepare(
+        `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, awb, updated_at, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
+           ${TIME_OF_ORDER} AS order_time
+         FROM orders WHERE status = 'Cancelled' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 300`,
+      )
+      .bind(cancelledSince(now))
+      .all<Record<string, string | number | null>>(),
   ]);
-  for (const rows of [orders, openRows, cancelledPacked]) addPackAs(rows);
-  return { date, orders, cancelledPacked, ...splitOpen(openRows, date) };
+  for (const rows of [orders, openRows, cancelledPacked, cancelledRecent]) addPackAs(rows);
+  return { date, orders, cancelledPacked, cancelledRecent, ...splitOpen(openRows, date) };
 }
 
 export interface ClaimRow {

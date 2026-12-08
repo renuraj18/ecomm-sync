@@ -87,9 +87,21 @@ function returnPatch(r: Obj): OrderPatch | null {
   };
 }
 
+/**
+ * The order page (orders-api/order/<id>): its tracking number, which the label
+ * scan matches. The list does not carry it.
+ */
+function detailPatch(order: Obj): OrderPatch | null {
+  const id = str(order.amazonOrderId);
+  if (!id || !ORDER_ID.test(id)) return null;
+  const awb = str(list(order.packages)[0]?.TrackingId);
+  return awb ? { platform: "Amazon", subOrderId: id, awb } : null;
+}
+
 export function extractAmazon(body: unknown): OrderPatch[] {
   const root = obj(body);
-  return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch)].filter(
+  const detail = root.order ? [detailPatch(obj(root.order))] : [];
+  return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch), ...detail].filter(
     (p): p is OrderPatch => p !== null,
   );
 }

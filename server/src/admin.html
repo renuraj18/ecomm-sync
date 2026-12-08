@@ -146,10 +146,22 @@
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   .row > label { flex: 1 1 180px; }
+  .newbadges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .packcounts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ov2 .kpi > .packcounts, .ov2 .kpi > .newbadges { margin-top: auto; padding-top: 8px; }
+  .packcounts .pill { font-size: 13px; padding: 2px 10px; }
+  .packstate { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .searchwrap { position: relative; display: block; }
+  .searchwrap input { width: 100%; padding-right: 44px; box-sizing: border-box; }
+  .searchcam { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--accent); cursor: pointer; }
+  .searchcam.on { background: var(--accent); color: var(--accent-fg); }
+  .searchcam svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .row[hidden] { display: none; }
   .btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
   .btn.secondary { background: transparent; color: var(--accent); }
   .btn.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
+  .btn.green { background: var(--ok); border-color: var(--ok); color: var(--panel); }
+  .btn.red { background: var(--bad); border-color: var(--bad); color: var(--panel); }
   .btn.small { padding: 4px 10px; font-size: 13px; }
   .btn:disabled { opacity: .5; cursor: default; }
   .scroll { overflow-x: auto; }
@@ -188,6 +200,19 @@
   .ov2 .scanresult { margin: 0; }
   .ov2 .scanresult h3 { font-size: 24px; margin-bottom: 8px; }
   .scanresult .fullphoto { flex: 1 1 100%; }
+  .scanresult .scancard { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); min-width: 0; }
+  .scanresult .scancard.bad { border-left: 5px solid var(--bad); }
+  .scanresult .scancard .thumb { width: 96px; height: 96px; flex: none; }
+  .scanresult .scancard .info { flex: 1; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; }
+  .scanresult .scancard .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .scanresult .scancard .head .name { font-size: 15px; }
+  .scanresult .scancard .packas span { font-size: 16px; padding: 2px 10px; }
+  .scanresult .scancard .packas .missing { border-style: dashed; border-color: var(--muted); color: var(--muted); font-weight: 600; }
+  @media (max-width: 520px) {
+    .scanresult .scancard { gap: 10px; padding: 8px; }
+    .scanresult .scancard .thumb { width: 72px; height: 72px; }
+    .scanresult .scancard .head .name { font-size: 14px; }
+  }
   .scanresult .fullphoto img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 10px; }
   td.skuproduct { min-width: 180px; font-size: 12.5px; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -450,8 +475,15 @@
         <button type="button" data-stage="cancelled" aria-pressed="false">Cancelled <b></b></button>
         <button type="button" data-stage="all" aria-pressed="false">All <b></b></button>
       </div>
+      <div class="stages" id="orders-marks" role="group" aria-label="Packing and stock">
+        <button type="button" data-mark="" aria-pressed="true">All</button>
+        <button type="button" data-mark="packed" aria-pressed="false">Packed</button>
+        <button type="button" data-mark="unpacked" aria-pressed="false">Unpacked</button>
+        <button type="button" data-mark="instock" aria-pressed="false">In stock</button>
+        <button type="button" data-mark="nostock" aria-pressed="false">No stock</button>
+      </div>
       <div class="row">
-        <label>Search, or scan a label to check its status <input id="orders-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"></label>
+        <label>Search, or scan a label to check its status <span class="searchwrap"><input id="orders-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"><button class="searchcam" type="button" id="orders-camera" data-icon aria-label="Scan with camera" title="Scan with camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
         <label>Product <select id="orders-kind">
           <option value="">All products</option>
           <option value="Shirts">Shirts</option>
@@ -459,16 +491,14 @@
           <option value="Combos">Combos</option>
           <option value="Other">Other</option>
         </select></label>
-        <button class="btn" type="button" id="orders-camera">Scan with camera</button>
-        <label>Show <select id="orders-show">
-          <option value="">Everything</option>
-          <option value="overdue">Overdue</option>
-          <option value="today">Due today</option>
-          <option value="soon">Breaching soon</option>
-          <option value="pending">Pending on the seller site</option>
-          <option value="duepickup">Today pickup</option>
-          <option value="upcoming">Upcoming pickups</option>
-          <option value="check">Check on Flipkart</option>
+        <label>Firm <select id="orders-firm">
+          <option value="">All firms</option>
+        </select></label>
+        <label>Marketplace <select id="orders-platform">
+          <option value="">All marketplaces</option>
+          <option value="Meesho">Meesho</option>
+          <option value="Flipkart">Flipkart</option>
+          <option value="Amazon">Amazon</option>
         </select></label>
       </div>
       <video id="orders-video" class="scanvideo" muted playsinline hidden></video>
@@ -928,17 +958,28 @@
     var list = MEESHO_LIST[o.status] || (/^(Return|Claim)/.test(o.status || "") ? "returns/returnTracking-delivered" : "orders/shipped");
     return "https://supplier.meesho.com/panel/v3/new/fulfillment/" + encodeURIComponent(firm.storeId) + "/" + list;
   }
+  // Copies the order ID for the seller site's search. Amazon has no search to paste into, so it is not copied.
+  function copyOrderId(o) {
+    if (o.platform === "Amazon") return;
+    var where = o.platform === "Meesho" ? "Meesho's search (Sub Order ID)" : "Flipkart's search (All Pages)";
+    var failed = function () { toast("Could not copy. Type " + o.sub_order_id + " into " + where + ".", true); };
+    if (!navigator.clipboard) return failed();
+    navigator.clipboard.writeText(o.sub_order_id).then(function () { toast("Order ID copied. Paste it into " + where + "."); }, failed);
+  }
   function orderLink(o) {
     var copies = o.platform !== "Amazon";
-    return el("a", { class: "orderlink", href: sellerPage(o), target: "_blank", rel: "noopener noreferrer", text: o.sub_order_id,
+    // A Meesho order opens the Ready to Ship list, where it is found and its label downloaded (unless it is cancelled).
+    var page = o.platform === "Meesho" && o.status !== "Cancelled" ? sellerPage(Object.assign({}, o, { status: "Ready to Ship" })) : sellerPage(o);
+    return el("a", { class: "orderlink", href: page, target: "_blank", rel: "noopener noreferrer", text: o.sub_order_id,
       title: copies ? "Copy this ID and open " + o.platform + " (" + o.firm + ")" : "Open this order on Amazon (" + o.firm + ")",
-      onclick: function () {
-        if (!copies) return;
-        var where = o.platform === "Meesho" ? "Meesho's search (Sub Order ID)" : "Flipkart's search (All Pages)";
-        var failed = function () { toast("Could not copy. Type " + o.sub_order_id + " into " + where + ".", true); };
-        if (!navigator.clipboard) return failed();
-        navigator.clipboard.writeText(o.sub_order_id).then(function () { toast("Order ID copied. Paste it into " + where + "."); }, failed);
-      } });
+      onclick: function () { copyOrderId(o); } });
+  }
+  // Opens the order on the seller site, where its shipping label is downloaded.
+  // Meesho issues a label only once the order is ready to ship, so its link goes to that list.
+  function labelLink(o) {
+    var page = o.platform === "Meesho" ? sellerPage(Object.assign({}, o, { status: "Ready to Ship" })) : sellerPage(o);
+    return el("a", { class: "orderlink", href: page, target: "_blank", rel: "noopener noreferrer", text: "Download label",
+      title: "Open " + o.platform + " (" + o.firm + ") to download the shipping label", onclick: function () { copyOrderId(o); } });
   }
   function when(iso) {
     if (!iso) return "—";
@@ -1360,7 +1401,14 @@
   function packedBadge(packed, of) {
     return el("span", { class: "packed" + (of && packed === of ? " done" : ""), text: packed + " of " + of + " packed" });
   }
-  function packedIn(list) { return packedBadge(list.filter(function (o) { return o.mark === "packed"; }).length, list.length); }
+  // The packed and unpacked counts shown at the foot of an Overview tile.
+  function packCounts(packed, unpacked) {
+    return el("span", { class: "packcounts" }, [el("span", { class: "pill ok", text: packed + " packed" }), el("span", { class: "pill bad", text: unpacked + " unpacked" })]);
+  }
+  function packedIn(list) {
+    var packed = list.filter(function (o) { return o.mark === "packed"; }).length;
+    return packCounts(packed, list.length - packed);
+  }
   function kpi(label, count, value, note, kind, target, extra, badge) {
     return el("button", { class: "kpi " + kind, type: "button", "data-target": target, onclick: function () { goTo(target); } }, [
       el("strong", { text: label }), el("b", { text: String(count) }),
@@ -1413,10 +1461,25 @@
     return el("button", { class: "btn small " + kind, type: "button", text: text, "aria-label": text + ": order " + o.sub_order_id, onclick: function (ev) {
       act(ev.target, async function () {
         await api("PUT", "/orders/mark", { firm: o.firm, subOrderId: o.sub_order_id, mark: mark });
-        toast(done ? done : mark === "packed" ? "Marked as packed." : mark === "nostock" ? "Marked as no stock." : "Mark removed.");
+        toast(done ? done : mark === "packed" ? "Marked as packed." : mark === "nostock" ? "Marked as no stock." : mark === "instock" ? "Marked as in stock." : "Mark removed.");
         await loadOrdersTab();
       });
     } });
+  }
+  /* The two toggles of an open order. Default: unpacked (red) and no stock (red).
+     Packed implies in stock, so packing is kept apart from no stock in the marks. */
+  // A small red button on a Meesho order whose label is not downloaded yet; it opens the Ready to Ship list.
+  function labelMissing(o) {
+    if (o.platform !== "Meesho" || o.label_downloaded !== 0) return null;
+    return el("a", { class: "btn small red", href: sellerPage(Object.assign({}, o, { status: "Ready to Ship" })), target: "_blank", rel: "noopener noreferrer",
+      text: "Label not downloaded", title: "Open Meesho Ready to Ship to download this label" });
+  }
+  function packingButtons(o) {
+    var packed = o.mark === "packed", inStock = packed || o.mark === "instock";
+    return [
+      markButton(o, packed ? "instock" : "packed", packed ? "Packed" : "Unpacked", packed ? "green" : "red", packed ? "Marked as unpacked." : "Marked as packed."),
+      markButton(o, inStock ? "nostock" : "instock", inStock ? "In Stock" : "No Stock", inStock ? "green" : "red", inStock ? "Marked as no stock." : "Marked as in stock.")
+    ];
   }
   function emptyLine(text) { return function () { return el("p", { class: "hint", text: text }); }; }
 
@@ -1483,10 +1546,15 @@
       kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn", "orders:all:pending", null, packedIn(r.pending)),
       kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "orders:today:", partnerCounts(todayPickup.list), packedIn(todayPickup.list)),
       kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "orders:all:upcoming", partnerCounts(upcoming.list), packedIn(upcoming.list)),
-      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "orders:new:", null, packedBadge(r.packed.today, total("today"))),
-      kpi("Cancelled orders", total("cancelled"), total("cancelledValue"), note("Of today's orders", total("cancelledUnpriced")), "", "orders:cancelled:", null,
+      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "orders:new:", null, el("span", { class: "newbadges" }, [
+        packCounts(r.packed.today, Math.max(0, total("today") - r.packed.today)),
+        el("span", { class: "pill ok", text: r.labels.downloaded + " label" + (r.labels.downloaded === 1 ? "" : "s") + " downloaded", title: "Meesho orders placed today whose label is downloaded" }),
+        el("span", { class: "pill bad", text: r.labels.notDownloaded + " not downloaded", title: "Meesho orders placed today whose label is not downloaded" }),
+        r.labels.unread ? el("span", { class: "pill muted", text: r.labels.unread + " not read yet", title: "Meesho orders whose label state has not been read from the Ready to Ship tab" }) : null
+      ])),
+      kpi("Cancelled orders", total("cancelled"), total("cancelledValue"), note("Cancelled yesterday and today", total("cancelledUnpriced")), "", "orders:cancelled:", null,
         // These parcels are still in the pickup pile.
-        r.packed.cancelled ? el("span", { class: "packed pulled", text: r.packed.cancelled + " packed \u2014 remove" }) : el("span", { class: "packed", text: "0 packed" })),
+        el("span", { class: "newbadges" }, [packCounts(r.packed.cancelled, Math.max(0, total("cancelled") - r.packed.cancelled)), r.packed.cancelled ? el("span", { class: "packed pulled", text: r.packed.cancelled + " packed \u2014 remove" }) : null])),
       kpi("Returns", c.rto.inTransit + c.customer.inTransit, null, "In transit \u00b7 " + (c.rto.delivered + c.customer.delivered) + " delivered", "", "ov-rto",
         el("span", { class: "partners" }, [["RTO", c.rto], ["Customer", c.customer]].map(function (x) {
           return el("span", null, [document.createTextNode(x[0]), el("strong", { text: String(x[1].inTransit) })]);
@@ -1512,7 +1580,7 @@
 
   /* Orders tab: one stage at a time. Packed here (by a scan or the button) means ready for pickup. */
   var STAGE_SIZE = 30;
-  var ordersView = { stage: "pack", show: "", all: false, kind: "" };
+  var ordersView = { stage: "pack", show: "", all: false, kind: "", mark: "", firm: "", platform: "" };
   var FILTERS = {
     "": function () { return true; },
     overdue: function (o) { return o.urgency === "overdue"; },
@@ -1525,17 +1593,22 @@
     check: function (o) { return o.urgency === "check"; }
   };
   function setOrders(stage, show) {
-    ordersView = { stage: stage, show: show, all: false };
-    $("#orders-show").value = show;
+    ordersView = { stage: stage, show: show, all: false, mark: ordersView.mark, kind: ordersView.kind, firm: ordersView.firm, platform: ordersView.platform };
     renderOrders();
   }
   $all("#orders-stages button").forEach(function (b) {
-    b.addEventListener("click", function () { setOrders(b.dataset.stage, ordersView.show); });
+    b.addEventListener("click", function () { setOrders(b.dataset.stage, ""); });
   });
-  $("#orders-show").addEventListener("change", function () { setOrders(ordersView.stage, this.value); });
   $("#orders-search").addEventListener("input", function () { ordersView.all = false; renderOrders(); });
   // A product picked here shows only those orders, in the stage counts and in Export.
   $("#orders-kind").addEventListener("change", function () { ordersView.kind = this.value; ordersView.all = false; renderOrders(); });
+  // The firm and the marketplace picked here narrow the list, the stage counts and Export.
+  $("#orders-firm").addEventListener("change", function () { ordersView.firm = this.value; ordersView.all = false; renderOrders(); });
+  $("#orders-platform").addEventListener("change", function () { ordersView.platform = this.value; ordersView.all = false; renderOrders(); });
+  // Packed, unpacked, in stock or no stock: one at a time, on top of the stage.
+  $all("#orders-marks button").forEach(function (b) {
+    b.addEventListener("click", function () { ordersView.mark = b.dataset.mark; ordersView.all = false; renderOrders(); });
+  });
 
   function priceTag(o) {
     return el("div", { class: "price" + (o.value == null ? " none" : o.status === "Cancelled" ? " lost" : ""), text: o.value == null ? "No price yet" : money(o.value) });
@@ -1554,12 +1627,10 @@
       packAs(o),
       el("div", { class: "sub", text: name + (o.master ? " \u00b7 Master " + o.master : "") }),
       el("div", { class: "sub", text: [o.firm, o.platform + (open ? ": " + (SITE_STATUS[o.status] || o.status.toLowerCase()) : "")].join(" \u00b7 ") }),
-      el("div", { class: "sub" }, [orderLink(o), document.createTextNode(" \u00b7 dispatch " + dayMonth(o.dispatch_date))]),
+      el("div", { class: "sub" }, [orderLink(o), document.createTextNode(" \u00b7 dispatch "), el("b", { text: dayMonth(o.dispatch_date) })]),
       o.urgency === "check" ? el("div", { class: "sub", text: "Flipkart's lists no longer show this order. It may have been picked up or cancelled." }) : null
     ]), el("div", { class: "side" }, [priceTag(o),
-      open ? el("div", { class: "packing" }, o.mark
-        ? [pill(o.mark === "packed" ? "Packing done" : "No stock", o.mark === "packed" ? "ok" : "bad"), el("span", { class: "sub", text: when(o.marked_at) }), markButton(o, null, "Undo", "secondary")]
-        : [markButton(o, "packed", "Packing done", ""), markButton(o, "nostock", "No stock", "secondary")]) : null
+      open ? el("div", { class: "packing" }, packingButtons(o).concat([labelMissing(o)]).filter(Boolean)) : null
     ])]);
   }
 
@@ -1586,6 +1657,28 @@
     $(".orderlist", box).replaceChildren.apply($(".orderlist", box), newestFirst(list).map(pulledCard));
   }
 
+  // The packing and stock filter. Open orders only, so a cancelled or shipped order is not "unpacked".
+  var MARK_FILTERS = {
+    "": function () { return true; },
+    packed: function (o) { return o.mark === "packed"; },
+    unpacked: function (o) { return isOpenOrder(o) && o.mark !== "packed"; },
+    instock: function (o) { return isOpenOrder(o) && (o.mark === "packed" || o.mark === "instock"); },
+    nostock: function (o) { return isOpenOrder(o) && o.mark !== "packed" && o.mark !== "instock"; }
+  };
+  function isOpenOrder(o) { return o.status === "Pending" || o.status === "Ready to Ship"; }
+  // The firm dropdown lists the firms set up on the Firms tab, or else the firms in the orders.
+  function fillFirmChoices(r) {
+    var select = $("#orders-firm");
+    var names = state && state.firms ? state.firms.map(function (f) { return f.name; }) : (r.orders || []).map(function (o) { return o.firm; });
+    names = names.filter(function (n, i) { return n && names.indexOf(n) === i; }).sort();
+    var key = names.join("\n");
+    if (select.dataset.names === key) return;
+    select.dataset.names = key;
+    select.replaceChildren(el("option", { value: "", text: "All firms" }), ...names.map(function (n) { return el("option", { value: n, text: n }); }));
+    select.value = names.indexOf(ordersView.firm) >= 0 ? ordersView.firm : "";
+    ordersView.firm = select.value;
+  }
+
   function renderOrders() {
     var r = ordersData; if (!r) return;
     renderPulled(r.cancelledPacked);
@@ -1599,12 +1692,14 @@
       overdue: open.filter(FILTERS.overdue),
       today: open.filter(FILTERS.duepickup),
       "new": placed,
-      cancelled: placed.filter(function (o) { return o.status === "Cancelled"; }),
+      // Cancelled yesterday and today, whatever their order date.
+      cancelled: newestFirst(r.cancelledRecent || []),
       all: newestFirst(open.concat(placed.filter(function (o) { return !byKey.has(key(o)); })))
     };
+    fillFirmChoices(r);
     var find = $("#orders-search").value.trim().toLowerCase(), wanted = FILTERS[ordersView.show];
     var matches = function (o) {
-      return wanted(o) && (!ordersView.kind || categoryOf(o) === ordersView.kind) && (!find || [o.sub_order_id, o.sku, o.awb, o.product, o.firm, o.master].join(" ").toLowerCase().indexOf(find) >= 0);
+      return wanted(o) && MARK_FILTERS[ordersView.mark || ""](o) && (!ordersView.firm || o.firm === ordersView.firm) && (!ordersView.platform || o.platform === ordersView.platform) && (!ordersView.kind || categoryOf(o) === ordersView.kind) && (!find || [o.sub_order_id, o.sku, o.awb, o.product, o.firm, o.master].join(" ").toLowerCase().indexOf(find) >= 0);
     };
     $all("#orders-stages button").forEach(function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.stage === ordersView.stage));
@@ -1612,10 +1707,13 @@
       $("b", b).textContent = count;
       b.classList.toggle("late", b.dataset.stage === "overdue" && count > 0);
     });
+    $all("#orders-marks button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.mark === (ordersView.mark || "")));
+    });
     var list = stages[ordersView.stage].filter(matches);
     ordersView.shown = list; // what Export offers
     var counted = ordersView.stage === "cancelled" ? list : list.filter(function (o) { return o.status !== "Cancelled"; });
-    var nostock = list.filter(function (o) { return o.mark === "nostock"; }).length;
+    var nostock = list.filter(MARK_FILTERS.nostock).length;
     $("#orders-summary").textContent = list.length
       ? [list.length + (list.length === 1 ? " order" : " orders"), worth(sumValue(counted), counted.length), nostock ? nostock + " no stock" : null].filter(Boolean).join(" \u00b7 ")
       : "";
@@ -1631,8 +1729,8 @@
       left -= g.list.length;
     });
     if (!list.length) {
-      box.append(el("p", { class: "hint", text: find || ordersView.show ? "No orders here match."
-        : { pack: "Nothing left to pack.", pickup: "Nothing packed yet. Scan a slip on the Packing tab.", overdue: "No overdue orders.", today: "Nothing to be picked up today.", "new": "No orders placed today have been read yet.", cancelled: "None of today's orders is cancelled.", all: "No open orders." }[ordersView.stage] }));
+      box.append(el("p", { class: "hint", text: find || ordersView.show || ordersView.mark ? "No orders here match."
+        : { pack: "Nothing left to pack.", pickup: "Nothing packed yet. Scan a slip on the Packing tab.", overdue: "No overdue orders.", today: "Nothing to be picked up today.", "new": "No orders placed today have been read yet.", cancelled: "No orders cancelled yesterday or today.", all: "No open orders." }[ordersView.stage] }));
     }
     if (list.length > STAGE_SIZE) {
       box.append(el("button", { class: "btn secondary small more-btn", type: "button", "aria-expanded": String(ordersView.all),
@@ -1751,7 +1849,7 @@
 
   /* The Packing tab: a barcode scanner types the code and presses Enter, or the camera reads it. */
   var OUTCOMES = {
-    packed: ["Packed \u2014 ready for pickup", "ok"], already: ["Already packed", "warn"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
+    packed: ["Packed \u2014 ready for pickup", "ok"], already: ["Already packed \u2014 do not pack again", "bad"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
     closed: ["Not waiting to ship", "bad"], unknown: ["Label not found", "bad"], choose: ["Scan the tracking barcode", "warn"]
   };
   var audio;
@@ -1775,23 +1873,40 @@
   // The size and sleeve to pick, set apart on order cards and scan results.
   // "Free Size" is nothing to pick, so it stays in the plain text.
   function freeSize(o) { return /free/i.test(o.size || "") ? o.size : null; }
+  // Letter sizes and their numbers: each size shows both, as "M / 38". A combined size ("M + L") shows each part.
+  var SIZE_CHART = { S: "36", M: "38", L: "40", XL: "42", XXL: "44" };
+  function sizeChart(size) {
+    var letters = Object.keys(SIZE_CHART);
+    return String(size).split(" + ").map(function (part) {
+      var p = part.trim().toUpperCase();
+      var letter = letters.find(function (k) { return k === p || SIZE_CHART[k] === p; });
+      return letter ? letter + " / " + SIZE_CHART[letter] : part.trim();
+    }).join(" + ");
+  }
   function packAs(o) {
     var size = freeSize(o) ? null : o.size;
     return size || o.sleeve ? el("div", { class: "packas" }, [
-      size ? el("span", { class: "size", text: "Size " + size }) : null,
+      size ? el("span", { class: "size", text: "Size " + sizeChart(size) }) : null,
       o.sleeve ? el("span", { class: "sleeve" + (o.sleeve === "Half sleeve" ? " half" : ""), text: o.sleeve }) : null
     ]) : null;
   }
-  function orderDetails(x, extra) {
+  // Packed or not, and in stock or no stock, for an order still to ship. Packing implies stock.
+  function packState(x, packed) {
+    if (x.status !== "Pending" && x.status !== "Ready to Ship") return null;
+    var inStock = packed || x.mark === "instock";
+    return el("div", { class: "packstate" }, [pill(packed ? "Packed" : "Not packed", packed ? "ok" : "bad"), pill(inStock ? "In stock" : "No stock", inStock ? "ok" : "bad")]);
+  }
+  function orderDetails(x, extra, packed) {
     var name = x.product || x.sku || "Unnamed product";
     return el("div", { class: "item" }, [
       el("div", { class: "state", text: x.status === "Cancelled" ? "Order status: Cancelled" : "Order status: " + (SITE_STATUS[x.status] || STATUS[x.status] || x.status) + " on " + x.platform + " (not cancelled)" }),
+      packState(x, Boolean(packed)),
       x.status === "Pending" ? el("div", { text: "Still pending on " + x.platform + ": accept it there." }) : null,
       x.unlisted ? el("div", { text: "Flipkart's lists no longer show this order. Check it on Flipkart." }) : null,
       packAs(x),
       el("b", { text: [x.sku || "No SKU", freeSize(x), "Qty " + (x.qty || 1)].filter(Boolean).join(" \u00b7 ") }),
       el("div", { text: x.product || "Unnamed product" }),
-      el("div", { class: "sub" }, [document.createTextNode(x.firm + " \u00b7 " + x.platform + " \u00b7 "), orderLink(x),
+      el("div", { class: "sub" }, [document.createTextNode(x.firm + " \u00b7 " + x.platform + " \u00b7 "), orderLink(x), document.createTextNode(" \u00b7 "), labelLink(x),
         document.createTextNode([x.awb, extra].filter(Boolean).map(function (t) { return " \u00b7 " + t; }).join(""))]),
       fullPhoto(x.image, name)]);
   }
@@ -1800,11 +1915,13 @@
     var help = { unknown: "No order has " + r.code + ". Sync the extension, then scan again.", choose: "This order number covers more than one parcel.", closed: "Check the status below before sending this parcel." }[r.outcome];
     box.className = "scanresult " + o[1]; box.hidden = false;
     box.replaceChildren.apply(box, [el("h3", { text: o[0] }), help ? el("div", { text: help }) : null].concat(r.orders.map(function (x) {
-      return orderDetails(x, r.outcome === "already" ? "packed " + when(x.marked_at) : null);
+      // The scan has just packed the lines it marked, so they count as packed here.
+      var packed = x.mark === "packed" || r.marked.some(function (m) { return m.firm === x.firm && m.subOrderId === x.sub_order_id; });
+      return orderDetails(x, r.outcome === "already" ? "packed " + when(x.marked_at) : null, packed);
     })).filter(Boolean));
     var first = r.orders[0], tb = $("#scan-log tbody");
     var line = el("tr", null, [el("td", { class: "nowrap", text: when(new Date().toISOString()) }),
-      el("td", { text: first ? [first.sku, first.size].filter(Boolean).join(" \u00b7 ") + (r.orders.length > 1 ? " + " + (r.orders.length - 1) + " more" : "") : r.code }),
+      el("td", { text: first ? [first.sku, first.size ? sizeChart(first.size) : null].filter(Boolean).join(" \u00b7 ") + (r.orders.length > 1 ? " + " + (r.orders.length - 1) + " more" : "") : r.code }),
       el("td", { text: first ? first.firm : "\u2014" }), el("td", null, [pill(o[0], o[1])]),
       el("td", null, [r.marked.length ? el("button", { class: "btn secondary small", type: "button", text: "Undo", onclick: function (ev) {
         act(ev.target, async function () {
@@ -1866,17 +1983,26 @@
       catch (e) { return null; } // no barcode in this frame
     };
   }
+  // Text buttons say "Scan with camera" / "Stop camera"; the icon button in the search bar only changes its label and colour.
+  function setCameraLabel(button, on) {
+    if (button.hasAttribute("data-icon")) {
+      var name = on ? "Stop camera" : "Scan with camera";
+      button.setAttribute("aria-label", name); button.title = name; button.classList.toggle("on", on);
+    } else {
+      button.textContent = on ? "Stop camera" : "Scan with camera";
+    }
+  }
   function stopCamera() {
     if (!camera) return;
     if (camera.stream) camera.stream.getTracks().forEach(function (t) { t.stop(); });
     camera.video.srcObject = null; camera.video.hidden = true;
-    camera.button.textContent = "Scan with camera";
+    setCameraLabel(camera.button, false);
     camera = null;
   }
   async function startCamera(video, button, onCode) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("This browser cannot open the camera. Open the page over https.");
     var session = camera = { stream: null, video: video, button: button };
-    button.textContent = "Stop camera";
+    setCameraLabel(button, true);
     try {
       var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
       // Stopped while the browser was still asking for permission.
@@ -2193,6 +2319,30 @@
   });
 
   /* Orders tab: look a label up. Nothing is marked. */
+  // The size and sleeve to pack, shown for every shirt-type order; a shirt with no size in its SKU says so.
+  function packSize(x) {
+    var size = freeSize(x) ? null : x.size, shirt = Boolean(x.sleeve) || /shirt|vesti|dhoti/i.test((x.product || "") + " " + (x.sku || ""));
+    if (!size && !shirt) return null;
+    return el("div", { class: "packas" }, [
+      size ? el("span", { class: "size", text: "Size " + sizeChart(size) }) : el("span", { class: "missing", text: "Size not in SKU" }),
+      x.sleeve ? el("span", { class: "sleeve" + (x.sleeve === "Half sleeve" ? " half" : ""), text: x.sleeve }) : null
+    ]);
+  }
+  // One order from a scan on the Orders page: its photo, status, packing and stock, in a card that fits a phone.
+  function scanCard(x) {
+    var name = x.product || x.sku || "Unnamed product", cancelled = x.status === "Cancelled";
+    var open = x.status === "Pending" || x.status === "Ready to Ship";
+    var status = cancelled ? "Cancelled" : SITE_STATUS[x.status] || STATUS[x.status] || x.status || "—";
+    return el("article", { class: "scancard" + (cancelled ? " bad" : "") }, [thumb(x.image, name), el("div", { class: "info" }, [
+      el("div", { class: "head" }, [el("b", { class: "name", text: [x.sku || "No SKU", freeSize(x), "Qty " + (x.qty || 1)].filter(Boolean).join(" · ") }), pill(status, cancelled ? "bad" : "info")]),
+      el("div", { class: "sub", text: name }),
+      packSize(x),
+      open ? packState(x, x.mark === "packed") : null,
+      el("div", { class: "sub" }, [document.createTextNode(x.firm + " · " + x.platform + " · "), orderLink(x)]),
+      x.awb ? el("div", { class: "sub", text: "Tracking " + x.awb }) : null
+    ])]);
+  }
+
   function showFound(r) {
     var box = $("#orders-found"), first = r.orders[0];
     var one = r.orders.every(function (x) { return x.status === first.status; });
@@ -2204,7 +2354,7 @@
     box.replaceChildren.apply(box, [el("h3", { text: title }),
       first ? null : el("div", { text: "No order has " + r.code + ". Sync the extension, then scan again." })
     ].concat(r.orders.map(function (x) {
-      return orderDetails(x, x.mark === "packed" ? "packing done " + when(x.marked_at) : x.mark === "nostock" ? "marked no stock" : "not packed here");
+      return scanCard(x);
     }), [el("button", { class: "btn secondary small", type: "button", text: "Close", onclick: function () { box.hidden = true; } })]).filter(Boolean));
     box.scrollIntoView({ block: "nearest" });
     beep(kind === "bad" ? "bad" : "ok");

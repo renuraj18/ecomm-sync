@@ -296,6 +296,7 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     courier: str(pick(f, KEYS.courier)) ?? meeshoCourier(f),
     awb: str(pick(f, KEYS.awb)),
     adOrder: adFlag(f),
+    labelDownloaded: typeof f.get("labeldownloaded") === "boolean" ? (f.get("labeldownloaded") as boolean) : null,
     breaching: anyText(f, /breach/i),
   };
   const image = imageUrl(pick(f, KEYS.image));

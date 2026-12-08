@@ -37,6 +37,7 @@ import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart
 import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
 import { findLabel, markOrder, packingSummary, scanLabel } from "./marks.js";
+import { saveLabelFlags } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
 } from "./sku-master.js";
@@ -227,6 +228,7 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     const { patches, prices } = extract(parsed, c.pageUrl);
     ordersSeen += patches.length;
     ordersChanged += await applyPatches(env.DB, device.firm, patches);
+    await saveLabelFlags(env.DB, device.firm, patches, new Date().toISOString());
     await applyPrices(env.DB, device.firm, prices);
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
   }

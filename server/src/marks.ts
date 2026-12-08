@@ -3,10 +3,11 @@ import { IMAGE_OF_ORDER } from "./images.js";
 import { UNLISTED } from "./listed.js";
 
 /**
- * Staff marks on orders: packed, or no stock. They live only in this app:
- * nothing is changed on the seller site or in the sheet.
+ * Staff marks on orders: packed, in stock, or no stock. No mark means unpacked
+ * and no stock, so "instock" is stored and "nostock" is the default. They live
+ * only in this app: nothing is changed on the seller site or in the sheet.
  */
-export const MARKS = ["packed", "nostock"] as const;
+export const MARKS = ["packed", "instock", "nostock"] as const;
 
 /** SQL for one column of the mark on a row of `orders`. */
 export const markOfOrder = (column: "mark" | "marked_at") =>
@@ -17,7 +18,7 @@ export async function markOrder(db: D1Database, input: { firm?: string; subOrder
   const { firm, subOrderId } = input;
   const mark = input.mark || null;
   if (!firm || !subOrderId) throw new UserError("Say which order to mark.");
-  if (mark !== null && !(MARKS as readonly string[]).includes(mark)) throw new UserError("Mark an order as packed or no stock.");
+  if (mark !== null && !(MARKS as readonly string[]).includes(mark)) throw new UserError("Mark an order as packed, in stock or no stock.");
   if (!(await db.prepare("SELECT 1 FROM orders WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId).first())) {
     throw new UserError("That order is not here any more. Refresh the page.");
   }
@@ -83,7 +84,9 @@ const SIZE_ENDING = /[-_ ](XS|S|M|L|XL|XXL|XXXL|[2-6]XL|3[68]|4[02468])$/i;
  */
 export function sizeOf(size: string | null, sku: string | null): string | null {
   if (size) return size;
-  const found = (sku ?? "").split(",").flatMap((s) => s.trim().match(SIZE_ENDING)?.[1]?.toUpperCase() ?? []);
+  // Some SKUs end in a design number after the size (…-FULL-XL-23): that number is tried last.
+  const sizeIn = (s: string) => s.match(SIZE_ENDING)?.[1] ?? s.replace(/-\d{1,2}$/, "").match(SIZE_ENDING)?.[1];
+  const found = (sku ?? "").split(",").flatMap((s) => sizeIn(s.trim())?.toUpperCase() ?? []);
   return found.join(" + ") || null;
 }
 
@@ -112,12 +115,14 @@ const FIND = `SELECT firm, platform, sub_order_id, sku, product, size, qty, stat
 async function packingCounts(db: D1Database) {
   const row = await db
     .prepare(
-      `SELECT COUNT(*) AS total, SUM(${markOfOrder("mark")} IS 'packed') AS packed, SUM(${markOfOrder("mark")} IS 'nostock') AS nostock
+      `SELECT COUNT(*) AS total, SUM(${markOfOrder("mark")} IS 'packed') AS packed,
+         SUM(${markOfOrder("mark")} IN ('packed', 'instock')) AS instock
        FROM orders WHERE status IN ('Pending', 'Ready to Ship')`,
     )
-    .first<{ total: number; packed: number | null; nostock: number | null }>();
-  const total = row?.total ?? 0, packed = row?.packed ?? 0, nostock = row?.nostock ?? 0;
-  return { total, packed, nostock, toPack: total - packed - nostock };
+    .first<{ total: number; packed: number | null; instock: number | null }>();
+  const total = row?.total ?? 0, packed = row?.packed ?? 0, instock = row?.instock ?? 0;
+  // Packing implies stock; an order with no mark has no stock.
+  return { total, packed, nostock: total - instock, toPack: total - packed };
 }
 
 export const packingSummary = async (db: D1Database) => ({ counts: await packingCounts(db) });

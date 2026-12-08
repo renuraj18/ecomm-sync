@@ -25,6 +25,8 @@ export interface OrderPatch {
   courier?: string | null;
   awb?: string | null;
   adOrder?: boolean;
+  /** Meesho's label state on its Ready to Ship list: true when downloaded. Kept apart from orders (label_downloads). */
+  labelDownloaded?: boolean | null;
   breaching?: boolean;
   deliveryStatus?: string | null;
   returnType?: string | null;
