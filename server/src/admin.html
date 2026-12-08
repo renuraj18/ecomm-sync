@@ -452,6 +452,13 @@
       </div>
       <div class="row">
         <label>Search, or scan a label to check its status <input id="orders-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"></label>
+        <label>Product <select id="orders-kind">
+          <option value="">All products</option>
+          <option value="Shirts">Shirts</option>
+          <option value="Sarees">Sarees</option>
+          <option value="Combos">Combos</option>
+          <option value="Other">Other</option>
+        </select></label>
         <button class="btn" type="button" id="orders-camera">Scan with camera</button>
         <label>Show <select id="orders-show">
           <option value="">Everything</option>
@@ -1505,7 +1512,7 @@
 
   /* Orders tab: one stage at a time. Packed here (by a scan or the button) means ready for pickup. */
   var STAGE_SIZE = 30;
-  var ordersView = { stage: "pack", show: "", all: false };
+  var ordersView = { stage: "pack", show: "", all: false, kind: "" };
   var FILTERS = {
     "": function () { return true; },
     overdue: function (o) { return o.urgency === "overdue"; },
@@ -1527,6 +1534,8 @@
   });
   $("#orders-show").addEventListener("change", function () { setOrders(ordersView.stage, this.value); });
   $("#orders-search").addEventListener("input", function () { ordersView.all = false; renderOrders(); });
+  // A product picked here shows only those orders, in the stage counts and in Export.
+  $("#orders-kind").addEventListener("change", function () { ordersView.kind = this.value; ordersView.all = false; renderOrders(); });
 
   function priceTag(o) {
     return el("div", { class: "price" + (o.value == null ? " none" : o.status === "Cancelled" ? " lost" : ""), text: o.value == null ? "No price yet" : money(o.value) });
@@ -1595,7 +1604,7 @@
     };
     var find = $("#orders-search").value.trim().toLowerCase(), wanted = FILTERS[ordersView.show];
     var matches = function (o) {
-      return wanted(o) && (!find || [o.sub_order_id, o.sku, o.awb, o.product, o.firm, o.master].join(" ").toLowerCase().indexOf(find) >= 0);
+      return wanted(o) && (!ordersView.kind || categoryOf(o) === ordersView.kind) && (!find || [o.sub_order_id, o.sku, o.awb, o.product, o.firm, o.master].join(" ").toLowerCase().indexOf(find) >= 0);
     };
     $all("#orders-stages button").forEach(function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.stage === ordersView.stage));
