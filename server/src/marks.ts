@@ -145,6 +145,21 @@ export async function findLabel(db: D1Database, input: { code?: string }) {
       .bind(list)
       .all<Scanned>());
   }
+  if (!results.length) {
+    // A scanner can add its own prefix or suffix to the code (such as "]C1"), so look for a
+    // known tracking number or sub-order id inside the whole scanned text.
+    const text = String(input.code ?? "").trim().toUpperCase();
+    ({ results } = await db
+      .prepare(
+        `${FIND} WHERE (LENGTH(awb) >= 8 AND instr(?1, UPPER(awb)) > 0)
+           OR instr(?1, UPPER(sub_order_id)) > 0
+           OR EXISTS (SELECT 1 FROM order_codes c WHERE c.firm = orders.firm AND c.sub_order_id = orders.sub_order_id
+                      AND LENGTH(c.code) >= 8 AND instr(?1, c.code) > 0)`,
+      )
+      .bind(text)
+      .all<Scanned>());
+    byTracking = results.length > 0;
+  }
   addPackAs(results);
   return { code: candidates[0]!, orders: results, byTracking };
 }

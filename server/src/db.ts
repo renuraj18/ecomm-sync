@@ -170,7 +170,8 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
          claim_raised = excluded.claim_raised, claim_status = excluded.claim_status,
          claim_date = excluded.claim_date,
          dirty = 1, updated_at = excluded.updated_at,
-         cancelled_at = CASE WHEN excluded.status = 'Cancelled' THEN COALESCE(orders.cancelled_at, excluded.updated_at) ELSE NULL END`,
+         cancelled_at = CASE WHEN excluded.status = 'Cancelled' THEN COALESCE(orders.cancelled_at, excluded.updated_at) ELSE NULL END,
+         shipped_at = CASE WHEN excluded.status = 'Shipped' THEN COALESCE(orders.shipped_at, excluded.updated_at) ELSE NULL END`,
     )
     .bind(
       o.firm,
@@ -231,6 +232,30 @@ async function saveExtra(
   }
 }
 
+/** Other codes a label can show for an order (Flipkart's shipment id), so a scan of them finds the order. */
+async function saveCodes(db: D1Database, firm: string, patches: OrderPatch[]): Promise<void> {
+  const values = patches.flatMap((p) => (p.shipmentCode ? [[p.shipmentCode.toUpperCase(), p.subOrderId] as const] : []));
+  const save = db.prepare(`INSERT INTO order_codes (firm, code, sub_order_id) VALUES (?, ?, ?)
+    ON CONFLICT (firm, code) DO UPDATE SET sub_order_id = excluded.sub_order_id`);
+  for (let i = 0; i < values.length; i += 50) {
+    await db.batch(values.slice(i, i + 50).map(([code, id]) => save.bind(firm, code, id)));
+  }
+}
+
+/**
+ * The day each return was raised, and the time the sync first saw it. The time is kept from the first
+ * sighting, so a later read never moves it.
+ */
+async function saveReturnDates(db: D1Database, firm: string, patches: OrderPatch[], at: string): Promise<void> {
+  const values = [...new Map(patches.flatMap((p) => (p.returnDate ? [[p.subOrderId, p.returnDate] as const] : [])))];
+  const save = db.prepare(`INSERT INTO order_returns (firm, sub_order_id, date, seen_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (firm, sub_order_id) DO UPDATE SET date = excluded.date
+    WHERE order_returns.date <> excluded.date`);
+  for (let i = 0; i < values.length; i += 50) {
+    await db.batch(values.slice(i, i + 50).map(([id, date]) => save.bind(firm, id, date, at)));
+  }
+}
+
 /** Merges patches into stored orders. Returns how many orders changed. */
 /** An older response read again never replaces a newer one. */
 async function saveClaims(db: D1Database, firm: string, patches: OrderPatch[]): Promise<void> {
@@ -264,7 +289,8 @@ export async function applyPatches(db: D1Database, firm: string, patches: OrderP
   }
   await saveExtra(db, firm, patches, "image", "order_images", "url");
   await saveExtra(db, firm, patches, "orderTime", "order_times", "time");
-  await saveExtra(db, firm, patches, "returnDate", "order_returns", "date");
+  await saveReturnDates(db, firm, patches, new Date().toISOString());
+  await saveCodes(db, firm, patches);
   await saveExtra(db, firm, patches, "returnExpected", "order_expected", "date");
   await saveClaims(db, firm, patches);
   return rows.length;

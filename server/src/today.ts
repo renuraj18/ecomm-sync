@@ -33,7 +33,7 @@ const SUMS = [
   "today", "pending", "ready", "undated",
   "todayValue", "pendingValue", "readyValue",
   "todayUnpriced", "pendingUnpriced", "readyUnpriced",
-  "cancelled", "cancelledValue", "cancelledUnpriced",
+  "cancelled", "cancelledValue", "cancelledUnpriced", "shippedToday",
 ] as const;
 
 interface OpenRow {
@@ -83,7 +83,9 @@ function latestReturns(db: D1Database, where: string) {
     .prepare(
       `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, return_type, delivery_status,
          courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
-         ${IMAGE_OF_ORDER} AS image
+         ${IMAGE_OF_ORDER} AS image,
+         (SELECT r.date FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id) AS raised_date,
+         (SELECT r.seen_at FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id) AS raised_at
        FROM orders WHERE ${where} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
     )
     .all<Record<string, string | number | null>>();
@@ -151,12 +153,13 @@ export async function overviewSummary(db: D1Database, now = Date.now()) {
            SUM(${NEW_TODAY} AND (price IS NULL OR price <= 0)) AS todayUnpriced,
            SUM(status = 'Pending' AND (price IS NULL OR price <= 0)) AS pendingUnpriced,
            SUM(status = 'Ready to Ship' AND (price IS NULL OR price <= 0)) AS readyUnpriced,
+           SUM(status = 'Shipped' AND shipped_at >= ?3) AS shippedToday,
            SUM(status = 'Cancelled' AND cancelled_at >= ?2) AS cancelled,
            SUM(CASE WHEN status = 'Cancelled' AND cancelled_at >= ?2 THEN ${VALUE} END) AS cancelledValue,
            SUM(status = 'Cancelled' AND cancelled_at >= ?2 AND (price IS NULL OR price <= 0)) AS cancelledUnpriced
          FROM orders GROUP BY firm, platform`,
       )
-      .bind(date, cancelledSince(now))
+      .bind(date, cancelledSince(now), shippedSince(now))
       .all<{ firm: string; platform: string; total: number } & Record<(typeof SUMS)[number], number | null>>(),
     db
       .prepare("SELECT firm, platform, at FROM data_seen")
@@ -231,8 +234,17 @@ const IST_OFFSET_MS = 330 * 60 * 1000;
  * yesterday, so the list covers yesterday and today. As the sync stores times (ISO, UTC).
  */
 export function cancelledSince(now: number): string {
-  const startOfToday = Math.floor((now + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
-  return new Date(startOfToday - DAY_MS).toISOString();
+  return new Date(startOfDayIst(now) - DAY_MS).toISOString();
+}
+
+/** Midnight India time at the start of today, as epoch milliseconds. */
+function startOfDayIst(now: number): number {
+  return Math.floor((now + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
+}
+
+/** Midnight India time at the start of today, as an ISO UTC string: the "shipped today" cutoff. */
+export function shippedSince(now: number): string {
+  return new Date(startOfDayIst(now)).toISOString();
 }
 
 /**

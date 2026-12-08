@@ -1395,6 +1395,10 @@
     var hour = new Date(nowMs + 330 * 60000).getUTCHours();
     return from < to ? hour >= from && hour < to : hour >= from || hour < to;
   }
+  // A stored UTC time shown in India time, to the minute: "08 Dec 2026, 14:35".
+  function whenIst(iso) {
+    return new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
   function staleData(iso) {
     var auto = state && state.extension ? state.extension.autoSyncMinutes : 0;
     if (state && state.extension && inQuietHours(Date.now(), state.extension.quietFromHour, state.extension.quietToHour)) return false;
@@ -1436,9 +1440,8 @@
   // Scrolls to the section holding an element and moves the keyboard there.
   function goTo(id) {
     var to = id.split(":");
-    if (to[0] === "orders") { // a stage and filter of the Orders tab
-      setOrders(to[1], to[2]); $("#orders-search").value = "";
-      showTab("orders");
+    if (to[0] === "orders") { // a stage and filter of the Orders tab, with every other filter cleared so the count matches the tile
+      openOrders(to[1], "", "", "", to[2]);
       $('#orders-stages [data-stage="' + to[1] + '"]').focus();
       return;
     }
@@ -1516,7 +1519,7 @@
       el("div", { class: "boxhead" }, [el("h3", { text: name + (firm && !firm.active ? " (paused)" : "") }),
         el("span", { class: "sub", text: sum("total") + " orders in all" })]),
       el("div", { class: "scroll" }, [el("table", null, [
-        el("thead", null, [el("tr", null, [el("th", { text: "Platform" }), el("th", { class: "num", text: "Today" }), el("th", { class: "num", text: "Pending" }), el("th", { class: "num", text: "Overdue" }), el("th", { class: "num", text: "Pickup" }), el("th", { class: "num", text: "Packing pending" }), el("th", { class: "num", text: "Packed" }), el("th", { class: "num", text: "Cancelled" }), el("th", { text: "Last data" })])]),
+        el("thead", null, [el("tr", null, [el("th", { text: "Platform" }), el("th", { class: "num", text: "Today" }), el("th", { class: "num", text: "Pending" }), el("th", { class: "num", text: "Overdue" }), el("th", { class: "num", text: "Pickup" }), el("th", { class: "num", text: "Packing pending" }), el("th", { class: "num", text: "Packed" }), el("th", { class: "num", text: "Cancelled" }), el("th", { class: "num", text: "Shipped today" }), el("th", { text: "Last data" })])]),
         el("tbody", null, rows.map(function (x) {
           var here = function (o) { return o.firm === x.firm && o.platform === x.platform; };
           var late = overdue.filter(here), mine = open.filter(here);
@@ -1527,6 +1530,8 @@
             el("td", null, [el("span", { class: "platform" }, [el("span", { class: "mark " + x.platform, "aria-hidden": "true", text: x.platform.charAt(0) }), document.createTextNode(x.platform)])]),
             figure(x.today, x.todayValue, "", go("new")), figure(x.pending, x.pendingValue, "warn", go("all")), figure(late.length, sumValue(late), "bad", go("overdue")),
             figure(x.ready, x.readyValue, "ok", go("pickup")), figure(toPack.length, sumValue(toPack), "warn", go("all", "unpacked")), figure(done.length, sumValue(done), "ok", go("all", "packed")), figure(x.cancelled, x.cancelledValue, "", go("cancelled")),
+            // Orders that became Shipped since midnight IST; a count only, no value.
+            el("td", { class: "num" }, [el("span", { class: "big " + (x.shippedToday ? "ok" : ""), text: String(x.shippedToday || 0) }), el("div", { class: "sub" })]),
             el("td", null, [staleData(x.lastDataAt) ? pill(x.lastDataAt ? when(x.lastDataAt) : "No data yet", "warn") : el("span", { class: "sub", text: when(x.lastDataAt) })])
           ]);
         }))
@@ -1536,10 +1541,11 @@
   }
 
   /** Opens the Orders tab on one stage, for one firm and marketplace, with an optional packing mark. */
-  function openOrders(stage, firm, platform, mark) {
-    ordersView = { stage: stage, show: "", all: false, mark: mark || "", kind: "", firm: firm || "", platform: platform || "" };
+  function openOrders(stage, firm, platform, mark, show) {
+    ordersView = { stage: stage, show: show || "", all: false, mark: mark || "", kind: "", firm: firm || "", platform: platform || "" };
     $("#orders-search").value = "";
     $("#orders-platform").value = platform || "";
+    $("#orders-kind").value = "";
     showTab("orders");
     renderOrders();
   }
@@ -1840,11 +1846,13 @@
         var d = claim && x.claim;
         var what = claim ? "Claim created " + (x.claim_date ? x.claim_date.replace(/-/g, " ") : "(date not read yet)")
           : (/\((?!RTO\))(.*)\)$/.exec(x.return_type || "") || [])[1];
-        var extra = !d ? [] : [
+        // Returns show when the sync first saw them, to the minute (IST); older ones show the day only.
+        var raised = !claim && (x.raised_at ? "Raised " + whenIst(x.raised_at) : x.raised_date ? "Raised " + x.raised_date.replace(/-/g, " ") : null);
+        var extra = (raised ? [el("div", { class: "sub", text: raised })] : []).concat(!d ? [] : [
           el("div", { class: "sub", text: [d.ticket ? "Ticket " + d.ticket : null, d.issue].filter(Boolean).join(" \u00b7 ") }),
           d.daysLeft == null ? null : pill("Reopen by " + d.reopen_till.replace(/-/g, " ") + (d.daysLeft ? " \u00b7 " + d.daysLeft + " day(s) left" : " \u00b7 today"), d.daysLeft <= 2 ? "bad" : "warn"),
           d.reply ? el("details", { class: "reply" }, [el("summary", { text: "Latest reply" }), el("div", { text: d.reply })]) : null
-        ];
+        ]);
         return el("div", { class: "line" }, [
           thumb(x.image, x.product || x.sku || "Unnamed product"),
           el("div", null, [el("div", { class: "name", text: x.product || x.sku || "Unnamed product" }),

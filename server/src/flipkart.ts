@@ -24,6 +24,7 @@ interface Line {
   product: string | null;
   qty: number;
   price: number;
+  shipmentCode?: string | null;
   orderDate: string | null;
   orderTime: string | null;
   dispatchDate: string | null;
@@ -70,6 +71,7 @@ function shipmentLines(s: Obj): Line[] {
       dispatchDate: normalizeDate(s.dispatchByDate),
       courier: str(tracking.courierName),
       awb: str(tracking.trackingId),
+      shipmentCode: str(s.internalId),
       image: products.map((p) => imageUrl(p.primaryImageUrl)).find(Boolean) ?? null,
     },
   ];
@@ -125,6 +127,7 @@ export function extractFlipkart(body: unknown): OrderPatch[] {
       ...(first.returnDate ? { returnDate: first.returnDate } : {}),
       courier: first.courier ?? null,
       awb: first.awb ?? null,
+      ...(first.shipmentCode ? { shipmentCode: first.shipmentCode } : {}),
       ...(image ? { image } : {}),
     };
   });

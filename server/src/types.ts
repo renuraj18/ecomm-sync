@@ -37,6 +37,8 @@ export interface OrderPatch {
   claimDate?: string | null;
   /** The day the return was raised; kept apart from the order (order_returns). */
   returnDate?: string | null;
+  /** Another code the seller site shows for the order (Flipkart's shipment id); scans may use it. */
+  shipmentCode?: string | null;
   /** The day the returning parcel is expected back (order_expected). */
   returnExpected?: string | null;
   /** The claim's details; kept apart from the order (order_claims). */
