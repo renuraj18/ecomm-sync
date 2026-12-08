@@ -1,4 +1,4 @@
-import { IMAGE_HOSTS } from "./images.js";
+import { IMAGE_HOSTS, photoResponse } from "./images.js";
 import ADMIN_HTML from "./admin.html";
 import ZXING_JS from "./vendor/zxing.txt";
 import {
@@ -381,8 +381,11 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
   if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
   if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
+  if (p === "/photo" && m === "GET") return photoResponse(url.searchParams.get("u"));
   const section = p.match(/^\/market\/(stock|payments|ads)$/);
-  if (section && m === "GET") return json(await marketSection(env.DB, section[1] as Section));
+  if (section && m === "GET") {
+    return json(await marketSection(env.DB, section[1] as Section, { includePaused: url.searchParams.get("paused") === "1" }));
+  }
   if (p === "/skus" && m === "GET") return json(await skuOverview(env.DB));
   if (p === "/skus/import" && m === "POST") return json(await importMaster(env.DB, await body(req)));
   if (p === "/skus/map" && m === "PUT") return json(await mapSkus(env.DB, await body(req)));

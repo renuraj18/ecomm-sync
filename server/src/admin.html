@@ -90,6 +90,33 @@
   .daybars i.coming { background: #00a6f4; }
   .daybars i.minus { background: #ff1f56; }
   .daybars small { display: block; margin-top: 6px; color: var(--muted); }
+  /* Payments, all firms: stacked bars by marketplace, light for days still to come. */
+  .daychart { display: flex; gap: 6px; height: 200px; overflow-x: auto; margin: 12px 0 4px; font-size: 12px; text-align: center; }
+  .dcol { flex: 1 0 44px; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .dcol.first { border-left: 1px dashed var(--muted); }
+  .dplot { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+  .dstack { width: 100%; max-width: 44px; display: flex; flex-direction: column-reverse; gap: 2px; }
+  .dstack i { display: block; border-radius: 4px 4px 0 0; }
+  .dcol.coming .dstack i { opacity: .4; }
+  .dcol b { font-variant-numeric: tabular-nums; }
+  .dcol small { display: block; margin-top: 6px; color: var(--muted); }
+  .mp-meesho { background: #257de0; }
+  .mp-flipkart { background: #f47230; }
+  .mp-amazon { background: #00b894; }
+  .chartkey { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); }
+  .chartkey i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .amber-text { color: light-dark(#b45309, #fcd34d); }
+  .ordercard .placed { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  dialog.export { width: min(720px, 94vw); max-height: 90vh; }
+  .export-tools { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .export-tools input[type="text"], .export-tools input:not([type]) { margin-left: 6px; }
+  .export-list { display: grid; gap: 8px; max-height: 50vh; overflow: auto; margin: 12px 0; }
+  .export-cats { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
+  .export-cats .btn[aria-pressed="true"] { outline: 2px solid var(--accent); }
+  .export-group { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 0; font-size: 15px; background: var(--panel); }
+  .export-row { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; }
+  .export-row .name, .export-row .sub { overflow-wrap: anywhere; }
+  .export-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
   /* Returning parcels by expected day. */
   .upbars { display: grid; grid-template-columns: repeat(9, minmax(44px, 1fr)); gap: 8px; text-align: center; font-size: 12px; overflow-x: auto; }
   .upbars .plot { height: 130px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; }
@@ -412,6 +439,7 @@
     <div data-panel="orders" hidden>
       <div class="ov2">
       <div class="tabbar"><div><h2>Orders</h2><p class="hint">Scanning a slip on the Packing tab moves its order to Ready for pickup. <span id="orders-updated"></span></p></div>
+        <button class="btn secondary" type="button" id="orders-export">Export</button>
         <button class="btn secondary iconbtn" type="button" id="orders-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
       <div class="stages" id="orders-stages" role="group" aria-label="Order stage">
         <button type="button" data-stage="pack" aria-pressed="true">To pack <b></b></button>
@@ -570,6 +598,7 @@
     <div data-panel="payments" hidden>
       <div class="ov2">
         <div class="tabbar"><div><h2>Payments</h2><p class="hint">What each marketplace has paid and says is coming, as of the last full sync. Amounts are the marketplace's own; nothing here is written to the sheet.</p></div>
+          <label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pay-paused"> Include paused firms</label>
           <button class="btn secondary" type="button" data-market="payments">Refresh</button></div>
         <div class="firmlist" id="payments-body"></div>
       </div>
@@ -806,6 +835,20 @@
 
 <div class="toast" id="toast" hidden role="status"></div>
 <dialog id="photo" aria-label="Product photo"><img alt="" referrerpolicy="no-referrer"><p></p></dialog>
+<dialog id="export-dialog" class="export" aria-labelledby="export-title">
+  <h2 id="export-title">Export orders</h2>
+  <p class="hint" id="export-count"></p>
+  <div class="export-tools">
+    <div class="export-cats" id="export-cats"></div>
+  </div>
+  <div class="export-list" id="export-list"></div>
+  <p class="hint" id="export-note"></p>
+  <div class="export-actions">
+    <button class="btn secondary" type="button" id="export-pdf">Download PDF</button>
+    <button class="btn" type="button" id="export-share">Send PDF on WhatsApp</button>
+    <button class="btn secondary" type="button" id="export-close">Close</button>
+  </div>
+</dialog>
 
 <script>
 (function () {
@@ -1488,16 +1531,21 @@
   function priceTag(o) {
     return el("div", { class: "price" + (o.value == null ? " none" : o.status === "Cancelled" ? " lost" : ""), text: o.value == null ? "No price yet" : money(o.value) });
   }
+  // The date and time the order was placed, on a line of their own so they are seen at a glance.
+  function placedAt(o) {
+    return el("div", { class: "placed", text: "Ordered " + dayMonth(o.order_date) + (o.order_time ? " · " + o.order_time : "") });
+  }
   function orderCard(o) {
     var name = o.product || o.sku || "Unnamed product";
     var open = o.status === "Pending" || o.status === "Ready to Ship";
     var u = open ? OV_URGENCY[o.urgency] : [STATUS[o.status] || o.status || "\u2014", o.status === "Cancelled" ? "bad" : "info"];
     return el("article", { class: "ordercard " + (u[1] === "bad" || u[1] === "warn" ? u[1] : "") }, [thumb(o.image, name), el("div", { class: "info" }, [
       el("div", { class: "head" }, [el("div", { class: "name", text: [o.sku || "No SKU", freeSize(o), "Qty " + (o.qty || 1)].filter(Boolean).join(" \u00b7 ") }), pill(u[0], u[1])]),
+      placedAt(o),
       packAs(o),
       el("div", { class: "sub", text: name + (o.master ? " \u00b7 Master " + o.master : "") }),
       el("div", { class: "sub", text: [o.firm, o.platform + (open ? ": " + (SITE_STATUS[o.status] || o.status.toLowerCase()) : "")].join(" \u00b7 ") }),
-      el("div", { class: "sub" }, [orderLink(o), document.createTextNode(" \u00b7 ordered " + dayMonth(o.order_date) + (o.order_time ? " " + o.order_time : "") + " \u00b7 dispatch " + dayMonth(o.dispatch_date))]),
+      el("div", { class: "sub" }, [orderLink(o), document.createTextNode(" \u00b7 dispatch " + dayMonth(o.dispatch_date))]),
       o.urgency === "check" ? el("div", { class: "sub", text: "Flipkart's lists no longer show this order. It may have been picked up or cancelled." }) : null
     ]), el("div", { class: "side" }, [priceTag(o),
       open ? el("div", { class: "packing" }, o.mark
@@ -1511,10 +1559,11 @@
     var name = o.product || o.sku || "Unnamed product";
     return el("article", { class: "ordercard bad" }, [thumb(o.image, name), el("div", { class: "info" }, [
       el("div", { class: "head" }, [el("div", { class: "name", text: [o.sku || "No SKU", freeSize(o), "Qty " + (o.qty || 1)].filter(Boolean).join(" \u00b7 ") }), pill("Cancelled", "bad")]),
+      placedAt(o),
       packAs(o),
       el("div", { class: "sub", text: name }),
       el("div", { class: "sub", text: [o.firm, o.platform, partner(o)].join(" \u00b7 ") }),
-      el("div", { class: "sub" }, [orderLink({ platform: o.platform, firm: o.firm, sub_order_id: o.sub_order_id, status: "Cancelled" }), document.createTextNode((o.awb ? " \u00b7 " + o.awb : "") + " \u00b7 ordered " + dayMonth(o.order_date) + (o.order_time ? " " + o.order_time : "") + " \u00b7 packed " + when(o.marked_at))])
+      el("div", { class: "sub" }, [orderLink({ platform: o.platform, firm: o.firm, sub_order_id: o.sub_order_id, status: "Cancelled" }), document.createTextNode((o.awb ? " \u00b7 " + o.awb : "") + " \u00b7 packed " + when(o.marked_at))])
     ]), el("div", { class: "side" }, [priceTag({ value: o.value, status: "Cancelled" }),
       el("div", { class: "packing" }, [markButton(o, null, "Removed from pile", "", "Taken off the list.")])
     ])]);
@@ -1555,6 +1604,7 @@
       b.classList.toggle("late", b.dataset.stage === "overdue" && count > 0);
     });
     var list = stages[ordersView.stage].filter(matches);
+    ordersView.shown = list; // what Export offers
     var counted = ordersView.stage === "cancelled" ? list : list.filter(function (o) { return o.status !== "Cancelled"; });
     var nostock = list.filter(function (o) { return o.mark === "nostock"; }).length;
     $("#orders-summary").textContent = list.length
@@ -1855,6 +1905,284 @@
   cameraButton($("#scan-camera"), $("#scan-video"), async function (code) { await scan(code); $("#scan-result").scrollIntoView({ block: "nearest" }); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) stopCamera(); });
 
+  /*
+   * Export: the orders ticked in the dialog, as a CSV sheet, a photo sheet (HTML, printable
+   * to PDF), or a WhatsApp message. Photos come through the server (/admin/api/photo).
+   */
+  var exported = [];
+  function itemName(o) { return o.product || o.sku || "Unnamed product"; }
+  function picked() { return exported.filter(function (x) { return x.box.checked; }).map(function (x) { return x.order; }); }
+  function exportDate() { return ordersData && ordersData.date ? ordersData.date : new Date().toISOString().slice(0, 10); }
+  function photoUrl(o) { return o.image ? sized(o.image, 600) : ""; }
+  function htmlEsc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function updateExport() {
+    var n = picked().length;
+    $("#export-count").textContent = n + " of " + exported.length + " selected";
+    $("#export-note").textContent = n > 25 ? "Long lists can be cut short by WhatsApp. Send about 25 at a time." : "";
+    updateCats();
+    schedulePdf();
+  }
+  // Categories by product name and SKU: "combo" or "couple" is a combo, "saree" a saree,
+  // a sleeve or "shirt", "vesti" or "dhoti" a shirt; the rest is Other.
+  var CATEGORIES = ["Sarees", "Shirts", "Combos", "Other"];
+  function categoryOf(o) {
+    var t = (o.product || "") + " " + (o.sku || "");
+    if (/combo|couple/i.test(t)) return "Combos";
+    // Sarees are often named by fabric or motif ("Elephant soft silk", "Jimka vairaoosi"), not "saree".
+    if (/saree|sari|silk|kolam|elephant|vairaoosi|jimka|varanam|banarasi|kachi|kanjivaram/i.test(t)) return "Sarees";
+    if (o.sleeve || /shirt|vesti|dhoti/i.test(t)) return "Shirts";
+    return "Other";
+  }
+  var catChips = [];
+  // Buttons above the list: Select all, then one per category with orders. Each selects its
+  // orders, or deselects them when they are all ticked already. The list is grouped by category.
+  function toggleRows(rows) {
+    var on = !rows.every(function (x) { return x.box.checked; });
+    rows.forEach(function (x) { x.box.checked = on; });
+    updateExport();
+  }
+  function renderCats() {
+    var top = $("#export-cats"), box = $("#export-list");
+    top.replaceChildren(); box.replaceChildren(); catChips = [];
+    var groups = [{ name: "Select all", rows: exported }].concat(CATEGORIES.map(function (name) {
+      return { name: name, rows: exported.filter(function (x) { return x.cat === name; }) };
+    }).filter(function (g) { return g.rows.length; }));
+    groups.forEach(function (g) {
+      var chip = el("button", { class: "btn secondary", type: "button" });
+      chip.addEventListener("click", function () { toggleRows(g.rows); });
+      top.append(chip);
+      catChips.push({ chip: chip, name: g.name, rows: g.rows });
+    });
+    groups.slice(1).forEach(function (g) {
+      box.append(el("h3", { class: "export-group", text: g.name + " (" + g.rows.length + ")" }));
+      g.rows.forEach(function (x) { box.append(exportRow(x)); });
+    });
+  }
+  function exportRow(x) {
+    var o = x.order;
+    return el("label", { class: "export-row" }, [x.box, thumb(o.image, itemName(o)), el("div", null, [
+      el("div", { class: "name", text: itemName(o) }),
+      el("div", { class: "sub", text: [o.sku, o.size, o.sleeve].filter(Boolean).join(" · ") })])]);
+  }
+  function updateCats() {
+    catChips.forEach(function (c) {
+      var all = c.rows.length > 0 && c.rows.every(function (x) { return x.box.checked; });
+      var label = c.name === "Select all" ? "all" : c.name + " (" + c.rows.length + ")";
+      c.chip.textContent = (all ? "Deselect " : "Select ") + label;
+      c.chip.setAttribute("aria-pressed", String(all));
+    });
+  }
+
+  function openExport() {
+    var list = ordersView.shown || [];
+    exported = list.map(function (o) {
+      var box = el("input", { type: "checkbox", "aria-label": "Include " + itemName(o) });
+      box.checked = true;
+      box.addEventListener("change", updateExport);
+      return { order: o, box: box, cat: categoryOf(o) };
+    });
+    renderCats();
+    updateExport();
+    if (!list.length) $("#export-note").textContent = "No orders are shown. Pick a stage that has orders first.";
+    $("#export-dialog").showModal();
+  }
+  function needPicked() {
+    var items = picked();
+    if (!items.length) toast("Tick at least one order.", true);
+    return items.length ? items : null;
+  }
+  function saveFile(name, type, text) {
+    var a = el("a", { href: URL.createObjectURL(new Blob([text], { type: type })), download: name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  async function photoData(url) {
+    var res = await fetch("/admin/api/photo?u=" + encodeURIComponent(url), { headers: { authorization: "Bearer " + token } });
+    if (!res.ok) throw new Error("photo");
+    var blob = await res.blob();
+    return new Promise(function (ok, bad) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = bad; fr.readAsDataURL(blob); });
+  }
+  // Six at a time; a photo that will not load is left out, not the whole sheet.
+  async function photosFor(items) {
+    var out = [];
+    for (var i = 0; i < items.length; i += 6) {
+      out = out.concat(await Promise.all(items.slice(i, i + 6).map(function (o) {
+        return o.image ? photoData(photoUrl(o)).catch(function () { return ""; }) : Promise.resolve("");
+      })));
+    }
+    return out;
+  }
+  function whatsappText(items) {
+    var lines = ["Orders " + exportDate() + " (" + items.length + ")", ""];
+    items.forEach(function (o, i) {
+      var head = [o.sleeve, o.size ? "Size " + o.size : null].filter(Boolean).join(" · ") || itemName(o);
+      lines.push((i + 1) + ". *" + head + "*", itemName(o),
+        [o.sku ? "SKU: " + o.sku : null, o.qty > 1 ? "Qty " + o.qty : null].filter(Boolean).join(" · "),
+        o.image ? "Photo: " + photoUrl(o) : null, "");
+    });
+    return lines.filter(function (l) { return l !== null; }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function whatsappUrl(text) { return "https://wa.me/?text=" + encodeURIComponent(text); }
+  /*
+   * A PDF made here, with no library: A4, four orders a page (two across), each photo as a
+   * JPEG and the details in Helvetica. Text is limited to Latin-1, so other characters show as "?".
+   */
+  var PDF_W = 595, PDF_H = 842;
+  function pdfText(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").replace(/[^\x20-\x7e\xa0-\xff]/g, "?"); }
+  function pdfEsc(s) { return pdfText(s).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)"); }
+  function pdfLatin1(s) { var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; }
+  function pdfTxt(x, y, size, bold, s) {
+    return "BT /" + (bold ? "F2" : "F1") + " " + size + " Tf " + x.toFixed(1) + " " + y.toFixed(1) + " Td (" + pdfEsc(s) + ") Tj ET\n";
+  }
+  function wrapText(s, max) {
+    var lines = [], line = "";
+    pdfText(s).split(" ").filter(Boolean).forEach(function (w) {
+      while (w.length > max) { if (line) { lines.push(line); line = ""; } lines.push(w.slice(0, max)); w = w.slice(max); }
+      if (line && (line + " " + w).length > max) { lines.push(line); line = w; }
+      else line = line ? line + " " + w : w;
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+  // A photo as JPEG bytes, scaled down; null if it cannot be drawn.
+  function jpegOf(dataUrl) {
+    return new Promise(function (ok) {
+      var img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 700 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = el("canvas", { width: Math.max(1, Math.round(img.naturalWidth * s)), height: Math.max(1, Math.round(img.naturalHeight * s)) });
+        var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (blob) {
+          if (!blob) return ok(null);
+          blob.arrayBuffer().then(function (buf) { ok({ bytes: new Uint8Array(buf), w: c.width, h: c.height }); }, function () { ok(null); });
+        }, "image/jpeg", 0.85);
+      };
+      img.onerror = function () { ok(null); };
+      img.src = dataUrl;
+    });
+  }
+  // Objects 1-4 are the catalogue, pages and fonts; then the images; then each page with its content.
+  function buildPdf(images, pages) {
+    var base = 5 + images.length;
+    var objs = [
+      { dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+      { dict: "<< /Type /Pages /Kids [" + pages.map(function (_, p) { return (base + 2 * p) + " 0 R"; }).join(" ") + "] /Count " + pages.length + " >>" },
+      { dict: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>" },
+      { dict: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>" }
+    ];
+    images.forEach(function (im) {
+      objs.push({ dict: "<< /Type /XObject /Subtype /Image /Width " + im.w + " /Height " + im.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", stream: im.bytes });
+    });
+    pages.forEach(function (pg) {
+      var xo = pg.imgs.map(function (k) { return "/I" + k + " " + (5 + k) + " 0 R"; }).join(" ");
+      objs.push({ dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PDF_W + " " + PDF_H + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << " + xo + " >> >> /Contents " + (objs.length + 2) + " 0 R >>" });
+      objs.push({ dict: "<<", stream: pdfLatin1(pg.ops) });
+    });
+    var parts = [], offsets = [], pos = 0;
+    var put = function (u) { parts.push(u); pos += u.length; };
+    put(pdfLatin1("%PDF-1.4\n%âãÏÓ\n"));
+    objs.forEach(function (o, i) {
+      offsets.push(pos);
+      put(pdfLatin1((i + 1) + " 0 obj\n"));
+      if (o.stream) { put(pdfLatin1(o.dict + " /Length " + o.stream.length + " >>\nstream\n")); put(o.stream); put(pdfLatin1("\nendstream\n")); }
+      else put(pdfLatin1(o.dict + "\n"));
+      put(pdfLatin1("endobj\n"));
+    });
+    var xref = pos, x = "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    offsets.forEach(function (o) { x += String(o).padStart(10, "0") + " 00000 n \n"; });
+    x += "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    put(pdfLatin1(x));
+    return new Blob(parts, { type: "application/pdf" });
+  }
+  async function ordersPdf(items) {
+    var photos = await photosFor(items), date = exportDate();
+    // Two orders a page: the whole photo on top (fitted, never cropped), every detail below it.
+    var images = [], pages = [], per = 2, margin = 28, head = 30, gap = 10;
+    var cellW = PDF_W - margin * 2, cellH = 366, pad = 8, boxW = cellW - pad * 2, boxH = 230;
+    var count = Math.ceil(items.length / per) || 1;
+    for (var p = 0; p < count; p++) {
+      var ops = pdfTxt(margin, PDF_H - margin - 14, 15, true, "Orders " + date + " (" + items.length + ")"), used = [];
+      for (var k = 0; k < per; k++) {
+        var idx = p * per + k;
+        if (idx >= items.length) break;
+        var o = items[idx];
+        var x = margin, top = PDF_H - margin - head - k * (cellH + gap);
+        ops += "0.7 w 0.8 G " + x.toFixed(1) + " " + (top - cellH).toFixed(1) + " " + cellW.toFixed(1) + " " + cellH + " re S\n";
+        var im = photos[idx] ? await jpegOf(photos[idx]) : null;
+        if (im) {
+          var s = Math.min(boxW / im.w, boxH / im.h), dw = im.w * s, dh = im.h * s;
+          images.push(im); used.push(images.length - 1);
+          var ix = x + pad + (boxW - dw) / 2, iy = top - pad - boxH + (boxH - dh) / 2;
+          ops += "q " + dw.toFixed(1) + " 0 0 " + dh.toFixed(1) + " " + ix.toFixed(1) + " " + iy.toFixed(1) + " cm /I" + (images.length - 1) + " Do Q\n";
+        } else {
+          ops += pdfTxt(x + pad, top - pad - boxH / 2, 10, false, "No photo");
+        }
+        // Details under the photo: sleeve, size, the full description, SKU, quantity and order id.
+        var cap = [];
+        if (o.sleeve) cap.push([pdfText(o.sleeve).toUpperCase(), 9, true, 13]);
+        if (o.size) cap.push(["Size " + pdfText(o.size), 12, true, 15]);
+        var desc = wrapText(itemName(o), 100);
+        if (desc.length > 3) desc = desc.slice(0, 3).map(function (t, i) { return i === 2 ? t.slice(0, 97) + "..." : t; });
+        desc.forEach(function (t) { cap.push([t, 10, false, 13]); });
+        if (o.sku) cap.push(["SKU: " + pdfText(o.sku), 9, false, 12]);
+        if (o.qty > 1) cap.push(["Qty: " + o.qty, 9, false, 12]);
+        if (o.sub_order_id) cap.push(["Order: " + pdfText(o.sub_order_id), 9, false, 12]);
+        var y = top - pad - boxH - 14;
+        cap.forEach(function (c) { ops += pdfTxt(x + pad, y, c[1], c[2], c[0]); y -= c[3]; });
+      }
+      ops += pdfTxt(PDF_W / 2 - 30, margin / 2, 8, false, "Page " + (p + 1) + " of " + count);
+      pages.push({ ops: ops, imgs: used });
+    }
+    return buildPdf(images, pages);
+  }
+
+  $("#orders-export").addEventListener("click", openExport);
+  $("#export-close").addEventListener("click", function () { $("#export-dialog").close(); });
+  $("#export-pdf").addEventListener("click", function () {
+    var items = needPicked(), b = this; if (!items) return;
+    act(b, async function () { saveFile("orders-" + exportDate() + ".pdf", "application/pdf", await ordersPdf(items)); });
+  });
+  /*
+   * Send the PDF on WhatsApp. A web page cannot open WhatsApp with a file attached, so:
+   * on a phone (or any browser that can share files) the system share sheet opens and
+   * WhatsApp is picked there, with the PDF and the message; elsewhere the PDF is saved
+   * and WhatsApp opens with the message, to attach the file by hand.
+   * The PDF is made as soon as the selection settles, so the share sheet opens at once.
+   */
+  var shareTimer = null, shareReady = null;
+  function orderKey(items) { return items.map(function (o) { return o.firm + "\n" + o.sub_order_id; }).join("\n"); }
+  function pdfFile(items) {
+    return ordersPdf(items).then(function (blob) { return new File([blob], "orders-" + exportDate() + ".pdf", { type: "application/pdf" }); });
+  }
+  function schedulePdf() {
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(function () {
+      var items = picked();
+      if (!items.length) { shareReady = null; return; }
+      var file = pdfFile(items);
+      file.catch(function () {});
+      shareReady = { key: orderKey(items), file: file };
+    }, 700);
+  }
+  $("#export-share").addEventListener("click", function () {
+    var items = needPicked(), b = this; if (!items) return;
+    var ready = shareReady && shareReady.key === orderKey(items) ? shareReady.file : pdfFile(items);
+    act(b, async function () {
+      var file = await ready, text = whatsappText(items);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Orders " + exportDate(), text: text }); }
+        catch (e) {
+          if (e.name === "AbortError") return;
+          if (e.name === "NotAllowedError") { toast("Press Send PDF on WhatsApp again. The PDF was still being made.", true); return; }
+          throw e;
+        }
+        return;
+      }
+      saveFile(file.name, "application/pdf", file);
+      if (!window.open(whatsappUrl(text), "_blank")) toast("Allow pop-ups to open WhatsApp, then attach the saved PDF.", true);
+      else toast("PDF saved. In WhatsApp, attach it with the paperclip.");
+    });
+  });
+
   /* Orders tab: look a label up. Nothing is marked. */
   function showFound(r) {
     var box = $("#orders-found"), first = r.orders[0];
@@ -2096,14 +2424,98 @@
       ];
     }
   };
-  async function loadMarket(name) {
-    var r = await api("GET", "/market/" + name), box = $("#" + name + "-body");
-    box.replaceChildren.apply(box, r.cards.map(function (f) {
-      return el("section", { class: "box" }, [el("div", { class: "boxhead" }, [el("h3", { text: f.firm + " \u00b7 " + MARKET_NAMES[f.platform] }), el("p", { class: "hint", text: "Last read " + when(f.at) })])].concat(MARKET[name](f).filter(Boolean)));
+  var MARKETS = ["meesho", "flipkart", "amazon"];
+  var MP_CLASS = { meesho: "mp-meesho", flipkart: "mp-flipkart", amazon: "mp-amazon" };
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+  function signed(n) { return n < 0 ? "−" + rupees(-n) : rupees(n); }
+  function td(content, attrs) { return el("td", attrs || null, [content instanceof Node ? content : document.createTextNode(content)]); }
+
+  /* Payments, all firms: the figures at the top of the tab. Only figures that were read are added. */
+  function consolidated(c) {
+    var tiles = el("div", { class: "tiles" }, [
+      tile("Coming to you", signed(c.coming), plural(c.comingDays, "payment day") + " from today", "green"),
+      tile("Received, last 30 days", rupees(c.received), dayLabel(c.from) + " to " + dayLabel(c.today) + (c.notRead ? " · some not read" : ""), "green"),
+      tile("Taken from you", c.takenFromYou ? signed(c.takenFromYou) : "—", c.deductionDays ? plural(c.deductionDays, "payment day") + " with a deduction" : "None listed", c.takenFromYou ? "red" : ""),
+      tile("Not read yet", String(c.notRead), c.notRead ? "Set up, but not read" : "Everything set up is read", c.notRead ? "amber" : "")
+    ]);
+
+    // Seven days before today (paid) and seven from today (coming), stacked by marketplace.
+    var byDay = {}, max = 0, dates = [], base = new Date(c.today + "T12:00:00Z");
+    for (var i = -7; i < 7; i++) dates.push(new Date(base.getTime() + i * 86400000).toISOString().slice(0, 10));
+    c.daily.forEach(function (b) { (byDay[b.date] = byDay[b.date] || []).push(b); });
+    dates.forEach(function (day) {
+      var up = (byDay[day] || []).reduce(function (a, b) { return a + Math.max(b.net, 0); }, 0);
+      if (up > max) max = up;
+    });
+    var scale = max ? 130 / max : 0;
+    var chart = el("div", { class: "daychart", role: "img", "aria-label": "Payments by day and marketplace, 7 days back and 7 days ahead. The table below gives the figures." }, dates.map(function (day) {
+      var bars = (byDay[day] || []).slice().sort(function (a, b) { return MARKETS.indexOf(a.platform) - MARKETS.indexOf(b.platform); });
+      var total = bars.reduce(function (a, b) { return a + b.net; }, 0);
+      var stack = bars.filter(function (b) { return b.net > 0; }).map(function (b) {
+        return el("i", { class: MP_CLASS[b.platform], style: "height:" + Math.round(b.net * scale) + "px", title: MARKET_NAMES[b.platform] + " " + rupees(b.net) });
+      });
+      return el("div", { class: "dcol" + (day >= c.today ? " coming" : "") + (day === c.today ? " first" : "") }, [
+        el("div", { class: "dplot" }, [el("b", { text: bars.length ? signed(Math.round(total * 100) / 100) : "—" }), el("div", { class: "dstack" }, stack)]),
+        el("small", { text: dayLabel(day) })
+      ]);
     }));
+    var key = el("div", { class: "chartkey" }, MARKETS.map(function (p) {
+      return el("span", null, [el("i", { class: MP_CLASS[p] }), document.createTextNode(MARKET_NAMES[p])]);
+    }).concat([el("span", { text: "Solid: paid. Light: coming." })]));
+
+    // Firms down the side, each marketplace as coming and received, then the firm's total.
+    var h1 = [el("th", { rowspan: "2", text: "Firm" })].concat(MARKETS.map(function (p) { return el("th", { colspan: "2", text: MARKET_NAMES[p] }); }),
+      [el("th", { colspan: "2", text: "Firm total" }), el("th", { rowspan: "2", text: "Last read" })]);
+    var h2 = [];
+    MARKETS.concat(["total"]).forEach(function () { h2.push(el("th", { text: "Coming" }), el("th", { text: "Received" })); });
+    var partial = {};
+    var rows = c.firms.map(function (f) {
+      var cells = [], comingSum = 0, receivedSum = 0, any = false;
+      MARKETS.forEach(function (p) {
+        var cell = f.cells[p];
+        if (cell.state === "read") {
+          any = true; comingSum += cell.coming; receivedSum += cell.received;
+          cells.push(td(rupees(cell.coming)), td(rupees(cell.received)));
+        } else {
+          if (cell.state === "unread") partial[p] = true;
+          cells.push(el("td", { colspan: "2", class: cell.state === "unread" ? "amber-text" : "", text: cell.state === "unread" ? "Not read" : "No account" }));
+        }
+      });
+      return el("tr", null, [el("td", null, [el("div", { class: "name", text: f.firm }), f.paused ? pill("Paused", "muted") : null])]
+        .concat(cells, [td(any ? rupees(Math.round(comingSum * 100) / 100) : "—"), td(any ? rupees(Math.round(receivedSum * 100) / 100) : "—"), td(f.lastRead ? when(f.lastRead) : "—")]));
+    });
+    var totalRow = el("tr", { class: "sum" }, [el("td", { text: "All firms" })].concat(
+      MARKETS.map(function (p) {
+        var t = c.totals[p];
+        return [td(rupees(t.coming)), td(rupees(t.received) + (partial[p] ? "*" : ""))];
+      }).reduce(function (a, b) { return a.concat(b); }, []),
+      [td(signed(c.coming)), td(rupees(c.received)), td(c.oldestRead ? "Oldest " + when(c.oldestRead) : "—")]));
+    var matrix = el("div", { class: "scroll" }, [el("table", null, [
+      el("thead", null, [el("tr", null, h1), el("tr", null, h2)]), el("tbody", null, rows.concat([totalRow]))])]);
+
+    var notes = [el("p", { class: "hint", text: "Coming = every payment day from today on, deductions netted in. Received = paid days in the last 30 days. Each marketplace's amounts are its own; nothing here is written to the sheet." })];
+    if (Object.keys(partial).length) notes.push(el("p", { class: "hint", text: "* Left out: " + Object.keys(partial).map(function (p) { return MARKET_NAMES[p]; }).join(" and ") + " figures not read yet." }));
+    return el("section", { class: "box" }, [
+      el("div", { class: "boxhead" }, [el("h3", { text: "All firms" }), el("p", { class: "hint", text: "Added up from every firm on every marketplace. A figure not read is left out, never counted as ₹0." })]),
+      tiles,
+      el("div", { class: "boxhead" }, [el("h4", { text: "Payments by day" })]),
+      key, chart,
+      el("div", { class: "boxhead" }, [el("h4", { text: "By firm and marketplace" })]),
+      matrix
+    ].concat(notes));
+  }
+
+  async function loadMarket(name) {
+    var paused = name === "payments" && $("#pay-paused").checked;
+    var r = await api("GET", "/market/" + name + (paused ? "?paused=1" : "")), box = $("#" + name + "-body");
+    var head = r.consolidated ? [consolidated(r.consolidated)] : [];
+    box.replaceChildren.apply(box, head.concat(r.cards.map(function (f) {
+      return el("section", { class: "box" }, [el("div", { class: "boxhead" }, [el("h3", { text: f.firm + " \u00b7 " + MARKET_NAMES[f.platform] }), el("p", { class: "hint", text: "Last read " + when(f.at) })])].concat(MARKET[name](f).filter(Boolean)));
+    })));
     if (!r.cards.length) box.append(el("section", { class: "box hint", text: "Nothing read yet. Reload the extension in each Chrome profile, then run a full sync on the Sync tab." }));
   }
   $all("[data-market]").forEach(function (b) { b.addEventListener("click", function () { act(b, function () { return loadMarket(b.dataset.market); }); }); });
+  $("#pay-paused").addEventListener("change", function () { act(null, function () { return loadMarket("payments"); }); });
 
   /* The SKUs tab. */
   var skuData = null, SKU_ROWS = 200, skuPicked = new Set(), skuShown = [], skuForNew = [];

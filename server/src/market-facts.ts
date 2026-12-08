@@ -1,3 +1,5 @@
+import { listFirms, type Firm } from "./config.js";
+
 /**
  * Stock, payments and ads on each marketplace: summary figures as the seller
  * panel itself shows them, kept as one row per figure (`market_facts`).
@@ -381,11 +383,127 @@ export function groupFacts(rows: FactRow[]) {
   });
 }
 
-export async function marketSection(db: D1Database, section: Section) {
+export type GroupedCard = ReturnType<typeof groupFacts>[number];
+
+/** One firm's figure on one marketplace: read, not set up (no account), or set up but not read yet. */
+export type Cell = { state: "read"; coming: number; received: number } | { state: "none" } | { state: "unread" };
+
+export interface Consolidated {
+  today: string;
+  /** First day of the received window (`today` and the 29 days before it). */
+  from: string;
+  /** Net of every payment day from today on, deductions included. */
+  coming: number;
+  /** The deducted part of `coming`: payment days that are negative, summed (zero or below). */
+  takenFromYou: number;
+  deductionDays: number;
+  received: number;
+  comingDays: number;
+  readCells: number;
+  notRead: number;
+  /** Oldest read among the cells that were read; null if none. */
+  oldestRead: string | null;
+  /** Oldest read among this firm's read cells; null if none was read. */
+  firms: { firm: string; paused: boolean; lastRead: string | null; cells: Record<Platform, Cell> }[];
+  totals: Record<Platform, { coming: number; received: number }>;
+  /** Bars for the chart: the 7 days before today (paid) and the 7 from today (coming), by marketplace. */
+  daily: { date: string; platform: Platform; state: "paid" | "upcoming"; net: number }[];
+}
+
+const RECEIVED_DAYS = 30;
+const CHART_DAYS = 7;
+const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+/** A firm is expected to have a marketplace when its account for it is named (Meesho: its store id). */
+const hasAccount = (f: Firm, p: Platform) => (p === "meesho" ? !!f.storeId : p === "flipkart" ? !!f.flipkartAccount : !!f.amazonAccount);
+export const indiaToday = (now = Date.now()) => new Date(now + 19_800_000).toISOString().slice(0, 10);
+
+/**
+ * The payments of every configured firm on every marketplace, added up. Only the
+ * figures that were read are added; a missing one is never counted as zero.
+ * Paused firms are left out unless `includePaused`.
+ */
+export function consolidate(cards: GroupedCard[], firms: Firm[], today: string, includePaused: boolean): Consolidated {
+  const from = shift(today, 1 - RECEIVED_DAYS);
+  const chartFrom = shift(today, -CHART_DAYS);
+  const chartTo = shift(today, CHART_DAYS);
+  const byKey = new Map(cards.map((c) => [`${c.firm}\n${c.platform}`, c]));
+  const totals = Object.fromEntries(ORDER.map((p) => [p, { coming: 0, received: 0 }])) as Consolidated["totals"];
+  const daily = new Map<string, Consolidated["daily"][number]>();
+  const comingDates = new Set<string>();
+  const out = { coming: 0, takenFromYou: 0, deductionDays: 0, received: 0, readCells: 0, notRead: 0, oldestRead: null as string | null };
+
+  const shown = firms.filter((f) => includePaused || f.active).sort((a, b) => a.name.localeCompare(b.name));
+  const rows = shown.map((f) => {
+    let lastRead: string | null = null;
+    const cells = Object.fromEntries(ORDER.map((p): [Platform, Cell] => {
+      const card = byKey.get(`${f.name}\n${p}`);
+      if (!card) {
+        if (!hasAccount(f, p)) return [p, { state: "none" }];
+        out.notRead++;
+        return [p, { state: "unread" }];
+      }
+      const days = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net) }));
+      const upcoming = days.filter((d) => d.state === "upcoming" && d.date >= today);
+      const paid = days.filter((d) => d.state === "paid" && d.date >= from && d.date <= today);
+      const coming = sumOf(upcoming), received = sumOf(paid);
+      out.readCells++;
+      out.oldestRead = out.oldestRead === null || card.at < out.oldestRead ? card.at : out.oldestRead;
+      lastRead = lastRead === null || card.at < lastRead ? card.at : lastRead;
+      out.coming += coming;
+      out.received += received;
+      totals[p].coming += coming;
+      totals[p].received += received;
+      for (const d of upcoming) {
+        comingDates.add(d.date);
+        if (d.net < 0) {
+          out.takenFromYou += d.net;
+          out.deductionDays++;
+        }
+      }
+      for (const d of days) {
+        const inChart = (d.state === "paid" && d.date >= chartFrom && d.date < today) || (d.state === "upcoming" && d.date >= today && d.date < chartTo);
+        if (!inChart) continue;
+        const key = `${d.date}|${p}|${d.state}`;
+        const bar = daily.get(key) ?? { date: d.date, platform: p, state: d.state as "paid" | "upcoming", net: 0 };
+        bar.net = money(bar.net + d.net);
+        daily.set(key, bar);
+      }
+      return [p, { state: "read", coming, received }];
+    })) as Record<Platform, Cell>;
+    return { firm: f.name, paused: !f.active, lastRead, cells };
+  });
+
+  for (const t of Object.values(totals)) {
+    t.coming = money(t.coming);
+    t.received = money(t.received);
+  }
+  return {
+    today,
+    from,
+    coming: money(out.coming),
+    takenFromYou: money(out.takenFromYou),
+    deductionDays: out.deductionDays,
+    received: money(out.received),
+    comingDays: comingDates.size,
+    readCells: out.readCells,
+    notRead: out.notRead,
+    oldestRead: out.oldestRead,
+    firms: rows,
+    totals,
+    daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date) || ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform)),
+  };
+}
+
+const sumOf = (days: { net: number }[]) => money(days.reduce((a, d) => a + d.net, 0));
+
+export async function marketSection(db: D1Database, section: Section, options: { includePaused?: boolean; today?: string } = {}) {
   const kinds = SECTIONS[section];
   const { results } = await db
     .prepare(`SELECT * FROM market_facts WHERE kind IN (${kinds.map(() => "?").join(",")})`)
     .bind(...kinds)
     .all<FactRow>();
-  return { cards: groupFacts(results) };
+  const cards = groupFacts(results);
+  if (section !== "payments") return { cards };
+  const firms = await listFirms(db);
+  return { cards, consolidated: consolidate(cards, firms, options.today ?? indiaToday(), options.includePaused ?? false) };
 }
