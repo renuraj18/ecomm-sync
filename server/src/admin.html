@@ -5,40 +5,121 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Ecomm Sync</title>
+<script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <style>
   :root {
-    --bg: #f6f7f9; --panel: #ffffff; --fg: #1d2430; --muted: #5f6b7a; --line: #e2e6ec;
-    --accent: #3c5f90; --accent-fg: #ffffff; --ok: #067647; --ok-bg: #dcfae6; --warn: #93370d; --warn-bg: #fef0c7;
-    --bad: #b42318; --bad-bg: #fee4e2; --code: #eef1f5; --info: #1d4486; --info-bg: #e6eefb; --hero: #16233d;
+    --bg: #faf8f4; --panel: #ffffff; --fg: #101214; --muted: #595e63; --line: #e3e1dd; --side: #f7f5f1;
+    --accent: #00915a; --accent-fg: #ffffff; --ok: #007a52; --ok-bg: #d9f5e9; --warn: #a14f00; --warn-bg: #ffefd4;
+    --bad: #c70036; --bad-bg: #ffe4ea; --code: #f0eeeb; --info: #0069a8; --info-bg: #e0f2fe; --hero: #0d3b2c;
     color-scheme: light;
   }
+  /* Follows the computer until the button picks one. */
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12161c; --panel: #1a2029; --fg: #e6eaf0; --muted: #9aa5b4; --line: #2b3340;
-      --accent: #7fa3d6; --accent-fg: #0d1218; --ok: #6ce9a6; --ok-bg: #0f2e1f; --warn: #fdb022; --warn-bg: #33260b;
-      --bad: #fda29b; --bad-bg: #3a1513; --code: #222a35; --info: #a9c6f5; --info-bg: #172a47; --hero: #1d2a45;
+    :root:not([data-theme="light"]) {
+      --bg: #08090b; --panel: #101214; --fg: #ffffff; --muted: #ffffff; --line: #24272a; --side: #0b0d10;
+      --accent: #00be83; --accent-fg: #030c07; --ok: #3ee0a8; --ok-bg: #0b2a1f; --warn: #ffb938; --warn-bg: #2c1f08;
+      --bad: #ff6b8a; --bad-bg: #32101a; --code: #1c2023; --info: #4cc4fa; --info-bg: #0a2331; --hero: #0d2a21;
       color-scheme: dark;
     }
+  }
+  :root[data-theme="dark"] {
+      --bg: #08090b; --panel: #101214; --fg: #ffffff; --muted: #ffffff; --line: #24272a; --side: #0b0d10;
+      --accent: #00be83; --accent-fg: #030c07; --ok: #3ee0a8; --ok-bg: #0b2a1f; --warn: #ffb938; --warn-bg: #2c1f08;
+      --bad: #ff6b8a; --bad-bg: #32101a; --code: #1c2023; --info: #4cc4fa; --info-bg: #0a2331; --hero: #0d2a21;
+      color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   header { background: var(--panel); border-bottom: 1px solid var(--line); }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)); }
   .bar { display: flex; align-items: center; gap: 16px; padding-block: 12px; flex-wrap: wrap; }
   .bar h1 { font-size: 17px; margin: 0; }
-  .bar .who { margin-left: auto; color: var(--muted); font-size: 13px; }
   nav { display: flex; gap: 4px; overflow-x: auto; }
   nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
   nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
-  main { padding-block: 20px 48px; display: grid; gap: 16px; }
-  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; min-width: 0; }
-  section.card h2 { font-size: 15px; margin: 0 0 4px; }
+  nav p { display: none; }
+  nav button { display: flex; align-items: center; gap: 10px; flex: none; }
+  nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  main { padding-block: 20px 48px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; width: 100%; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
+  section.card h2 { font-size: 17px; margin: 0 0 4px; }
+  /* Wide screens: the tabs are a grouped sidebar. */
+  @media (min-width: 900px) {
+    #app:not([hidden]) { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
+    header { border-bottom: 0; border-right: 1px solid var(--line); background: var(--side); }
+    header .wrap { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 0 12px; }
+    .bar { flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 10px 8px; order: 0; }
+    .bar .tools { margin: 6px 0 0; }
+    nav { flex-direction: column; gap: 2px; overflow: visible; padding-bottom: 16px; }
+    nav p { display: block; margin: 14px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    nav button { text-align: left; border: 0; border-left: 3px solid transparent; border-radius: 8px; padding: 8px 10px; }
+    nav button:hover { background: var(--code); }
+    nav button[aria-selected="true"] { background: var(--code); border-left-color: var(--accent); }
+  }
+  .bar .tools { display: flex; gap: 8px; margin-left: auto; }
+  .btn.iconbtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  .iconbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #theme[data-to="dark"] .to-light, #theme[data-to="light"] .to-dark { display: none; }
+  /* One colour per menu icon. */
+  nav [data-tab="stock"] svg { color: light-dark(#4f39f6, #8b93ff); }
+  nav [data-tab="payments"] svg { color: light-dark(#009966, #34d399); }
+  nav [data-tab="ads"] svg { color: light-dark(#e60076, #ff6fb5); }
+  nav [data-tab="overview"] svg { color: light-dark(#0084d1, #38bdf8); }
+  nav [data-tab="orders"] svg { color: light-dark(#4f39f6, #8b93ff); }
+  nav [data-tab="returns"] svg { color: light-dark(#ec003f, #ff6b8a); }
+  nav [data-tab="packing"] svg { color: light-dark(#e17100, #ffa94d); }
+  nav [data-tab="reports"] svg { color: light-dark(#7f22fe, #b18cff); }
+  nav [data-tab="skus"] svg { color: light-dark(#e60076, #ff6fb5); }
+  nav [data-tab="sync"] svg { color: light-dark(#009966, #34d399); }
+  nav [data-tab="extension"] svg { color: light-dark(#0092b8, #22d3ee); }
+  nav [data-tab="devices"] svg { color: light-dark(#4f39f6, #a5b4fc); }
+  nav [data-tab="firms"] svg { color: light-dark(#b57600, #fcd34d); }
+  nav [data-tab="sheet"] svg { color: light-dark(#009689, #2dd4bf); }
+  nav [data-tab="activity"] svg { color: light-dark(#f54a00, #ff8a4c); }
+  /* Stock, payments and ads. */
+  .firmlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .tiles .stat { --tone: #00a6f4; background: linear-gradient(to bottom right, color-mix(in srgb, var(--tone) 14%, var(--panel)), var(--panel)); border-color: color-mix(in srgb, var(--tone) 35%, transparent); }
+  .tiles .stat.green { --tone: #00be83; }
+  .tiles .stat.red { --tone: #ff1f56; }
+  .tiles .stat.amber { --tone: #fe9a00; }
+  .daybars { display: flex; gap: 8px; overflow-x: auto; text-align: center; font-size: 12px; margin: 8px 0 16px; }
+  .daybars > div { flex: 1 0 52px; }
+  .daybars .plot { height: 130px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+  .daybars i { width: 100%; max-width: 44px; border-radius: 4px 4px 0 0; background: #00be83; }
+  .daybars i.coming { background: #00a6f4; }
+  .daybars i.minus { background: #ff1f56; }
+  .daybars small { display: block; margin-top: 6px; color: var(--muted); }
+  /* Returning parcels by expected day. */
+  .upbars { display: grid; grid-template-columns: repeat(9, minmax(44px, 1fr)); gap: 8px; text-align: center; font-size: 12px; overflow-x: auto; }
+  .upbars .plot { height: 130px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; }
+  .upbars i { width: 100%; max-width: 48px; }
+  .upbars i.none { height: 3px; background: var(--line); }
+  .upbars small { display: block; margin-top: 6px; color: var(--muted); line-height: 1.25; }
+  .cust { background: #ff1f56; }
+  .unknown { background: #9aa3b2; }
+  /* Weekly return charts. */
+  .retcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+  .retcard { --tone: #ff1f56; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; background: linear-gradient(to bottom right, color-mix(in srgb, var(--tone) 14%, var(--panel)), var(--panel)); }
+  .retcard.rto { --tone: #fe9a00; }
+  .retcard.fee { --tone: #00a6f4; }
+  .retcard h3 { margin: 0; font-size: 15px; }
+  .ov2 .retcard .big { display: block; font-size: 36px; font-weight: 700; line-height: 1.2; margin-top: 10px; }
+  .retcard .sub { margin: 0; font-size: 13px; color: var(--muted); }
+  .weekbars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; text-align: center; font-size: 12px; }
+  .weekbars .plot { height: 100px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+  .weekbars i { width: 100%; max-width: 48px; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--tone); }
+  .weekbars i.none { background: var(--line); }
+  .weekbars small { display: block; margin-top: 6px; color: var(--muted); line-height: 1.25; }
+  .reply { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+  .reply summary { cursor: pointer; }
   .hint { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
   label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
   input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); min-width: 0; }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   .row > label { flex: 1 1 180px; }
+  .row[hidden] { display: none; }
   .btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
   .btn.secondary { background: transparent; color: var(--accent); }
   .btn.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
@@ -55,8 +136,8 @@
   .chart .col.partial .stack { opacity: .5; }
   .chart .tick { height: 30px; padding-top: 4px; color: var(--muted); text-align: center; line-height: 1.15; overflow: hidden; }
   .net { background: var(--accent); }
-  .returned { background: #d98a00; }
-  .cancelled { background: #9aa3b2; }
+  .returned { background: #fe9a00; }
+  .cancelled { background: #ff1f56; }
   .packing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   #scan-code { font-size: 22px; padding: 12px; }
   .scanresult { margin-top: 14px; padding: 16px; border-radius: 10px; border: 3px solid; }
@@ -66,6 +147,21 @@
   .scanresult h3 { margin: 0 0 8px; font-size: 26px; }
   .scanresult .item { margin-top: 8px; color: var(--fg); }
   .scanresult .item b { font-size: 18px; }
+  .scanvideo { display: block; width: 100%; max-width: 480px; max-height: 50vh; margin-top: 12px; border-radius: 10px; background: #000; }
+  .scanvideo[hidden] { display: none; }
+  .scanresult .item .state { font-size: 20px; font-weight: 700; }
+  .packas { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+  .packas span { padding: 2px 10px; border: 2px solid; border-radius: 8px; font-size: 18px; font-weight: 800; line-height: 1.3; }
+  /* Fixed colours, so full and half sleeve look the same whatever is around them, in either theme. */
+  .packas .sleeve { background: #1d4ed8; border-color: #1d4ed8; color: #fff; text-transform: uppercase; }
+  .packas .sleeve.half { background: #fde047; border-color: #a16207; color: #1c1917; }
+  .scanresult .item .packas { flex: 1 1 100%; gap: 10px; }
+  .scanresult .item .packas span { padding: 4px 16px; border-width: 3px; border-radius: 10px; font-size: 30px; }
+  .scanresult.info { background: var(--info-bg); color: var(--info); }
+  .ov2 .scanresult { margin: 0; }
+  .ov2 .scanresult h3 { font-size: 24px; margin-bottom: 8px; }
+  .scanresult .fullphoto { flex: 1 1 100%; }
+  .scanresult .fullphoto img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 10px; }
   td.skuproduct { min-width: 180px; font-size: 12.5px; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -77,7 +173,7 @@
   .pill.bad { background: var(--bad-bg); color: var(--bad); }
   .pill.muted { background: var(--code); color: var(--muted); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
   .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat .s { color: var(--muted); font-size: 13px; }
@@ -97,49 +193,53 @@
   /* Overview: scoped to .ov2, a child of its panel, so hiding the panel always works. */
   .ov2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; font-variant-numeric: tabular-nums; }
   .ov2 .pill, .ov2 .box code { white-space: nowrap; }
-  .ov2 table.orders { min-width: 880px; }
-  .ov2 table.orders td:first-child { min-width: 290px; }
   .ov2 h2, .ov2 h3, .ov2 p { margin: 0; }
   .ov2 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; background: var(--hero); color: #fff; border-radius: 18px; padding: 24px 24px 72px; }
   .ov2 .hero h2 { font-size: 28px; line-height: 1.25; }
-  .ov2 .hero p { display: flex; flex-wrap: wrap; column-gap: 18px; align-items: center; margin-top: 6px; color: #c3cee3; }
+  .ov2 .hero p { display: flex; flex-wrap: wrap; column-gap: 18px; align-items: center; margin-top: 6px; color: #fff; }
   .ov2 .dot { width: 9px; height: 9px; border-radius: 50%; background: #4fd99a; margin-right: -10px; }
   .ov2 .dot.off { background: #fdb022; }
   .ov2 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .ov2 .actions .btn { min-height: 44px; padding-inline: 20px; border-radius: 10px; }
-  .ov2 .btn.light { background: #fff; border-color: #fff; color: #16233d; }
-  .ov2 .btn.ghost { background: transparent; border-color: #6b7da0; color: #fff; }
-  .ov2 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-top: -64px; padding-inline: 16px; }
-  .ov2 .kpi { display: flex; flex-direction: column; align-items: flex-start; text-align: left; font: inherit; color: var(--fg); cursor: pointer; padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 28, 56, .12); font-size: 12.5px; min-width: 0; }
+  .ov2 .actions .btn.iconbtn { width: 44px; height: 44px; padding: 0; }
+  .ov2 .btn.light { background: #fff; border-color: #fff; color: #0d3b2c; }
+  .ov2 .btn.ghost { background: transparent; border-color: #ffffff66; color: #fff; }
+  .ov2 .kpis { display: flex; flex-wrap: wrap; gap: 10px; margin-top: -64px; padding-inline: 16px; }
+  .ov2 .kpi { display: flex; flex-direction: column; align-items: flex-start; text-align: left; font: inherit; color: var(--fg); cursor: pointer; padding: 14px 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 28, 56, .12); font-size: 12.5px; }
+  /* Nine tiles: one row on a wide screen, five and four on a laptop; those with a breakdown are wider. */
+  .ov2 .kpi { flex: 1 1 100px; }
+  .ov2 .kpi:has(.partners) { flex-basis: 146px; }
+  @media (min-width: 900px) and (max-width: 1499px) { .ov2 .kpi, .ov2 .kpi:has(.partners) { flex-basis: calc(20% - 8px); } }
   .ov2 .kpi strong { display: block; font-size: 13px; }
   .ov2 .kpi b { display: block; font-size: 40px; line-height: 1.15; margin-top: 4px; }
-  .ov2 .kpi em { display: block; font-style: normal; font-weight: 700; font-size: 17px; margin-bottom: 2px; overflow-wrap: anywhere; }
+  .ov2 .kpi em { display: block; font-style: normal; font-weight: 700; font-size: 15.5px; margin-bottom: 2px; white-space: nowrap; }
   .ov2 .kpi > span { display: block; }
   .ov2 .kpi > span.partners { align-self: stretch; margin-top: 8px; padding-top: 6px; border-top: 1px solid currentColor; }
   .ov2 .partners > span { display: flex; justify-content: space-between; gap: 8px; }
   .ov2 .partners strong { display: inline; font-size: inherit; }
-  .ov2 table.orders tr.grouphead th { text-align: left; font-weight: 700; padding-top: 14px; }
+  .ov2 .kpi > span.packed { margin-top: auto; padding: 3px 10px; border-radius: 999px; font-weight: 700; background: var(--code); color: var(--fg); }
+  .ov2 .kpi > span.packed.done { background: var(--accent); color: var(--accent-fg); }
+  .ov2 .kpi > span.packed.pulled { background: var(--bad); color: var(--panel); }
+  /* Space above the badge when it is not already pushed to the foot. */
+  .ov2 .kpi > :nth-last-child(2) { margin-bottom: 8px; }
+  .ov2 .tocheck { font: inherit; font-weight: 600; text-align: left; cursor: pointer; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--warn); background: var(--warn-bg); color: var(--warn); }
+  .ov2 .tocheck[hidden] { display: none; }
   .ov2 .kpi:hover { border-color: currentColor; }
   .ov2 .box { scroll-margin-top: 12px; }
   .ov2 .tabbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .ov2 .tabbar h2 { font-size: 22px; }
+  .ov2 .tabbar > div:first-child:has(> .hint) { flex: 1 1 300px; }
   .ov2 .box h3:focus { outline: none; }
   .ov2 .box h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  .ov2 .kpi.bad { background: var(--bad-bg); border-color: var(--bad-bg); color: var(--bad); }
-  .ov2 .kpi.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
-  .ov2 .kpi.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
+  .ov2 .kpi.bad { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 35%, transparent); color: var(--bad); }
+  .ov2 .kpi.warn { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--warn); }
+  .ov2 .kpi.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, transparent); color: var(--ok); }
   .ov2 .problems { margin: 0; }
   .ov2 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; align-items: start; }
   .ov2 .box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; min-width: 0; }
   .ov2 .box h3 { font-size: 17px; }
   .ov2 .box .hint { margin: 0; }
   .ov2 .boxhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-  /* Overdue is red, due today amber. */
-  .ov2 .box.late { border: 2px solid var(--bad); }
-  .ov2 .box.due { border: 2px solid #f79009; }
-  .ov2 .box.late h3, .ov2 .box.late td:nth-child(7) { color: var(--bad); }
-  .ov2 .box.due h3, .ov2 .box.due td:nth-child(7) { color: var(--warn); }
-  .ov2 .box.late td:nth-child(7), .ov2 .box.due td:nth-child(7) { font-weight: 700; }
   .ov2 .worth { font-size: 15px; font-weight: 700; margin-left: 4px; }
   .ov2 .box table th { text-transform: none; letter-spacing: 0; white-space: nowrap; }
   .ov2 .box table td { vertical-align: middle; }
@@ -147,9 +247,19 @@
   .ov2 .sub { color: var(--muted); font-size: 12.5px; }
   .ov2 .name { font-weight: 600; }
   .ov2 .nowrap { white-space: nowrap; }
-  .ov2 .firm table th, .ov2 .firm table td { padding-inline: 6px; }
-  .ov2 .firm table { margin-block: 8px; }
-  .ov2 .big { font-size: 19px; font-weight: 700; }
+  /* Orders by firm: a full-width card each, with large figures. */
+  .ov2 .firms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ov2 .firm h3 { font-size: 22px; }
+  .ov2 .firm table { margin-block: 8px; min-width: 780px; }
+  .ov2 .box.firm table th, .ov2 .box.firm table td { padding: 12px 8px; }
+  .ov2 .box.firm table th:first-child, .ov2 .box.firm table td:first-child { padding-left: 0; }
+  .ov2 .box.firm table th { font-size: 14px; }
+  .ov2 .firm .platform { font-size: 17px; }
+  .ov2 .big { font-size: 28px; font-weight: 700; line-height: 1.2; }
+  .ov2 .big.warn { color: var(--warn); }
+  .ov2 .big.ok { color: var(--ok); }
+  .ov2 .big.bad { color: var(--bad); }
+  .ov2 .firm td .sub { font-size: 14px; }
   .ov2 .platform { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
   .ov2 .mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; color: #fff; background: #8f1d6f; }
   .ov2 .mark.Flipkart { background: #1b58b5; }
@@ -163,7 +273,50 @@
   .ov2 .datebox.warn { background: var(--warn-bg); color: var(--warn); }
   .ov2 .more-btn { min-height: 40px; margin-top: 8px; }
   .pill.info { background: var(--info-bg); color: var(--info); }
-  @media (max-width: 560px) { .ov2 .hero { padding: 18px 16px 68px; } .ov2 .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 8px; } .ov2 .box { padding: 14px; } }
+  @media (max-width: 560px) { .ov2 .hero { padding: 18px 16px 68px; } .ov2 .kpis { padding-inline: 8px; } .ov2 .kpi, .ov2 .kpi:has(.partners) { flex-basis: calc(50% - 5px); } .ov2 .box { padding: 14px; } }
+  /* Orders: one stage at a time, a card per order. */
+  .ov2 .stages { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ov2 .stages button { flex: 1 1 130px; font: inherit; font-weight: 600; min-height: 56px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  .ov2 .stages button.late { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+  .ov2 .stages button.late[aria-pressed="true"] { background: var(--bad); color: var(--panel); }
+  .ov2 .stages b { display: block; font-size: 22px; line-height: 1.2; }
+  .ov2 .stages button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  .ov2 .stages em { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; background: var(--bad-bg); color: var(--bad); font-style: normal; font-size: 12.5px; }
+  .ov2 .stages em[hidden] { display: none; }
+  .ov2 .box.pulled { border: 2px solid var(--bad); }
+  .ov2 .box.pulled h3 { color: var(--bad); }
+  .ov2 .box.pulled .hint { margin-bottom: 10px; }
+  .ov2 .orderlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ov2 .orderlist > .more-btn { justify-self: start; }
+  .ov2 .orderlist > h3 { font-size: 15px; margin-top: 6px; }
+  .ov2 .ordercard { display: flex; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); border-left-width: 5px; background: var(--panel); min-width: 0; }
+  .ov2 .ordercard.bad { border-left-color: var(--bad); }
+  .ov2 .ordercard.warn { border-left-color: #f79009; }
+  .ov2 .ordercard .thumb { width: 96px; height: 96px; }
+  .ov2 .ordercard > .info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ov2 .ordercard .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .ov2 .ordercard .head .name { font-size: 16px; }
+  /* The price and the buttons sit on the right; on a phone they take a line of their own. */
+  .ov2 .ordercard .side { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; }
+  .ov2 .ordercard .price { font-size: 26px; font-weight: 800; line-height: 1.2; white-space: nowrap; color: var(--ok); background: var(--ok-bg); padding: 2px 12px; border-radius: 10px; }
+  .ov2 .ordercard .price.none { font-size: 13px; font-weight: 600; color: var(--muted); background: var(--code); }
+  .ov2 .ordercard .price.lost { color: var(--muted); background: var(--code); text-decoration: line-through; }
+  .ov2 .ordercard .packing { justify-content: flex-end; margin: 0; }
+  .ov2 .ordercard .packing .btn { min-height: 44px; padding-inline: 18px; }
+  @media (max-width: 640px) {
+    .ov2 .ordercard { flex-wrap: wrap; }
+    .ov2 .ordercard .thumb { width: 72px; height: 72px; }
+    .ov2 .ordercard .side { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .ov2 .ordercard .packing { margin-left: auto; }
+  }
+  .words { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .words button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--code); color: var(--fg); cursor: pointer; }
+  .words button b { margin-left: 6px; }
+  .words button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  #rep-listings .withphoto { min-width: 280px; align-items: flex-start; }
+  #rep-listings td { vertical-align: top; }
+  #rep-listings code { display: block; width: max-content; max-width: 260px; overflow-wrap: anywhere; margin-bottom: 2px; }
+  .orderlink { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; text-decoration: underline; overflow-wrap: anywhere; }
   /* Product photos. */
   .thumb { flex: none; width: 56px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--code); cursor: zoom-in; display: inline-block; }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -172,8 +325,11 @@
   .withphoto { display: flex; align-items: center; gap: 10px; }
   .withphoto > div { min-width: 0; }
   #sku-table .withphoto { min-width: 230px; }
-  .scanresult .item.withphoto { align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-  .scanresult .item.withphoto > div { flex: 1 1 220px; }
+  #sku-table input[list] { width: 150px; }
+  #sku-new { border: 1px solid var(--line); border-radius: 12px; padding: 20px; background: var(--panel); color: var(--fg); width: min(92vw, 420px); }
+  #sku-new::backdrop { background: rgba(0, 0, 0, .5); }
+  #sku-new form, #sku-new-fields:not([hidden]) { display: grid; gap: 10px; }
+  #sku-new h2 { margin: 0; font-size: 16px; }
   #photo { border: 0; padding: 12px; border-radius: 14px; background: var(--panel); color: var(--fg); max-width: min(92vw, 640px); cursor: zoom-out; }
   #photo::backdrop { background: rgba(0, 0, 0, .7); }
   #photo img { display: block; max-width: 100%; max-height: 76vh; margin: 0 auto; border-radius: 8px; }
@@ -199,22 +355,34 @@
       <div class="bar">
         <h1>Ecomm Sync</h1>
         <span class="hint" style="margin:0" id="versions"></span>
-        <span class="who" id="sa-email"></span>
-        <button class="btn secondary small" id="logout" type="button">Lock</button>
+        <div class="tools">
+          <button class="btn secondary iconbtn" id="theme" type="button">
+            <svg class="to-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+            <svg class="to-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>
+          </button>
+          <button class="btn secondary iconbtn" id="logout" type="button" aria-label="Lock" title="Lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+        </div>
       </div>
       <nav role="tablist">
-        <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-        <button role="tab" data-tab="orders">Orders</button>
-        <button role="tab" data-tab="returns">Returns</button>
-        <button role="tab" data-tab="packing">Packing</button>
-        <button role="tab" data-tab="reports">Reports</button>
-        <button role="tab" data-tab="sync">Sync</button>
-        <button role="tab" data-tab="extension">Sync settings</button>
-        <button role="tab" data-tab="devices">Browsers</button>
-        <button role="tab" data-tab="firms">Firms</button>
-        <button role="tab" data-tab="sheet">Google Sheet</button>
-        <button role="tab" data-tab="skus">SKUs</button>
-        <button role="tab" data-tab="activity">Activity</button>
+        <p role="presentation">Daily</p>
+        <button role="tab" data-tab="overview" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>Overview</button>
+        <button role="tab" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Orders</button>
+        <button role="tab" data-tab="returns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a6 6 0 0 1 6 6v2"/></svg>Returns</button>
+        <button role="tab" data-tab="packing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>Packing</button>
+        <p role="presentation">Insights</p>
+        <button role="tab" data-tab="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>Reports</button>
+        <button role="tab" data-tab="skus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>SKUs</button>
+        <p role="presentation">Marketplaces</p>
+        <button role="tab" data-tab="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-6 9 6v12H3z"/><path d="M7 21v-8h10v8M7 17h10"/></svg>Stock</button>
+        <button role="tab" data-tab="payments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h11M7 9h11M7 4c8 0 8 10 0 10h-1l8 7"/></svg>Payments</button>
+        <button role="tab" data-tab="ads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l9 5V5l-9 5z"/><path d="M19 9a4 4 0 0 1 0 6"/></svg>Ads</button>
+        <p role="presentation">Setup</p>
+        <button role="tab" data-tab="sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg>Sync</button>
+        <button role="tab" data-tab="extension"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Sync settings</button>
+        <button role="tab" data-tab="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Browsers</button>
+        <button role="tab" data-tab="firms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg>Firms</button>
+        <button role="tab" data-tab="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg>Google Sheet</button>
+        <button role="tab" data-tab="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Activity</button>
       </nav>
     </div>
   </header>
@@ -226,82 +394,73 @@
       <section class="hero">
         <div>
           <h2 id="ov-date">Today</h2>
-          <p><span class="dot" id="ov-dot" aria-hidden="true"></span><span id="ov-online"></span><span id="ov-written"></span><span id="ov-auto"></span></p>
+          <p><span class="dot" id="ov-dot" aria-hidden="true"></span><span id="ov-online"></span><span id="ov-lastsync"></span><span id="ov-auto"></span></p>
         </div>
         <div class="actions">
           <button class="btn light" type="button" data-all="recent">Sync recent orders</button>
-          <button class="btn ghost" id="sync-now" type="button">Write to sheet now</button>
-          <button class="btn ghost" id="overview-refresh" type="button">Refresh</button>
+          <button class="btn ghost iconbtn" type="button" id="overview-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button>
         </div>
       </section>
       <div class="kpis" id="ov-kpis"></div>
+      <button class="tocheck" id="ov-check" type="button" hidden></button>
       <div class="problems" role="status" hidden></div>
-      <section class="box" id="review-banner" hidden style="border-color:var(--warn)">
-        <h3>Review mode: nothing is written to the sheet yet</h3>
-        <p class="hint">Run a sync from the extension, check the orders on the Activity tab, then turn on writing on the Google Sheet tab.</p>
-      </section>
-      <div class="two" id="ov-firms"></div>
+      <div class="firms" id="ov-firms"></div>
       <p class="hint" id="today-undated" hidden></p>
       </div>
     </div>
 
     <div data-panel="orders" hidden>
       <div class="ov2">
-      <div class="tabbar"><div><h2>Orders</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="orders-updated"></span></p></div>
-        <button class="btn secondary" type="button" id="orders-refresh">Refresh</button></div>
-      <section class="box">
-        <div class="boxhead">
-          <div><h3>Pending orders <span class="pill warn" id="ov-pending-count"></span> <span class="worth" id="ov-pending-value"></span></h3>
-          <p class="hint">Waiting to be accepted, whatever day they were placed. Earliest dispatch date first.</p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="ov-pending"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
+      <div class="tabbar"><div><h2>Orders</h2><p class="hint">Scanning a slip on the Packing tab moves its order to Ready for pickup. <span id="orders-updated"></span></p></div>
+        <button class="btn secondary iconbtn" type="button" id="orders-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
+      <div class="stages" id="orders-stages" role="group" aria-label="Order stage">
+        <button type="button" data-stage="pack" aria-pressed="true">To pack <b></b></button>
+        <button type="button" data-stage="pickup" aria-pressed="false">Ready for pickup <b></b><em hidden></em></button>
+        <button type="button" data-stage="overdue" aria-pressed="false">Overdue <b></b></button>
+        <button type="button" data-stage="today" aria-pressed="false">Today pickup <b></b></button>
+        <button type="button" data-stage="new" aria-pressed="false">New today <b></b></button>
+        <button type="button" data-stage="cancelled" aria-pressed="false">Cancelled <b></b></button>
+        <button type="button" data-stage="all" aria-pressed="false">All <b></b></button>
+      </div>
+      <div class="row">
+        <label>Search, or scan a label to check its status <input id="orders-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"></label>
+        <button class="btn" type="button" id="orders-camera">Scan with camera</button>
+        <label>Show <select id="orders-show">
+          <option value="">Everything</option>
+          <option value="overdue">Overdue</option>
+          <option value="today">Due today</option>
+          <option value="soon">Breaching soon</option>
+          <option value="pending">Pending on the seller site</option>
+          <option value="duepickup">Today pickup</option>
+          <option value="upcoming">Upcoming pickups</option>
+          <option value="check">Check on Flipkart</option>
+        </select></label>
+      </div>
+      <video id="orders-video" class="scanvideo" muted playsinline hidden></video>
+      <div id="orders-found" class="scanresult" role="status" aria-live="assertive" hidden></div>
+      <section class="box pulled" id="orders-cancelled" hidden>
+        <h3></h3>
+        <p class="hint">Cancelled after packing. Take these parcels out before the courier comes, then press Removed from pile.</p>
+        <div class="orderlist"></div>
       </section>
-      <section class="box">
-        <div class="boxhead">
-          <div><h3>New orders today <span class="pill info" id="ov-new-count"></span> <span class="worth" id="ov-new-value"></span></h3>
-          <p class="hint">Placed today (India time), in any status. The value leaves out cancelled orders.</p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="today-orders"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="box late">
-        <div class="boxhead">
-          <div><h3>Overdue orders <span class="pill bad" id="ov-overdue-count"></span> <span class="worth" id="ov-overdue-value"></span></h3>
-          <p class="hint">Dispatch date has passed and still waiting to be accepted or picked up. Oldest first. <b id="ov-overdue-pack"></b></p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="ov-overdue"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="box due">
-        <div class="boxhead">
-          <div><h3>Breaching today <span class="pill warn" id="ov-duetoday-count"></span> <span class="worth" id="ov-duetoday-value"></span></h3>
-          <p class="hint">Dispatch date is today and still waiting to be accepted or picked up. <b id="ov-duetoday-pack"></b></p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="ov-duetoday"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Status</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="box">
-        <div class="boxhead">
-          <div><h3>Today pickup <span class="pill ok" id="ov-pickup-count"></span> <span class="worth" id="ov-pickup-value"></span></h3>
-          <p class="hint">Ready for pickup with a dispatch date of today or earlier. <b id="ov-pickup-pack"></b></p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="ov-pickup"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="box">
-        <div class="boxhead">
-          <div><h3>Upcoming pickups <span class="pill ok" id="ov-upcoming-count"></span> <span class="worth" id="ov-upcoming-value"></span></h3>
-          <p class="hint">Ready for pickup, to be dispatched after today. Earliest first.</p></div>
-        </div>
-        <div class="scroll"><table class="orders" id="ov-upcoming"><thead><tr><th>Product</th><th>Firm</th><th>Sub-order ID</th><th class="num">Qty</th><th class="num">Value</th><th>Ordered</th><th>Dispatch</th><th>Urgency</th></tr></thead><tbody></tbody></table></div>
-      </section>
-        <section class="box">
-          <div class="boxhead"><div><h3>Breaching soon</h3><p class="hint">Flagged by the seller site, due after today</p></div></div>
-          <div id="ov-urgent"></div>
-        </section>
+      <p class="hint" id="orders-summary" role="status"></p>
+      <div id="orders-list" class="orderlist"></div>
       </div>
     </div>
 
     <div data-panel="returns" hidden>
       <div class="ov2">
       <div class="tabbar"><div><h2>Returns and claims</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="returns-updated"></span></p></div>
-        <button class="btn secondary" type="button" id="returns-refresh">Refresh</button></div>
+        <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
+      <section class="box">
+        <div class="boxhead"><div><h3>Returns coming this week</h3><p class="hint" id="ret-upcoming-note"></p></div>
+          <div class="legend"><span><i class="cust"></i>Customer</span><span><i class="returned"></i>Courier (RTO)</span><span><i class="unknown"></i>Not said</span></div></div>
+        <div class="upbars" id="ret-upcoming"></div>
+      </section>
+      <section class="box">
+        <div class="boxhead"><div><h3>How many came back</h3><p class="hint">Returns raised in the last 4 weeks, all firms and sites. Weeks before a site was first synced can be incomplete.</p></div></div>
+        <div class="retcards" id="ret-charts"></div>
+      </section>
       <div class="two">
         <section class="box">
           <div class="boxhead"><div><h3>RTO returns</h3><p class="hint" id="ov-rto-note"></p></div></div>
@@ -348,12 +507,14 @@
     <!-- Sheet -->
     <div data-panel="packing" hidden>
       <section class="card">
-        <h2>Scan the courier label after packing</h2>
-        <p class="hint">Use a barcode scanner, or type the tracking number and press Enter. The order is marked packed.</p>
+        <h2>Scan the packing slip after packing</h2>
+        <p class="hint">Use the camera or a barcode scanner, or type the tracking number and press Enter. The order is marked packing done and moves to Ready for pickup, unless it is cancelled or already gone. Nothing changes on the seller site.</p>
         <form id="scan-form" class="row">
           <label>Label barcode <input id="scan-code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
           <button class="btn" type="submit">Mark packed</button>
+          <button class="btn secondary" type="button" id="scan-camera">Scan with camera</button>
         </form>
+        <video id="scan-video" class="scanvideo" muted playsinline hidden></video>
         <p class="hint" id="scan-counts" style="margin-top:12px"></p>
         <div id="scan-result" class="scanresult" role="status" aria-live="assertive" hidden></div>
       </section>
@@ -381,6 +542,13 @@
         <div class="scroll"><table id="rep-table"><thead><tr><th>Period</th><th class="num">Orders</th><th class="num">Cancelled</th><th class="num">Returned</th><th class="num">Net orders</th><th class="num">Value</th><th class="num">Without a price</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="card" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between"><h2>Best-selling listings</h2>
+          <button class="btn secondary small" id="rep-listings-csv" type="button">Download CSV</button></div>
+        <p class="hint">The 20 titles with the most net orders (not cancelled or returned) over the periods shown. Words below come from these titles; they are not what buyers typed in search. Click a word to see only the listings that use it.</p>
+        <div class="words" id="rep-words" role="group" aria-label="Words in these titles"></div>
+        <div class="scroll"><table id="rep-listings"><thead><tr><th>Listing</th><th>SKUs (net orders)</th><th class="num">Net orders</th><th class="num">Returned</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" style="margin-top:16px">
         <h2>Top master SKUs</h2>
         <p class="hint" id="rep-masters-note"></p>
         <div class="scroll"><table id="rep-masters"><thead><tr><th>Master SKU</th><th class="num">Orders</th><th class="num">Pieces</th><th class="num">Returned</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
@@ -391,42 +559,116 @@
       </section>
     </div>
 
+    <div data-panel="stock" hidden>
+      <div class="ov2">
+        <div class="tabbar"><div><h2>Stock</h2><p class="hint">Listing counts and out-of-stock products on Meesho, Flipkart and Amazon, as each showed them at the last full sync.</p></div>
+          <button class="btn secondary" type="button" data-market="stock">Refresh</button></div>
+        <div class="firmlist" id="stock-body"></div>
+      </div>
+    </div>
+
+    <div data-panel="payments" hidden>
+      <div class="ov2">
+        <div class="tabbar"><div><h2>Payments</h2><p class="hint">What each marketplace has paid and says is coming, as of the last full sync. Amounts are the marketplace's own; nothing here is written to the sheet.</p></div>
+          <button class="btn secondary" type="button" data-market="payments">Refresh</button></div>
+        <div class="firmlist" id="payments-body"></div>
+      </div>
+    </div>
+
+    <div data-panel="ads" hidden>
+      <div class="ov2">
+        <div class="tabbar"><div><h2>Ads</h2><p class="hint">Meesho, Flipkart and Amazon, as of the last full sync.</p></div>
+          <button class="btn secondary" type="button" data-market="ads">Refresh</button></div>
+        <div class="firmlist" id="ads-body"></div>
+      </div>
+    </div>
+
     <div data-panel="skus" hidden>
-      <section class="card">
-        <h2>Import from meesho-pnl</h2>
-        <p class="hint">Choose the SKU master file saved from meesho-pnl (open its /api/master address and save the page). Importing again updates what the file holds and removes nothing.</p>
-        <form id="sku-import" class="row">
-          <label>Master file <input id="sku-file" type="file" accept=".json,application/json" required></label>
-          <button class="btn" type="submit">Import</button>
-        </form>
-      </section>
-      <section class="card" style="margin-top:16px">
-        <h2>Master SKUs</h2>
-        <p class="hint">Saving a code that already exists replaces it. Leave cost blank to use the product's cost, or the total of a combo's parts.</p>
-        <form id="sku-master-form" class="row">
-          <label>Master SKU <input name="code" required></label>
-          <label>Product <input name="product" required></label>
-          <label>Variety <input name="variety"></label>
-          <label>Colour <input name="colour"></label>
-          <label>Cost (₹) <input name="cost" type="number" min="0" step="0.01"></label>
-          <label>Combo parts <input name="components" placeholder="KOL + 2x VES-SHI"></label>
-          <button class="btn" type="submit">Save</button>
-        </form>
-        <div class="scroll" style="margin-top:12px"><table id="sku-masters"><thead><tr><th>Master SKU</th><th>Product</th><th>Colour</th><th>Combo parts</th><th class="num">Cost</th><th class="num">SKUs mapped</th><th></th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="card" style="margin-top:16px">
-        <h2>Seller site SKUs <span class="pill warn" id="sku-unmapped"></span></h2>
-        <p class="hint">Every SKU seen on orders, busiest first. The selling price is per piece, from the latest priced order (or Meesho's inventory page). Pick a master SKU to map it; clear the box to remove the mapping.</p>
-        <div class="row">
-          <label>Show <select id="sku-show"><option value="unmapped">Unmapped</option><option value="mapped">Mapped</option><option value="all">All</option></select></label>
-          <label>Search <input id="sku-search" type="search" placeholder="SKU, product, firm or platform"></label>
-          <label>Map ticked SKUs to <input id="sku-bulk" list="sku-codes"></label>
-          <button class="btn" id="sku-bulk-go" type="button">Map ticked</button>
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <div class="row" role="tablist" aria-label="SKU views">
+          <button class="btn small" type="button" role="tab" data-skuview="list" aria-selected="true">Seller site SKUs</button>
+          <button class="btn secondary small" type="button" role="tab" data-skuview="products" aria-selected="false">Master products</button>
         </div>
-        <datalist id="sku-codes"></datalist>
-        <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th class="num">Selling price</th><th>Master SKU</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
-        <p class="hint" id="sku-more"></p>
-      </section>
+        <span class="hint" style="margin:0" id="sku-summary"></span>
+      </div>
+
+      <div data-skupanel="list">
+        <section class="card">
+          <h2>Seller site SKUs <span class="pill warn" id="sku-unmapped"></span></h2>
+          <p class="hint">Every SKU seen on orders, busiest first. The selling price is per piece, from the latest priced order (or Meesho's inventory page); type over it to set your own, or clear it to go back. Price − cost does not take off marketplace charges, packaging or ads.</p>
+          <div class="row">
+            <label>Show <select id="sku-show"><option value="unmapped">Unmapped</option><option value="mapped">Mapped</option><option value="all">All</option></select></label>
+            <label>Platform <select id="sku-platform"></select></label>
+            <label>Firm <select id="sku-firm"></select></label>
+            <label>Selling price <select id="sku-range"></select></label>
+            <label>Min ₹ <input id="sku-min" type="number" min="0"></label>
+            <label>Max ₹ <input id="sku-max" type="number" min="0"></label>
+            <label>Search <input id="sku-search" type="search" placeholder="SKU, product or master"></label>
+          </div>
+          <div class="row" id="sku-bulkbar" style="margin-top:10px" hidden>
+            <strong id="sku-picked"></strong>
+            <input id="sku-bulk" list="sku-codes" placeholder="Master SKU" aria-label="Master SKU for the ticked SKUs">
+            <button class="btn small" id="sku-bulk-go" type="button">Map ticked</button>
+            <button class="btn secondary small" id="sku-bulk-new" type="button">New master SKU…</button>
+            <button class="btn secondary small" id="sku-bulk-unmap" type="button">Unmap</button>
+          </div>
+          <datalist id="sku-codes"></datalist>
+          <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
+          <p class="hint" id="sku-more"></p>
+        </section>
+        <section class="card" style="margin-top:16px">
+          <h2>Mapping sheet and import</h2>
+          <p class="hint">Export the list as CSV, fill the Master SKU column in Excel, then import it. Only rows with a master SKU that already exists are mapped; blank rows are left as they are.</p>
+          <div class="row">
+            <button class="btn secondary" id="sku-export" type="button">Export mapping CSV</button>
+            <label>Import mapping CSV <input id="sku-csv" type="file" accept=".csv,text/csv"></label>
+          </div>
+          <p class="hint" style="margin-top:14px">Or load the SKU master saved from meesho-pnl (open its /api/master address and save the page). Importing again updates what the file holds, including costs, and removes nothing.</p>
+          <form id="sku-import" class="row">
+            <label>Master file <input id="sku-file" type="file" accept=".json,application/json" required></label>
+            <button class="btn secondary" type="submit">Import</button>
+          </form>
+        </section>
+      </div>
+
+      <div data-skupanel="products" hidden>
+        <section class="card">
+          <h2>Add a master product</h2>
+          <p class="hint">The product's cost applies to all its colours. Give a master SKU its own cost only when it differs. Changes save when you leave a box.</p>
+          <form id="sku-product-form" class="row">
+            <label>Product name <input name="name" required placeholder="Kolam Saree"></label>
+            <label>Category <input name="category"></label>
+            <label>Variety <input name="variety" placeholder="cotton / tissue"></label>
+            <label>Cost (₹) <input name="cost" type="number" min="0" step="0.01"></label>
+            <button class="btn" type="submit">Add product</button>
+          </form>
+          <div class="row" style="margin-top:12px">
+            <label>Search <input id="sku-psearch" type="search" placeholder="Product, master or site SKU"></label>
+          </div>
+        </section>
+        <div id="sku-products"></div>
+      </div>
+
+      <dialog id="sku-new">
+        <form id="sku-new-form">
+          <h2>New master SKU</h2>
+          <label>Product <select id="sku-new-product"></select></label>
+          <div id="sku-new-fields">
+            <label>New product name <input name="product"></label>
+            <label>Variety <input name="variety"></label>
+            <label>Product cost (₹) <input name="productCost" type="number" min="0" step="0.01"></label>
+          </div>
+          <label>Colour <input name="colour"></label>
+          <label>Master SKU code <input name="code" required></label>
+          <label>Combo parts (combos only) <input name="components" placeholder="KOL-WINE + 2x VS-WINE"></label>
+          <label>Own cost (₹, only if different) <input name="cost" type="number" min="0" step="0.01"></label>
+          <p class="hint" id="sku-new-note"></p>
+          <div class="row">
+            <button class="btn" type="submit">Create</button>
+            <button class="btn secondary" type="button" id="sku-new-cancel">Cancel</button>
+          </div>
+        </form>
+      </dialog>
     </div>
 
     <div data-panel="sheet" hidden>
@@ -615,7 +857,39 @@
   }
   $("#photo").addEventListener("click", function () { this.close(); });
   // The scanner types into the code box, so the cursor goes back there.
-  $("#photo").addEventListener("close", function () { if (!$("[data-panel=packing]").hidden) $("#scan-code").focus(); });
+  $("#photo").addEventListener("close", function () { if (!$("[data-panel=packing]").hidden) readyToScan(); });
+  /*
+   * An order id as a link to the seller site. Amazon has a page per order. Meesho
+   * and Flipkart have none that can be linked to, so their link opens the orders
+   * list and copies the id, ready to paste into the site's search.
+   */
+  var MEESHO_LIST = {
+    "Pending": "orders/pending", "Ready to Ship": "orders/ready-to-ship", "Shipped": "orders/shipped", "Cancelled": "orders/cancelled",
+    "Return requested": "returns/returnTracking-in-transit", "Return in transit": "returns/returnTracking-in-transit"
+  };
+  function sellerPage(o) {
+    if (o.platform === "Amazon") {
+      var id = /\d{3}-\d{7}-\d{7}/.exec(o.sub_order_id);
+      return "https://sellercentral.amazon.in/" + (id ? "orders-v3/order/" + id[0] : "orders-v3");
+    }
+    if (o.platform === "Flipkart") return "https://seller.flipkart.com/index.html#dashboard/active-orders";
+    var firm = state && state.firms.find(function (f) { return f.name === o.firm; });
+    if (!firm || !firm.storeId) return "https://supplier.meesho.com/";
+    var list = MEESHO_LIST[o.status] || (/^(Return|Claim)/.test(o.status || "") ? "returns/returnTracking-delivered" : "orders/shipped");
+    return "https://supplier.meesho.com/panel/v3/new/fulfillment/" + encodeURIComponent(firm.storeId) + "/" + list;
+  }
+  function orderLink(o) {
+    var copies = o.platform !== "Amazon";
+    return el("a", { class: "orderlink", href: sellerPage(o), target: "_blank", rel: "noopener noreferrer", text: o.sub_order_id,
+      title: copies ? "Copy this ID and open " + o.platform + " (" + o.firm + ")" : "Open this order on Amazon (" + o.firm + ")",
+      onclick: function () {
+        if (!copies) return;
+        var where = o.platform === "Meesho" ? "Meesho's search (Sub Order ID)" : "Flipkart's search (All Pages)";
+        var failed = function () { toast("Could not copy. Type " + o.sub_order_id + " into " + where + ".", true); };
+        if (!navigator.clipboard) return failed();
+        navigator.clipboard.writeText(o.sub_order_id).then(function () { toast("Order ID copied. Paste it into " + where + "."); }, failed);
+      } });
+  }
   function when(iso) {
     if (!iso) return "—";
     var d = new Date(iso);
@@ -645,6 +919,7 @@
   }
 
   function lock() {
+    stopCamera();
     token = null; try { sessionStorage.removeItem(KEY); } catch (e) {}
     $("#app").hidden = true; $("#login").hidden = false; $("#login-token").focus();
   }
@@ -661,19 +936,39 @@
   });
   $("#logout").addEventListener("click", lock);
 
+  var root = document.documentElement;
+  function isDark() { return root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
+  function themeLabel() {
+    var button = $("#theme"), to = isDark() ? "light" : "dark", name = "Switch to " + to + " mode";
+    button.dataset.to = to; button.title = name; button.setAttribute("aria-label", name);
+  }
+  $("#theme").addEventListener("click", function () {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+    themeLabel();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeLabel);
+  themeLabel();
+
   $all("nav button").forEach(function (b) {
     b.addEventListener("click", function () { showTab(b.dataset.tab); });
   });
   function showTab(name) {
+    stopCamera();
     $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
     if (name === "skus") act(null, loadSkus);
+    if (MARKET[name]) act(null, function () { return loadMarket(name); });
     if (name === "reports") act(null, loadReport);
-    if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); $("#scan-code").focus(); }
+    if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); readyToScan(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
     if (name === "overview") loadOverview();
-    if (name === "orders") loadOrdersTab();
+    if (name === "orders") {
+      loadOrdersTab();
+      // Ready for a USB scanner; not on touch screens, where it would raise the keyboard.
+      if (matchMedia("(pointer: fine)").matches) $("#orders-search").focus();
+    }
     if (name === "returns") loadReturnsTab();
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
@@ -686,10 +981,8 @@
 
   function render() {
     $("#versions").textContent = "Server " + state.serverVersion + " · Extension " + state.latestExtensionVersion;
-    $("#sa-email").textContent = state.serviceAccountEmail ? "Google: " + state.serviceAccountEmail : "Google access not set";
 
     // Writing switch
-    $("#review-banner").hidden = state.sheetWrites;
     renderOverview();
     $("#writes-state").textContent = state.sheetWrites ? "On" : "Off";
     $("#writes-hint").textContent = state.sheetWrites
@@ -971,20 +1264,10 @@
   $("#writes-toggle").addEventListener("click", function (ev) {
     act(ev.target, async function () {
       await api("PUT", "/settings", { sheetWrites: !state.sheetWrites });
-      toast(state.sheetWrites ? "Writing turned off." : "Writing turned on. Use Write to sheet now on the Overview tab.");
+      toast(state.sheetWrites ? "Writing turned off." : "Writing turned on. The sheet is written every 15 minutes and after each sync.");
       await load();
     });
   });
-  $("#sync-now").addEventListener("click", writeNow);
-  function writeNow(ev) {
-    act(ev.target, async function () {
-      var r = await api("POST", "/sync");
-      var msg = r.results.map(function (x) {
-        return x.error ? x.firm + ": " + x.error : x.firm + ": " + x.cellsUpdated + " cells, " + x.rowsAppended + " new rows";
-      }).join(" · ");
-      toast(msg || "Nothing to write.", r.results.some(function (x) { return x.error; })); await load();
-    });
-  }
   $("#reextract").addEventListener("click", function (ev) {
     act(ev.target, async function () { var r = await api("POST", "/reextract"); toast("Read " + r.captures + " responses; " + r.ordersChanged + " orders changed."); await load(); loadCaptures(); });
   });
@@ -992,7 +1275,9 @@
   var LIMIT = 5;
   var overviewData = null, ordersData = null, returnsData = null, expanded = {};
   var URGENCY = { overdue: ["Overdue", "bad"], today: ["Due today", "bad"], soon: ["Breaching soon", "warn"], ontime: ["On time", "muted"] };
-  var OV_URGENCY = { overdue: URGENCY.overdue, today: ["Due today", "warn"], soon: URGENCY.soon, ontime: URGENCY.ontime };
+  var OV_URGENCY = { overdue: URGENCY.overdue, today: ["Due today", "warn"], soon: URGENCY.soon, ontime: URGENCY.ontime, check: ["Check on Flipkart", "warn"] };
+  // On an order card the site's own status is named as the site's, apart from this app's Ready for pickup.
+  var SITE_STATUS = { "Ready to Ship": "ready to ship" };
   var STATUS = { "Ready to Ship": "Ready for pickup", "Returned": "Return delivered" };
 
   /* The Overview: today's figures (overviewData) plus firms, sheet writes and browsers (state). */
@@ -1013,19 +1298,33 @@
       $("#ov-online").textContent = c.online + " of " + c.paired + " browsers online" + (c.syncing ? " \u00b7 " + c.syncing + " syncing now" : "");
       $("#ov-dot").classList.toggle("off", !c.paired || c.online < c.paired);
     }
-    var writes = (state.status || []).map(function (s) { return s.lastSheetSync && s.lastSheetSync.started_at; }).filter(Boolean).sort();
-    $("#ov-written").textContent = writes.length ? "Sheet last written " + when(writes[writes.length - 1]) : "Sheet not written yet";
+    // The latest sync any browser reports.
+    var last = (state.devices || []).map(function (d) { return d.report && d.report.lastSync; }).filter(Boolean)
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); })[0];
+    $("#ov-lastsync").textContent = last ? "Last sync " + when(last.at) + (last.ok ? "" : last.stopped ? " (stopped)" : " (failed)") : "No sync yet";
     var auto = state.extension.autoSyncMinutes;
     $("#ov-auto").textContent = auto ? "Auto sync every " + auto + " min" : "Auto sync off";
   }
 
-  function kpi(label, count, value, note, kind, target, extra) {
+  // How many of a tile's orders are marked packed, at its foot.
+  function packedBadge(packed, of) {
+    return el("span", { class: "packed" + (of && packed === of ? " done" : ""), text: packed + " of " + of + " packed" });
+  }
+  function packedIn(list) { return packedBadge(list.filter(function (o) { return o.mark === "packed"; }).length, list.length); }
+  function kpi(label, count, value, note, kind, target, extra, badge) {
     return el("button", { class: "kpi " + kind, type: "button", "data-target": target, onclick: function () { goTo(target); } }, [
       el("strong", { text: label }), el("b", { text: String(count) }),
-      value === null ? null : el("em", { text: worth(value, count) }), el("span", { text: note }), extra || null]);
+      value === null ? null : el("em", { text: worth(value, count) }), el("span", { text: note }), extra || null, badge || null]);
   }
   // Scrolls to the section holding an element and moves the keyboard there.
   function goTo(id) {
+    var to = id.split(":");
+    if (to[0] === "orders") { // a stage and filter of the Orders tab
+      setOrders(to[1], to[2]); $("#orders-search").value = "";
+      showTab("orders");
+      $('#orders-stages [data-stage="' + to[1] + '"]').focus();
+      return;
+    }
     var panel = $("#" + id).closest("[data-panel]");
     if (panel.hidden) showTab(panel.dataset.panel); // the KPI's list is on another tab
     var box = $("#" + id).closest(".box"), title = $("h3", box);
@@ -1046,19 +1345,6 @@
     }
   }
   function two(first, second) { return el("td", null, [el("div", { class: "name", text: first }), el("div", { class: "sub", text: second })]); }
-  function orderRow(o, mark) {
-    var name = o.product || o.sku || "Unnamed product";
-    var first = two(name, [o.sku, o.size, o.master ? "Master " + o.master : null].filter(Boolean).join(" \u00b7 ") || "\u2014");
-    first.replaceChildren(el("div", { class: "withphoto" }, [thumb(o.image, name), el("div", null, Array.prototype.slice.call(first.childNodes))]));
-    return el("tr", null, [
-      first,
-      two(o.firm, o.platform), el("td", null, [el("code", { text: o.sub_order_id })]),
-      el("td", { class: "num", text: o.qty == null ? "\u2014" : String(o.qty) }),
-      el("td", { class: "num name", text: o.value == null ? "\u2014" : money(o.value) }),
-      el("td", { class: "nowrap" }, [document.createTextNode(dayMonth(o.order_date)), o.order_time ? el("strong", { text: " " + o.order_time }) : null]), el("td", { class: "nowrap", text: dayMonth(o.dispatch_date) }),
-      el("td", null, [mark])
-    ]);
-  }
   // Ready orders by who collects them: busiest partner first, unnamed ones last.
   function partner(o) { return o.courier || (o.platform === "Amazon" ? "Amazon" : "Partner not read yet"); }
   function byPartner(list) {
@@ -1072,63 +1358,43 @@
       return el("span", null, [document.createTextNode(g.name), el("strong", { text: String(g.list.length) })]);
     })) : null;
   }
-  function emptyRow(text) { return function () { return el("tr", null, [el("td", { colspan: "8", class: "hint", text: text })]); }; }
-
-  /* Staff packing marks on orders that are overdue or due today. */
-  function markButton(o, mark, text, kind) {
+  /* Staff packing marks on open orders. */
+  function markButton(o, mark, text, kind, done) {
     return el("button", { class: "btn small " + kind, type: "button", text: text, "aria-label": text + ": order " + o.sub_order_id, onclick: function (ev) {
       act(ev.target, async function () {
         await api("PUT", "/orders/mark", { firm: o.firm, subOrderId: o.sub_order_id, mark: mark });
-        toast(mark === "packed" ? "Marked as packed." : mark === "nostock" ? "Marked as no stock." : "Mark removed.");
+        toast(done ? done : mark === "packed" ? "Marked as packed." : mark === "nostock" ? "Marked as no stock." : "Mark removed.");
         await loadOrdersTab();
       });
     } });
   }
-  function packing(row, o) {
-    // Under the product name, so the buttons stay in view on narrow screens.
-    row.firstChild.append(el("div", { class: "packing" }, o.mark
-      ? [pill(o.mark === "packed" ? "Packed" : "No stock", o.mark === "packed" ? "ok" : "bad"), el("span", { class: "sub", text: when(o.marked_at) }), markButton(o, null, "Undo", "secondary")]
-      : [markButton(o, "packed", "Packing done", ""), markButton(o, "nostock", "No stock", "secondary")]));
-    return row;
-  }
-  // Still to pack first, then no stock, then packed.
-  function toDoFirst(list) {
-    var rank = function (o) { return o.mark === "packed" ? 2 : o.mark === "nostock" ? 1 : 0; };
-    return list.slice().sort(function (a, b) { return rank(a) - rank(b); });
-  }
-  function packCounts(list) {
-    var count = function (m) { return list.filter(function (o) { return (o.mark || "") === m; }).length; };
-    return list.length ? count("") + " to pack \u00b7 " + count("packed") + " packed \u00b7 " + count("nostock") + " no stock" : "";
-  }
   function emptyLine(text) { return function () { return el("p", { class: "hint", text: text }); }; }
 
-  function firmCard(name, rows) {
-    var status = state && (state.status || []).find(function (s) { return s.firm === name; });
+  function firmCard(name, rows, overdue, open) {
     var firm = state && state.firms.find(function (f) { return f.name === name; });
     var sum = function (k) { return rows.reduce(function (n, x) { return n + x[k]; }, 0); };
-    var last = status && status.lastSheetSync;
     var figure = function (count, value, kind) {
-      return el("td", { class: "num" }, [kind && count ? pill(String(count), kind) : el("span", { class: kind ? "" : "big", text: String(count) }),
+      return el("td", { class: "num" }, [el("span", { class: "big " + (count ? kind : ""), text: String(count) }),
         el("div", { class: "sub", text: count ? worth(value, count) : "" })]);
     };
     return el("section", { class: "box firm" }, [
       el("div", { class: "boxhead" }, [el("h3", { text: name + (firm && !firm.active ? " (paused)" : "") }),
         el("span", { class: "sub", text: sum("total") + " orders in all" })]),
       el("div", { class: "scroll" }, [el("table", null, [
-        el("thead", null, [el("tr", null, [el("th", { text: "Platform" }), el("th", { class: "num", text: "Today" }), el("th", { class: "num", text: "Pending" }), el("th", { class: "num", text: "Pickup" }), el("th", { text: "Last data" })])]),
+        el("thead", null, [el("tr", null, [el("th", { text: "Platform" }), el("th", { class: "num", text: "Today" }), el("th", { class: "num", text: "Pending" }), el("th", { class: "num", text: "Overdue" }), el("th", { class: "num", text: "Pickup" }), el("th", { class: "num", text: "Packing pending" }), el("th", { class: "num", text: "Packed" }), el("th", { class: "num", text: "Cancelled" }), el("th", { text: "Last data" })])]),
         el("tbody", null, rows.map(function (x) {
+          var here = function (o) { return o.firm === x.firm && o.platform === x.platform; };
+          var late = overdue.filter(here), mine = open.filter(here);
+          var done = mine.filter(function (o) { return o.mark === "packed"; }), toPack = mine.filter(function (o) { return o.mark !== "packed"; });
           return el("tr", null, [
             el("td", null, [el("span", { class: "platform" }, [el("span", { class: "mark " + x.platform, "aria-hidden": "true", text: x.platform.charAt(0) }), document.createTextNode(x.platform)])]),
-            figure(x.today, x.todayValue, ""), figure(x.pending, x.pendingValue, "warn"), figure(x.ready, x.readyValue, "ok"),
+            figure(x.today, x.todayValue, ""), figure(x.pending, x.pendingValue, "warn"), figure(late.length, sumValue(late), "bad"),
+            figure(x.ready, x.readyValue, "ok"), figure(toPack.length, sumValue(toPack), "warn"), figure(done.length, sumValue(done), "ok"), figure(x.cancelled, x.cancelledValue, ""),
             el("td", null, [staleData(x.lastDataAt) ? pill(x.lastDataAt ? when(x.lastDataAt) : "No data yet", "warn") : el("span", { class: "sub", text: when(x.lastDataAt) })])
           ]);
         }))
       ])]),
-      el("div", { class: "foot" }, [
-        el("span", { text: "Today: " + worth(sum("todayValue"), sum("today")) }),
-        el("span", null, [document.createTextNode(last ? "Sheet written " + when(last.started_at) + " " : "Sheet not written yet "), last && last.error ? pill("failed", "bad") : null]),
-        el("span", { text: status && status.waitingForSheet ? status.waitingForSheet + " waiting for the sheet" : "Nothing waiting" })
-      ])
+      el("div", { class: "foot" }, [el("span", { text: "Today: " + worth(sum("todayValue"), sum("today")) })])
     ]);
   }
 
@@ -1142,7 +1408,7 @@
   }
   // Ready orders split by when they must leave; overdue ones are waiting for today's pickup too.
   function pickupsOf(r, now) {
-    var list = r.ready.filter(function (o) { return (o.urgency === "overdue" || o.urgency === "today") === now; });
+    var list = r.ready.filter(function (o) { return o.urgency !== "check" && (o.urgency === "overdue" || o.urgency === "today") === now; });
     return { list: list, value: sumValue(list), unpriced: list.filter(function (o) { return o.value == null; }).length };
   }
 
@@ -1162,94 +1428,236 @@
     var c = r.returnCounts;
     var note = function (base, missing) { return missing ? base + " · " + unpriced(missing) : base; };
     $("#ov-kpis").replaceChildren(
-      kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : "", "ov-overdue"),
-      kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : "", "ov-duetoday"),
-      kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn", "ov-pending"),
-      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "ov-pickup", partnerCounts(todayPickup.list)),
-      kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "ov-upcoming", partnerCounts(upcoming.list)),
-      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "today-orders"),
-      kpi("RTO returns", c.rto.inTransit, null, "In transit \u00b7 " + c.rto.delivered + " delivered", "", "ov-rto"),
-      kpi("Customer returns", c.customer.inTransit, null, "In transit \u00b7 " + c.customer.delivered + " delivered", "", "ov-customer"),
+      kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : "", "orders:overdue:", null, packedIn(overdue.list)),
+      kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : "", "orders:all:today", null, packedIn(dueToday.list)),
+      kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn", "orders:all:pending", null, packedIn(r.pending)),
+      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "orders:today:", partnerCounts(todayPickup.list), packedIn(todayPickup.list)),
+      kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "orders:all:upcoming", partnerCounts(upcoming.list), packedIn(upcoming.list)),
+      kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "orders:new:", null, packedBadge(r.packed.today, total("today"))),
+      kpi("Cancelled orders", total("cancelled"), total("cancelledValue"), note("Of today's orders", total("cancelledUnpriced")), "", "orders:cancelled:", null,
+        // These parcels are still in the pickup pile.
+        r.packed.cancelled ? el("span", { class: "packed pulled", text: r.packed.cancelled + " packed \u2014 remove" }) : el("span", { class: "packed", text: "0 packed" })),
+      kpi("Returns", c.rto.inTransit + c.customer.inTransit, null, "In transit \u00b7 " + (c.rto.delivered + c.customer.delivered) + " delivered", "", "ov-rto",
+        el("span", { class: "partners" }, [["RTO", c.rto], ["Customer", c.customer]].map(function (x) {
+          return el("span", null, [document.createTextNode(x[0]), el("strong", { text: String(x[1].inTransit) })]);
+        }))),
       kpi("Open claims", c.claimsOpen, null, "Waiting for a decision", "", "ov-claims")
     );
 
+    var unlisted = r.breaching.filter(function (o) { return o.urgency === "check"; }).length;
+    $("#ov-check").hidden = !unlisted;
+    $("#ov-check").textContent = unlisted + (unlisted === 1 ? " open order is" : " open orders are") + " no longer on Flipkart's lists. Check on Flipkart \u2192";
     var firms = $("#ov-firms"); firms.replaceChildren();
+    // Every open order, for the packing columns: packed or not, whatever the seller site's status.
+    var open = r.pending.concat(r.ready);
     var names = r.rows.map(function (x) { return x.firm; }).filter(function (n, i, all) { return all.indexOf(n) === i; });
-    names.forEach(function (n) { firms.append(firmCard(n, r.rows.filter(function (x) { return x.firm === n; }))); });
+    names.forEach(function (n) { firms.append(firmCard(n, r.rows.filter(function (x) { return x.firm === n; }), overdue.list, open)); });
     if (!names.length) firms.append(el("p", { class: "hint", text: "Add a firm on the Firms tab." }));
     $("#today-undated").hidden = !total("undated");
     $("#today-undated").textContent = total("undated") + " open order(s) have no order date yet, so New orders today may be low. Use Read all again on the Activity tab to fill dates from stored data.";
 
   }
 
-  /* Orders tab. */
+  $("#ov-check").addEventListener("click", function () { goTo("orders:all:check"); });
+
+  /* Orders tab: one stage at a time. Packed here (by a scan or the button) means ready for pickup. */
+  var STAGE_SIZE = 30;
+  var ordersView = { stage: "pack", show: "", all: false };
+  var FILTERS = {
+    "": function () { return true; },
+    overdue: function (o) { return o.urgency === "overdue"; },
+    today: function (o) { return o.urgency === "today"; },
+    soon: function (o) { return o.urgency === "soon"; },
+    pending: function (o) { return o.status === "Pending"; },
+    // The two pickup figures of the Overview, which go by the seller site's status.
+    duepickup: function (o) { return o.status === "Ready to Ship" && (o.urgency === "overdue" || o.urgency === "today"); },
+    upcoming: function (o) { return o.status === "Ready to Ship" && o.urgency !== "overdue" && o.urgency !== "today" && o.urgency !== "check"; },
+    check: function (o) { return o.urgency === "check"; }
+  };
+  function setOrders(stage, show) {
+    ordersView = { stage: stage, show: show, all: false };
+    $("#orders-show").value = show;
+    renderOrders();
+  }
+  $all("#orders-stages button").forEach(function (b) {
+    b.addEventListener("click", function () { setOrders(b.dataset.stage, ordersView.show); });
+  });
+  $("#orders-show").addEventListener("change", function () { setOrders(ordersView.stage, this.value); });
+  $("#orders-search").addEventListener("input", function () { ordersView.all = false; renderOrders(); });
+
+  function priceTag(o) {
+    return el("div", { class: "price" + (o.value == null ? " none" : o.status === "Cancelled" ? " lost" : ""), text: o.value == null ? "No price yet" : money(o.value) });
+  }
+  function orderCard(o) {
+    var name = o.product || o.sku || "Unnamed product";
+    var open = o.status === "Pending" || o.status === "Ready to Ship";
+    var u = open ? OV_URGENCY[o.urgency] : [STATUS[o.status] || o.status || "\u2014", o.status === "Cancelled" ? "bad" : "info"];
+    return el("article", { class: "ordercard " + (u[1] === "bad" || u[1] === "warn" ? u[1] : "") }, [thumb(o.image, name), el("div", { class: "info" }, [
+      el("div", { class: "head" }, [el("div", { class: "name", text: [o.sku || "No SKU", freeSize(o), "Qty " + (o.qty || 1)].filter(Boolean).join(" \u00b7 ") }), pill(u[0], u[1])]),
+      packAs(o),
+      el("div", { class: "sub", text: name + (o.master ? " \u00b7 Master " + o.master : "") }),
+      el("div", { class: "sub", text: [o.firm, o.platform + (open ? ": " + (SITE_STATUS[o.status] || o.status.toLowerCase()) : "")].join(" \u00b7 ") }),
+      el("div", { class: "sub" }, [orderLink(o), document.createTextNode(" \u00b7 ordered " + dayMonth(o.order_date) + (o.order_time ? " " + o.order_time : "") + " \u00b7 dispatch " + dayMonth(o.dispatch_date))]),
+      o.urgency === "check" ? el("div", { class: "sub", text: "Flipkart's lists no longer show this order. It may have been picked up or cancelled." }) : null
+    ]), el("div", { class: "side" }, [priceTag(o),
+      open ? el("div", { class: "packing" }, o.mark
+        ? [pill(o.mark === "packed" ? "Packing done" : "No stock", o.mark === "packed" ? "ok" : "bad"), el("span", { class: "sub", text: when(o.marked_at) }), markButton(o, null, "Undo", "secondary")]
+        : [markButton(o, "packed", "Packing done", ""), markButton(o, "nostock", "No stock", "secondary")]) : null
+    ])]);
+  }
+
+  // Parcels in the pickup pile that must not go. Shown whatever is searched or filtered.
+  function pulledCard(o) {
+    var name = o.product || o.sku || "Unnamed product";
+    return el("article", { class: "ordercard bad" }, [thumb(o.image, name), el("div", { class: "info" }, [
+      el("div", { class: "head" }, [el("div", { class: "name", text: [o.sku || "No SKU", freeSize(o), "Qty " + (o.qty || 1)].filter(Boolean).join(" \u00b7 ") }), pill("Cancelled", "bad")]),
+      packAs(o),
+      el("div", { class: "sub", text: name }),
+      el("div", { class: "sub", text: [o.firm, o.platform, partner(o)].join(" \u00b7 ") }),
+      el("div", { class: "sub" }, [orderLink({ platform: o.platform, firm: o.firm, sub_order_id: o.sub_order_id, status: "Cancelled" }), document.createTextNode((o.awb ? " \u00b7 " + o.awb : "") + " \u00b7 ordered " + dayMonth(o.order_date) + (o.order_time ? " " + o.order_time : "") + " \u00b7 packed " + when(o.marked_at))])
+    ]), el("div", { class: "side" }, [priceTag({ value: o.value, status: "Cancelled" }),
+      el("div", { class: "packing" }, [markButton(o, null, "Removed from pile", "", "Taken off the list.")])
+    ])]);
+  }
+  function renderPulled(list) {
+    var box = $("#orders-cancelled"), badge = $('#orders-stages [data-stage="pickup"] em');
+    box.hidden = ordersView.stage !== "pickup" || !list.length;
+    badge.hidden = !list.length;
+    badge.textContent = list.length + " cancelled";
+    $("h3", box).textContent = "Packed but cancelled \u00b7 " + list.length;
+    $(".orderlist", box).replaceChildren.apply($(".orderlist", box), newestFirst(list).map(pulledCard));
+  }
+
   function renderOrders() {
     var r = ordersData; if (!r) return;
-    var overdue = dueOf(r, "overdue"), dueToday = dueOf(r, "today"), soon = dueOf(r, "soon");
-    var todayPickup = pickupsOf(r, true), upcoming = pickupsOf(r, false);
-    var kinds = { "Pending": "warn", "Ready to Ship": "ok", "Shipped": "info", "Cancelled": "muted" };
-    var statusPill = function (o) { return pill(STATUS[o.status] || o.status || "\u2014", kinds[o.status] || "muted"); };
-    [["overdue", overdue, "No overdue orders."], ["duetoday", dueToday, "Nothing else has to be dispatched today."]].forEach(function (x) {
-      $("#ov-" + x[0] + "-count").textContent = x[1].list.length;
-      $("#ov-" + x[0] + "-value").textContent = x[1].list.length ? worth(x[1].value, x[1].list.length) : "";
-      $("#ov-" + x[0] + "-pack").textContent = packCounts(x[1].list);
-      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), toDoFirst(x[1].list), function (o) { return packing(orderRow(o, statusPill(o)), o); }, emptyRow(x[2]));
+    renderPulled(r.cancelledPacked);
+    var key = function (o) { return o.firm + "\n" + o.sub_order_id; };
+    var open = newestFirst(r.pending.concat(r.ready)), byKey = new Map(open.map(function (o) { return [key(o), o]; }));
+    // Today's orders that are still open carry their urgency and packing mark.
+    var placed = newestFirst(r.orders.map(function (o) { return byKey.get(key(o)) || o; }));
+    var stages = {
+      pack: open.filter(function (o) { return o.mark !== "packed"; }),
+      pickup: open.filter(function (o) { return o.mark === "packed"; }),
+      overdue: open.filter(FILTERS.overdue),
+      today: open.filter(FILTERS.duepickup),
+      "new": placed,
+      cancelled: placed.filter(function (o) { return o.status === "Cancelled"; }),
+      all: newestFirst(open.concat(placed.filter(function (o) { return !byKey.has(key(o)); })))
+    };
+    var find = $("#orders-search").value.trim().toLowerCase(), wanted = FILTERS[ordersView.show];
+    var matches = function (o) {
+      return wanted(o) && (!find || [o.sub_order_id, o.sku, o.awb, o.product, o.firm, o.master].join(" ").toLowerCase().indexOf(find) >= 0);
+    };
+    $all("#orders-stages button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.stage === ordersView.stage));
+      var count = stages[b.dataset.stage].filter(matches).length;
+      $("b", b).textContent = count;
+      b.classList.toggle("late", b.dataset.stage === "overdue" && count > 0);
     });
+    var list = stages[ordersView.stage].filter(matches);
+    var counted = ordersView.stage === "cancelled" ? list : list.filter(function (o) { return o.status !== "Cancelled"; });
+    var nostock = list.filter(function (o) { return o.mark === "nostock"; }).length;
+    $("#orders-summary").textContent = list.length
+      ? [list.length + (list.length === 1 ? " order" : " orders"), worth(sumValue(counted), counted.length), nostock ? nostock + " no stock" : null].filter(Boolean).join(" \u00b7 ")
+      : "";
 
-    [["pickup", todayPickup, "Nothing to be picked up today."], ["upcoming", upcoming, "No upcoming pickups."]].forEach(function (x) {
-      $("#ov-" + x[0] + "-count").textContent = x[1].list.length;
-      $("#ov-" + x[0] + "-value").textContent = x[1].list.length ? worth(x[1].value, x[1].list.length) : "";
-      var today = x[0] === "pickup";
-      var groups = byPartner(x[1].list), ordered = [], heads = new Map();
-      groups.forEach(function (g) { var list = today ? toDoFirst(g.list) : g.list; heads.set(list[0], g); ordered = ordered.concat(list); });
-      if (today) $("#ov-pickup-pack").textContent = packCounts(x[1].list);
-      some("ov-" + x[0], $("#ov-" + x[0] + " tbody"), ordered, function (o) {
-        var u = OV_URGENCY[o.urgency], row = orderRow(o, pill(u[0], u[1])), g = heads.get(o);
-        if (today) packing(row, o);
-        if (!g) return row;
-        var both = document.createDocumentFragment();
-        both.append(el("tr", { class: "grouphead" }, [el("th", { colspan: "8", scope: "colgroup", text: g.name + " \u00b7 " + g.list.length })]), row);
-        return both;
-      }, emptyRow(x[2]));
+    // Ready parcels are grouped by who collects them.
+    var groups = ordersView.stage === "pickup" || ordersView.stage === "today" ? byPartner(list) : [{ list: list }];
+    var box = $("#orders-list"), left = ordersView.all ? list.length : STAGE_SIZE;
+    box.replaceChildren();
+    groups.forEach(function (g) {
+      if (left <= 0 || !g.list.length) return;
+      if (g.name) box.append(el("h3", { text: g.name + " \u00b7 " + g.list.length }));
+      g.list.slice(0, left).forEach(function (o) { box.append(orderCard(o)); });
+      left -= g.list.length;
     });
+    if (!list.length) {
+      box.append(el("p", { class: "hint", text: find || ordersView.show ? "No orders here match."
+        : { pack: "Nothing left to pack.", pickup: "Nothing packed yet. Scan a slip on the Packing tab.", overdue: "No overdue orders.", today: "Nothing to be picked up today.", "new": "No orders placed today have been read yet.", cancelled: "None of today's orders is cancelled.", all: "No open orders." }[ordersView.stage] }));
+    }
+    if (list.length > STAGE_SIZE) {
+      box.append(el("button", { class: "btn secondary small more-btn", type: "button", "aria-expanded": String(ordersView.all),
+        text: ordersView.all ? "Show fewer" : "Show all " + list.length, onclick: function () { ordersView.all = !ordersView.all; renderOrders(); } }));
+    }
+  }
+  // By when the order was placed, newest first; with no time, last of its day, and with no date, last of all.
+  function newestFirst(list) {
+    var at = function (o) { var t = Date.parse(String(o.order_date).replace(/-/g, " ") + " " + (o.order_time || "00:00")); return isNaN(t) ? 0 : t; };
+    return list.slice().sort(function (a, b) { return at(b) - at(a); });
+  }
 
-    $("#ov-pending-count").textContent = r.pending.length;
-    $("#ov-pending-value").textContent = worth(sumValue(r.pending), r.pending.length);
-    some("ov-pending", $("#ov-pending tbody"), r.pending, function (o) {
-      var u = OV_URGENCY[o.urgency]; return orderRow(o, pill(u[0], u[1]));
-    }, emptyRow("No pending orders."));
-    var placed = r.orders.filter(function (o) { return o.status !== "Cancelled"; });
-    $("#ov-new-count").textContent = r.orders.length;
-    $("#ov-new-value").textContent = worth(sumValue(placed), r.orders.length);
-    some("ov-new", $("#today-orders tbody"), r.orders, function (o) { return orderRow(o, statusPill(o)); }, emptyRow("No orders placed today have been read yet."));
+  /* One tinted card: a total and a bar for each of the four weeks. */
+  function weekCard(kind, title, hint, total, note, weeks, value, label) {
+    var top = Math.max.apply(null, weeks.map(function (w) { return value(w) || 0; })) || 1;
+    var short = function (d) { return d.slice(0, 6).replace("-", " "); };
+    return el("div", { class: "retcard " + kind }, [
+      el("h3", { text: title }), el("p", { class: "sub", text: hint }), el("span", { class: "big", text: total }), el("p", { class: "sub", text: note }),
+      el("div", { class: "weekbars" }, weeks.map(function (w) {
+        var v = value(w) || 0;
+        return el("div", null, [
+          el("div", { class: "plot" }, [el("span", { text: label(w) }), el("i", { class: v ? "" : "none", style: "height:" + Math.round(v / top * 72) + "px" })]),
+          el("small", { text: short(w.from) + " \u2013 " + short(w.to) })
+        ]);
+      }))
+    ]);
+  }
+  function returnCharts(weeks) {
+    var sum = function (k) { return weeks.reduce(function (n, w) { return n + w[k]; }, 0); };
+    var avg = function (total, count) { return count ? Math.round(total / count) : null; };
+    var fee = avg(sum("chargeTotal"), sum("charged"));
+    $("#ret-charts").replaceChildren(
+      weekCard("", "Customer returns", "Buyer returned the product", String(sum("customer")), "raised in 4 weeks", weeks,
+        function (w) { return w.customer; }, function (w) { return String(w.customer); }),
+      weekCard("rto", "Courier returns (RTO)", "Not delivered, came back to you", String(sum("rto")), "raised in 4 weeks", weeks,
+        function (w) { return w.rto; }, function (w) { return String(w.rto); }),
+      weekCard("fee", "Return courier charge", "Average cost of one return", fee == null ? "\u2014" : "\u20b9" + fee,
+        sum("charged") ? sum("charged") + " charged returns \u00b7 \u20b9" + Math.round(sum("chargeTotal")).toLocaleString("en-IN") + " in all" : "No charges read", weeks,
+        function (w) { return avg(w.chargeTotal, w.charged); }, function (w) { var a = avg(w.chargeTotal, w.charged); return a == null ? "\u2014" : "\u20b9" + a; })
+    );
+  }
 
-    some("ov-urgent", $("#ov-urgent"), soon.list, function (o) {
-      var u = OV_URGENCY[o.urgency], d = dayMonth(o.dispatch_date).split(" ");
-      return el("div", { class: "line" }, [
-        el("div", { class: "datebox " + u[1] }, [el("b", { text: o.dispatch_date ? d[0] : "?" }), document.createTextNode(d[1] || "no date")]),
-        thumb(o.image, o.product || o.sku || "Unnamed product"),
-        el("div", null, [el("div", { class: "name", text: o.product || o.sku || "Unnamed product" }),
-          el("div", { class: "sub", text: [o.firm, o.platform, STATUS[o.status] || o.status, o.value == null ? null : money(o.value)].filter(Boolean).join(" \u00b7 ") })]),
-        pill(u[0], u[1])
+  function upcomingChart(bars, inTransit) {
+    var count = function (b) { return b.customer + b.rto + b.other; };
+    var top = Math.max.apply(null, bars.map(count)) || 1;
+    var week = bars.slice(1, 8).reduce(function (n, b) { return n + count(b); }, 0);
+    var dated = bars.reduce(function (n, b) { return n + count(b); }, 0);
+    var undated = Math.max(0, inTransit - dated);
+    $("#ret-upcoming-note").textContent = week + " expected in the next 7 days \u00b7 " + inTransit + " on the way in all" +
+      (undated ? " \u00b7 " + undated + " have no expected date" : "") + ". Dates are the seller site's own estimate.";
+    $("#ret-upcoming").replaceChildren.apply($("#ret-upcoming"), bars.map(function (b, i) {
+      var label = i === 0 || i === 8 ? b.label : i === 1 ? "Today" : b.label.slice(0, 6).replace("-", " ");
+      var parts = [["unknown", b.other], ["returned", b.rto], ["cust", b.customer]].filter(function (p) { return p[1]; })
+        .map(function (p) { return el("i", { class: p[0], style: "height:" + Math.max(3, Math.round(p[1] / top * 105)) + "px" }); });
+      return el("div", { title: b.customer + " customer, " + b.rto + " courier, " + b.other + " not said" }, [
+        el("div", { class: "plot" }, [el("span", { text: String(count(b)) })].concat(parts.length ? parts : [el("i", { class: "none" })])),
+        el("small", { text: label })
       ]);
-    }, emptyLine("Nothing else is breaching soon."));
+    }));
   }
 
   /* Returns tab. */
   function renderReturns() {
     var r = returnsData; if (!r) return;
     var c = r.returnCounts;
+    returnCharts(r.weeks);
+    upcomingChart(r.upcoming, c.rto.inTransit + c.customer.inTransit + c.other.inTransit);
     var returnLine = function (claim) {
       return function (x) {
         var status = STATUS[x.status] || x.status || "Return";
         var kind = /rejected|lost/.test(status) ? "bad" : /approved|delivered/.test(status) ? "ok" : /open|transit/.test(status) ? "warn" : "muted";
         // The box already says RTO or customer return, so a customer return shows only its reason.
+        var d = claim && x.claim;
         var what = claim ? "Claim created " + (x.claim_date ? x.claim_date.replace(/-/g, " ") : "(date not read yet)")
           : (/\((?!RTO\))(.*)\)$/.exec(x.return_type || "") || [])[1];
+        var extra = !d ? [] : [
+          el("div", { class: "sub", text: [d.ticket ? "Ticket " + d.ticket : null, d.issue].filter(Boolean).join(" \u00b7 ") }),
+          d.daysLeft == null ? null : pill("Reopen by " + d.reopen_till.replace(/-/g, " ") + (d.daysLeft ? " \u00b7 " + d.daysLeft + " day(s) left" : " \u00b7 today"), d.daysLeft <= 2 ? "bad" : "warn"),
+          d.reply ? el("details", { class: "reply" }, [el("summary", { text: "Latest reply" }), el("div", { text: d.reply })]) : null
+        ];
         return el("div", { class: "line" }, [
           thumb(x.image, x.product || x.sku || "Unnamed product"),
           el("div", null, [el("div", { class: "name", text: x.product || x.sku || "Unnamed product" }),
-            el("div", { class: "sub", text: [x.firm, x.platform, what].filter(Boolean).join(" \u00b7 ") })]),
+            el("div", { class: "sub" }, [document.createTextNode([x.firm, x.platform, what].filter(Boolean).join(" \u00b7 ") + " \u00b7 "), orderLink(x)])].concat(extra)),
           pill(status, kind)
         ]);
       };
@@ -1278,13 +1686,13 @@
   async function loadReturnsTab() {
     try { returnsData = await api("GET", "/today/returns"); renderReturns(); stamp("returns"); } catch (e) { toast(e.message, true); }
   }
-  $("#overview-refresh").addEventListener("click", function (ev) { act(ev.target, loadOverview); });
-  $("#orders-refresh").addEventListener("click", function (ev) { act(ev.target, loadOrdersTab); });
-  $("#returns-refresh").addEventListener("click", function (ev) { act(ev.target, loadReturnsTab); });
+  $("#overview-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOverview); refreshBrowsers(); });
+  $("#orders-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOrdersTab); });
+  $("#returns-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadReturnsTab); });
 
-  /* The Packing tab: a barcode scanner types the code and presses Enter. */
+  /* The Packing tab: a barcode scanner types the code and presses Enter, or the camera reads it. */
   var OUTCOMES = {
-    packed: ["Packed", "ok"], already: ["Already packed", "warn"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
+    packed: ["Packed \u2014 ready for pickup", "ok"], already: ["Already packed", "warn"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
     closed: ["Not waiting to ship", "bad"], unknown: ["Label not found", "bad"], choose: ["Scan the tracking barcode", "warn"]
   };
   var audio;
@@ -1296,16 +1704,44 @@
       tone.connect(gain); gain.connect(audio.destination); tone.start(); tone.stop(audio.currentTime + (kind === "ok" ? 0.12 : 0.5));
     } catch (e) {}
   }
-  function showCounts(c) { $("#scan-counts").textContent = "Ready for pickup: " + c.toPack + " to pack \u00b7 " + c.packed + " packed \u00b7 " + c.nostock + " no stock, of " + c.total; }
+  function showCounts(c) { $("#scan-counts").textContent = c.toPack + " to pack \u00b7 " + c.packed + " ready for pickup \u00b7 " + c.nostock + " no stock, of " + c.total; }
+  function fullPhoto(url, name) {
+    if (!url) return el("div", { class: "sub", text: "No photo yet" });
+    var img = el("img", { alt: name, referrerpolicy: "no-referrer" });
+    var box = el("div", { class: "fullphoto" }, [img]);
+    showPhoto(img, url, 1000, function () { box.replaceChildren(el("div", { class: "sub", text: "Photo did not load" })); });
+    return box;
+  }
+  // One order line of a scan: what the seller site says, what it is, and its whole photo.
+  // The size and sleeve to pick, set apart on order cards and scan results.
+  // "Free Size" is nothing to pick, so it stays in the plain text.
+  function freeSize(o) { return /free/i.test(o.size || "") ? o.size : null; }
+  function packAs(o) {
+    var size = freeSize(o) ? null : o.size;
+    return size || o.sleeve ? el("div", { class: "packas" }, [
+      size ? el("span", { class: "size", text: "Size " + size }) : null,
+      o.sleeve ? el("span", { class: "sleeve" + (o.sleeve === "Half sleeve" ? " half" : ""), text: o.sleeve }) : null
+    ]) : null;
+  }
+  function orderDetails(x, extra) {
+    var name = x.product || x.sku || "Unnamed product";
+    return el("div", { class: "item" }, [
+      el("div", { class: "state", text: x.status === "Cancelled" ? "Order status: Cancelled" : "Order status: " + (SITE_STATUS[x.status] || STATUS[x.status] || x.status) + " on " + x.platform + " (not cancelled)" }),
+      x.status === "Pending" ? el("div", { text: "Still pending on " + x.platform + ": accept it there." }) : null,
+      x.unlisted ? el("div", { text: "Flipkart's lists no longer show this order. Check it on Flipkart." }) : null,
+      packAs(x),
+      el("b", { text: [x.sku || "No SKU", freeSize(x), "Qty " + (x.qty || 1)].filter(Boolean).join(" \u00b7 ") }),
+      el("div", { text: x.product || "Unnamed product" }),
+      el("div", { class: "sub" }, [document.createTextNode(x.firm + " \u00b7 " + x.platform + " \u00b7 "), orderLink(x),
+        document.createTextNode([x.awb, extra].filter(Boolean).map(function (t) { return " \u00b7 " + t; }).join(""))]),
+      fullPhoto(x.image, name)]);
+  }
   function showScan(r) {
     var o = OUTCOMES[r.outcome], box = $("#scan-result");
     var help = { unknown: "No order has " + r.code + ". Sync the extension, then scan again.", choose: "This order number covers more than one parcel.", closed: "Check the status below before sending this parcel." }[r.outcome];
     box.className = "scanresult " + o[1]; box.hidden = false;
     box.replaceChildren.apply(box, [el("h3", { text: o[0] }), help ? el("div", { text: help }) : null].concat(r.orders.map(function (x) {
-      return el("div", { class: "item withphoto" }, [thumb(x.image, x.product || x.sku || "Unnamed product", true), el("div", null, [
-        el("b", { text: [x.sku || "No SKU", x.size, "Qty " + (x.qty || 1)].filter(Boolean).join(" \u00b7 ") }),
-        el("div", { text: x.product || "Unnamed product" }),
-        el("div", { class: "sub", text: [x.firm, x.platform, x.sub_order_id, STATUS[x.status] || x.status, r.outcome === "already" ? "packed " + when(x.marked_at) : null].filter(Boolean).join(" \u00b7 ") })])]);
+      return orderDetails(x, r.outcome === "already" ? "packed " + when(x.marked_at) : null);
     })).filter(Boolean));
     var first = r.orders[0], tb = $("#scan-log tbody");
     var line = el("tr", null, [el("td", { class: "nowrap", text: when(new Date().toISOString()) }),
@@ -1314,7 +1750,7 @@
       el("td", null, [r.marked.length ? el("button", { class: "btn secondary small", type: "button", text: "Undo", onclick: function (ev) {
         act(ev.target, async function () {
           for (var m of r.marked) await api("PUT", "/orders/mark", { firm: m.firm, subOrderId: m.subOrderId, mark: m.before });
-          line.remove(); box.hidden = true; showCounts((await api("GET", "/packing")).counts); toast("Scan undone."); $("#scan-code").focus();
+          line.remove(); box.hidden = true; showCounts((await api("GET", "/packing")).counts); toast("Scan undone."); readyToScan();
         });
       } }) : null])]);
     tb.prepend(line);
@@ -1322,18 +1758,147 @@
   }
   // One scan at a time, in the order scanned; the box stays open for the next.
   var scans = Promise.resolve();
-  $("#scan-form").addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    var input = $("#scan-code"), code = input.value.trim();
-    input.value = ""; input.focus();
-    if (!code) return;
+  function scan(code) {
     scans = scans.then(function () {
       return act(null, async function () {
         try { showScan(await api("POST", "/packing/scan", { code: code })); }
         catch (e) { $("#scan-result").hidden = true; beep("bad"); throw new Error(code + " was not saved: " + e.message); }
       });
     });
+    return scans;
+  }
+  $("#scan-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var input = $("#scan-code"), code = input.value.trim();
+    input.value = ""; input.focus();
+    if (code) scan(code);
   });
+
+  /* Camera scanning. The browser's own barcode reader where it has one, else ZXing from this server. */
+  var camera = null; // the running session; null when the camera is off
+  // The cursor goes back to the code box, except with the camera on: a phone would raise its keyboard over the picture.
+  function readyToScan() { if (!camera) $("#scan-code").focus(); }
+  function loadScript(src) {
+    return new Promise(function (done, failed) {
+      var s = el("script", { src: src });
+      s.onload = done;
+      s.onerror = function () { s.remove(); failed(new Error("The barcode reader did not load. Try again.")); };
+      document.head.append(s);
+    });
+  }
+  async function barcodeReader() {
+    if (window.BarcodeDetector) {
+      try {
+        var formats = await window.BarcodeDetector.getSupportedFormats();
+        if (formats.indexOf("code_128") >= 0) {
+          var detector = new window.BarcodeDetector({ formats: formats });
+          return async function (video) { var found = await detector.detect(video); return found.length ? found[0].rawValue : null; };
+        }
+      } catch (e) {}
+    }
+    if (!window.ZXing) await loadScript("/zxing.js");
+    var Z = window.ZXing, reader = new Z.MultiFormatReader(), canvas = el("canvas");
+    reader.setHints(new Map([[Z.DecodeHintType.TRY_HARDER, true]]));
+    return async function (video) {
+      var scale = Math.min(1, 1280 / video.videoWidth);
+      canvas.width = video.videoWidth * scale; canvas.height = video.videoHeight * scale;
+      canvas.getContext("2d", { willReadFrequently: true }).drawImage(video, 0, 0, canvas.width, canvas.height);
+      try { return reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); }
+      catch (e) { return null; } // no barcode in this frame
+    };
+  }
+  function stopCamera() {
+    if (!camera) return;
+    if (camera.stream) camera.stream.getTracks().forEach(function (t) { t.stop(); });
+    camera.video.srcObject = null; camera.video.hidden = true;
+    camera.button.textContent = "Scan with camera";
+    camera = null;
+  }
+  async function startCamera(video, button, onCode) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("This browser cannot open the camera. Open the page over https.");
+    var session = camera = { stream: null, video: video, button: button };
+    button.textContent = "Stop camera";
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+      // Stopped while the browser was still asking for permission.
+      if (camera !== session) return stream.getTracks().forEach(function (t) { t.stop(); });
+      session.stream = stream;
+      video.srcObject = stream; video.hidden = false;
+      await video.play();
+      var read = await barcodeReader();
+      var last = null, seen = 0;
+      while (camera === session) {
+        var code = video.videoWidth ? await read(video) : null;
+        if (camera !== session) break;
+        // A slip held in view counts once: the same code again only after it has been away.
+        if (code) {
+          var again = code === last && Date.now() - seen < 3000;
+          last = code;
+          if (!again) await onCode(code);
+          seen = Date.now();
+        }
+        await new Promise(function (next) { setTimeout(next, 200); });
+      }
+    } catch (e) {
+      if (camera !== session) return;
+      stopCamera();
+      throw new Error(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : e.name === "NotFoundError" ? "No camera found on this device." : e.message);
+    }
+  }
+  function cameraButton(button, video, onCode) {
+    button.addEventListener("click", function () {
+      if (camera) { stopCamera(); return; }
+      beep("ok"); // sound has to be started by a click
+      act(null, function () { return startCamera(video, button, onCode); });
+    });
+  }
+  cameraButton($("#scan-camera"), $("#scan-video"), async function (code) { await scan(code); $("#scan-result").scrollIntoView({ block: "nearest" }); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) stopCamera(); });
+
+  /* Orders tab: look a label up. Nothing is marked. */
+  function showFound(r) {
+    var box = $("#orders-found"), first = r.orders[0];
+    var one = r.orders.every(function (x) { return x.status === first.status; });
+    var kind = !first ? "bad" : r.orders.some(function (x) { return x.status === "Cancelled"; }) ? "bad" : !one ? "warn"
+      : first.status === "Ready to Ship" ? "ok" : first.status === "Pending" ? "warn" : "info";
+    var title = !first ? "Order not found" : !one ? r.orders.length + " order lines, check each" : first.status === "Cancelled" ? "Cancelled \u2014 do not send"
+      : first.status === "Ready to Ship" ? "Ready to ship" : STATUS[first.status] || first.status;
+    box.className = "scanresult " + kind; box.hidden = false;
+    box.replaceChildren.apply(box, [el("h3", { text: title }),
+      first ? null : el("div", { text: "No order has " + r.code + ". Sync the extension, then scan again." })
+    ].concat(r.orders.map(function (x) {
+      return orderDetails(x, x.mark === "packed" ? "packing done " + when(x.marked_at) : x.mark === "nostock" ? "marked no stock" : "not packed here");
+    }), [el("button", { class: "btn secondary small", type: "button", text: "Close", onclick: function () { box.hidden = true; } })]).filter(Boolean));
+    box.scrollIntoView({ block: "nearest" });
+    beep(kind === "bad" ? "bad" : "ok");
+  }
+  var lookups = Promise.resolve(), lookup = 0, missed = null;
+  function findOrder(code) {
+    var mine = ++lookup;
+    lookups = lookups.then(function () {
+      return act(null, async function () {
+        var input = $("#orders-search");
+        try {
+          var r = await api("POST", "/packing/find", { code: code });
+          if (mine !== lookup) return; // a later scan is on its way
+          // Found: empty the box so the list shows everything again. Not found: select it, so the next scan types over it.
+          var typed = input.value.trim();
+          if (r.orders.length && (typed === code || typed === missed)) { input.value = ""; renderOrders(); }
+          if (!r.orders.length && typed === code) { missed = code; input.select(); }
+          showFound(r);
+        } catch (e) { $("#orders-found").hidden = true; beep("bad"); input.select(); throw e; }
+      });
+    });
+    return lookups;
+  }
+  $("#orders-search").addEventListener("keydown", function (ev) {
+    var code = this.value.trim();
+    // Shorter than any order or tracking number: just a list search.
+    if (ev.key !== "Enter" || code.length < 8) return;
+    ev.preventDefault();
+    findOrder(code);
+  });
+  cameraButton($("#orders-camera"), $("#orders-video"), findOrder);
 
   /* The Reports tab. */
   var report = null;
@@ -1385,86 +1950,485 @@
     }), "No orders.");
     $("#rep-masters-note").textContent = "Over the periods shown, leaving out cancelled orders." + (r.unmappedOrders ? " " + r.unmappedOrders + " orders have SKUs that aren't mapped yet." : "");
     fill("#rep-masters", r.masters.map(function (m) { return [m.name, m.orders - m.cancelled, m.qty, m.returned, money(m.value)]; }), "No mapped SKUs ordered in these periods.");
+    renderListings();
     fill("#rep-sources", r.sources.map(function (s) { return [s.firm, s.platform, s.orders, s.cancelled, s.returned, s.net, money(s.value)]; }), "No orders in these periods.");
   }
+  var repWord = null;
+  // The words are cut the way the server cuts them, so a click finds the same listings it counted.
+  function hasWord(title, word) {
+    return (title.toLowerCase().replace(/['\u2019]s\b/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) || []).indexOf(word) >= 0;
+  }
+  function renderListings() {
+    var r = report;
+    if (!r.keywords.some(function (k) { return k.word === repWord; })) repWord = null;
+    $("#rep-words").replaceChildren.apply($("#rep-words"), r.keywords.map(function (k) {
+      return el("button", { type: "button", "aria-pressed": String(k.word === repWord), title: k.listings + " listing(s), " + k.orders + " net orders",
+        onclick: function () { repWord = repWord === k.word ? null : k.word; renderListings(); $('#rep-words [aria-label="' + k.word + '"]').focus(); },
+        "aria-label": k.word }, [document.createTextNode(k.word), el("b", { text: String(k.orders) })]);
+    }));
+    var body = $("#rep-listings tbody");
+    body.replaceChildren();
+    r.listings.filter(function (l) { return !repWord || hasWord(l.title, repWord); }).forEach(function (l) {
+      body.append(el("tr", null, [
+        el("td", null, [el("div", { class: "withphoto" }, [thumb(l.image, l.title), el("div", null, [el("div", { text: l.title }), el("div", { class: "hint", style: "margin:0", text: l.platform + " \u00b7 " + l.firm })])])]),
+        el("td", null, l.skus.map(function (s) { return el("code", { text: s.sku + " (" + s.net + ")" }); })),
+        el("td", { class: "num", text: String(l.net) }), el("td", { class: "num", text: String(l.returned) }), el("td", { class: "num", text: money(l.value) })
+      ]));
+    });
+    if (!r.listings.length) body.append(el("tr", null, [el("td", { colspan: "5", class: "hint", text: "No orders in these periods." })]));
+  }
+  function downloadCsv(name, rows) {
+    // A cell starting like a formula would run when the file is opened in a spreadsheet.
+    var cell = function (v) { var s = String(v); return '"' + (/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
+    var csv = rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n");
+    var a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" })), download: name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  $("#rep-listings-csv").addEventListener("click", function () {
+    if (!report) return;
+    downloadCsv("best-selling-listings.csv", [["Title", "Platform", "Firm", "SKUs", "Net orders", "Returned", "Cancelled", "Value (Rs)"]]
+      .concat(report.listings.map(function (l) { return [l.title, l.platform, l.firm, l.skus.map(function (s) { return s.sku + " (" + s.net + ")"; }).join("; "), l.net, l.returned, l.cancelled, l.value]; })));
+  });
   ["#rep-period", "#rep-firm", "#rep-platform"].forEach(function (id) { $(id).addEventListener("change", function () { act(null, loadReport); }); });
   $("#rep-csv").addEventListener("click", function () {
     if (!report) return;
-    var rows = [["Period", "Orders", "Cancelled", "Returned", "Net orders", "Value (Rs)", "Without a price", "May be incomplete"]]
-      .concat(report.periods.map(function (p) { return [p.label.replace("\u2013", "-"), p.orders, p.cancelled, p.returned, p.net, p.value, p.unpriced, p.partial ? "yes" : ""]; }));
-    var csv = rows.map(function (r) { return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
-    var a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "orders-by-" + report.period + ".csv" });
-    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    downloadCsv("orders-by-" + report.period + ".csv", [["Period", "Orders", "Cancelled", "Returned", "Net orders", "Value (Rs)", "Without a price", "May be incomplete"]]
+      .concat(report.periods.map(function (p) { return [p.label.replace("\u2013", "-"), p.orders, p.cancelled, p.returned, p.net, p.value, p.unpriced, p.partial ? "yes" : ""]; })));
   });
 
-  /* The SKUs tab. */
-  var skuData = null, SKU_ROWS = 200;
-  async function loadSkus() { skuData = await api("GET", "/skus"); renderSkus(); }
-  function mapTo(items, code) {
-    return api("PUT", "/skus/map", { items: items.map(function (s) { return { platform: s.platform, firm: s.firm, sku: s.sku }; }), code: code })
-      .then(function () { toast(code ? "Mapped " + items.length + " SKU(s) to " + code.toUpperCase() + "." : "Mapping removed."); return loadSkus(); });
+  /* Stock, payments and ads: one card for each firm on each marketplace. */
+  function tile(label, value, note, tone) {
+    return el("div", { class: "stat " + (tone || "") }, [el("div", { class: "k", text: label }), el("div", { class: "v", text: value }), note ? el("div", { class: "s", text: note }) : null]);
   }
-  var ticked = [];
+  function table(heads, rows) {
+    return el("div", { class: "scroll" }, [el("table", null, [
+      el("thead", null, [el("tr", null, heads.map(function (h) { return el("th", { text: h }); }))]), el("tbody", null, rows)])]);
+  }
+  function cell(text) { return el("td", { text: text == null || text === "" ? "—" : String(text) }); }
+  function dayLabel(iso) {
+    var d = new Date(iso + "T12:00:00Z");
+    return isNaN(d) ? iso : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
+  }
+  /** items: [{ label, value, text, kind }] */
+  function bars(items) {
+    var top = Math.max.apply(null, items.map(function (x) { return Math.abs(x.value); })) || 1;
+    return el("div", { class: "daybars" }, items.map(function (x) {
+      return el("div", null, [el("div", { class: "plot" }, [el("span", { text: x.text }),
+        el("i", { class: x.kind || "", style: "height:" + Math.max(3, Math.round(Math.abs(x.value) / top * 100)) + "px" })]), el("small", { text: x.label })]);
+    }));
+  }
+  var MARKET_NAMES = { meesho: "Meesho", flipkart: "Flipkart", amazon: "Amazon" };
+  // [count, label, note, colour]
+  var STOCK_TILES = {
+    meesho: [["live", "In stock", "Live and selling", "green"], ["out_of_stock", "Out of stock", "Buyers can't order these", "red"],
+      ["low_stock", "Low stock", "Running out soon", "amber"], ["pending", "Going live", "Waiting for Meesho"],
+      ["blocked", "Blocked", "Meesho stopped these", "amber"], ["paused", "Paused", "Turned off"]],
+    flipkart: [["live", "Active", "Live listings", "green"], ["out_of_stock", "Out of stock", "Buyers can't order these", "red"],
+      ["low_stock", "Low stock", "Running out soon", "amber"], ["pending", "Ready to activate", "Not live yet"],
+      ["blocked", "Blocked", "Flipkart stopped these", "amber"], ["paused", "Inactive", "Turned off"]],
+    amazon: [["live", "Active", "Live listings", "green"], ["out_of_stock", "Out of stock", "Buyers can't order these", "red"],
+      ["blocked", "Search suppressed", "Hidden from search", "amber"], ["paused", "Inactive", "Includes out of stock"]]
+  };
+  var MARKET = {
+    stock: function (f) {
+      var c = f.counts, n = function (k) { return c[k] == null ? "—" : c[k].toLocaleString("en-IN"); };
+      return [
+        el("div", { class: "tiles" }, c.total != null && c.live == null ? [tile("All listings", n("total"), "Amazon's older inventory page gives no breakdown")]
+          : STOCK_TILES[f.platform].map(function (t) { return tile(t[1], n(t[0]), t[2], t[3]); })),
+        f.outOfStock.length ? table(["Out of stock product", "Size", "Price", "Days out"], f.outOfStock.map(function (p) {
+          return el("tr", null, [
+            el("td", null, [el("div", { class: "withphoto" }, [thumb(p.image, p.name), el("div", null, [el("div", { class: "name", text: p.name || p.sku }), el("div", { class: "sub", text: p.sku })])])]),
+            cell(p.size), cell(p.price == null ? null : rupees(p.price)), cell(p.days)]);
+        })) : el("p", { class: "hint", text: c.total != null && c.live == null ? "Out-of-stock products can't be read from that page yet." : c.out_of_stock === 0 ? "Nothing is out of stock." : "The out-of-stock list has not been read yet." }),
+        f.outOfStock.length && c.out_of_stock > f.outOfStock.length ? el("p", { class: "hint", text: "Showing " + f.outOfStock.length + " of " + c.out_of_stock + "." }) : null
+      ];
+    },
+    payments: function (f) {
+      var today = new Date(Date.now() + 19800000).toISOString().slice(0, 10); // India
+      // A day listed as upcoming that has passed is waiting to be read as paid.
+      var coming = f.days.filter(function (d) { return d.state === "upcoming" && d.date >= today; });
+      var paid = f.days.filter(function (d) { return d.state === "paid"; });
+      var cards = f.cards || {}, shown = paid.slice(-10).concat(coming), full = f.platform === "meesho";
+      var money = function (v) { return v == null ? "\u2014" : rupees(v); };
+      var next = tile("Next payment", coming.length ? rupees(coming[0].net) : "\u2014", coming.length ? "on " + dayLabel(coming[0].date) + (coming[0].net < 0 ? ", taken from you" : "") : "None listed", coming.length && coming[0].net < 0 ? "red" : "green");
+      var last = paid[paid.length - 1];
+      var lastPaid = tile("Last payment", last ? rupees(last.net) : "\u2014", last ? "on " + dayLabel(last.date) : "None listed", "green");
+      var tiles = f.platform === "flipkart" ? [next, tile("Outstanding", money(f.totals.outstanding), f.totals.outstanding < 0 ? "You owe Flipkart this" : "Still to be paid"), lastPaid]
+        : f.platform === "amazon" ? [next, tile("Total balance", money(f.totals.balance), "Including held amounts"), tile("Available now", money(f.totals.available), "Can be paid out"), lastPaid]
+        : [next,
+          tile("Coming to you", money(f.totals.upcoming), "Meesho's next 7 payments"),
+          tile("Received", money(f.totals.paid), "Last 30 days", "green"),
+          tile("Ads cost", money(cards.ads), cards.adsPending ? rupees(cards.adsPending) + " still to be cut" : "Last 30 days", "red"),
+          tile("Claims paid", money(cards.claims), "Last 30 days"),
+          tile("Penalties and recoveries", cards.penalty == null ? "\u2014" : rupees(cards.penalty + cards.recovery), "Last 30 days", "amber")];
+      return [
+        el("div", { class: "tiles" }, tiles),
+        shown.length ? bars(shown.map(function (d) {
+          return { label: dayLabel(d.date), value: d.net, text: "₹" + Math.round(d.net).toLocaleString("en-IN"), kind: d.net < 0 ? "minus" : d.state === "upcoming" ? "coming" : "" };
+        })) : el("p", { class: "hint", text: "No payment days read yet." }),
+        shown.length ? el("p", { class: "hint", text: "Green: paid. Blue: coming. Red: taken from you." }) : null,
+        shown.length ? table(full ? ["Date", "Status", "Order amount", "Ads cost", "Other", "Net"] : ["Date", "Status", "Amount"], shown.slice().reverse().map(function (d) {
+          var detail = full ? [cell(rupees(d.orders)), cell(d.ads ? "\u2212" + rupees(d.ads) : null), cell(d.other ? rupees(d.other) : null)] : [];
+          return el("tr", null, [cell(dayLabel(d.date)), el("td", null, [pill(d.state === "paid" ? "Paid" : "Coming", d.state === "paid" ? "ok" : "info")])].concat(detail, cell(rupees(d.net))));
+        })) : null
+      ];
+    },
+    ads: function (f) {
+      var period = f.platform === "flipkart" ? "Flipkart's figures are for the dates its ads page showed (usually the last 7 days)."
+        : f.platform === "amazon" ? "Amazon's figures are for the dates and filters set on its ads page."
+        : "Totals are for the period Meesho's page showed (usually 30 days). Campaign figures run from each campaign's start; only the first page of campaigns is read.";
+      var a = f.summary, live = function (c) { return c.status === "LIVE" ? 0 : 1; };
+      var campaigns = f.campaigns.slice().sort(function (x, y) { return live(x) - live(y) || y.start.localeCompare(x.start); });
+      var best = f.campaigns.filter(function (c) { return c.spend > 0; }).sort(function (x, y) { return y.roi - x.roi; }).slice(0, 6);
+      return [
+        el("p", { class: "hint", text: period }),
+        a ? el("div", { class: "tiles" }, [
+          tile("Spent on ads", rupees(a.spend), f.platform === "meesho" ? "Before GST" : null, "red"), tile("Sales from ads", rupees(a.revenue), "What buyers paid, not profit", "green"),
+          tile("₹1 on ads brought", rupees(a.roi), "In sales", "green"), tile("Orders from ads", a.orders.toLocaleString("en-IN")),
+          tile("Views", a.views.toLocaleString("en-IN")), tile("Clicks", a.clicks.toLocaleString("en-IN"))]) : el("p", { class: "hint", text: "No ad totals read yet." }),
+        best.length ? el("h3", { text: "Which campaign works best (sales per ₹1)" }) : null,
+        best.length ? bars(best.map(function (c) { return { label: c.name.slice(0, 18), value: c.roi, text: "₹" + c.roi }; })) : null,
+        campaigns.length ? table(["Campaign", "Status", "Budget", "Spent", "Sales", "Orders", "₹1 brought", "Cost per order"], campaigns.map(function (c) {
+          return el("tr", null, [two(c.name, [c.start && dayLabel(c.start), c.catalogs ? c.catalogs + " catalog(s)" : null].filter(Boolean).join(" · ")),
+            el("td", null, [pill(c.status === "LIVE" ? "Running" : c.status.charAt(0) + c.status.slice(1).toLowerCase().replace(/_/g, " "), c.status === "LIVE" ? "ok" : "muted")]),
+            cell(rupees(c.budget) + (c.daily ? " a day" : "")), cell(rupees(c.spend)), cell(rupees(c.revenue)), cell(c.orders), cell(rupees(c.roi)), cell(c.orders ? rupees(c.cpo) : null)]);
+        })) : null
+      ];
+    }
+  };
+  async function loadMarket(name) {
+    var r = await api("GET", "/market/" + name), box = $("#" + name + "-body");
+    box.replaceChildren.apply(box, r.cards.map(function (f) {
+      return el("section", { class: "box" }, [el("div", { class: "boxhead" }, [el("h3", { text: f.firm + " \u00b7 " + MARKET_NAMES[f.platform] }), el("p", { class: "hint", text: "Last read " + when(f.at) })])].concat(MARKET[name](f).filter(Boolean)));
+    }));
+    if (!r.cards.length) box.append(el("section", { class: "box hint", text: "Nothing read yet. Reload the extension in each Chrome profile, then run a full sync on the Sync tab." }));
+  }
+  $all("[data-market]").forEach(function (b) { b.addEventListener("click", function () { act(b, function () { return loadMarket(b.dataset.market); }); }); });
+
+  /* The SKUs tab. */
+  var skuData = null, SKU_ROWS = 200, skuPicked = new Set(), skuShown = [], skuForNew = [];
+  // value, label, min, max
+  var SKU_RANGES = [["", "Any price", "", ""], ["a", "Under ₹600", "", "599.99"], ["b", "₹600 – ₹699", "600", "699.99"],
+    ["c", "₹700 – ₹799", "700", "799.99"], ["d", "₹800 – ₹999", "800", "999.99"], ["e", "₹1,000 – ₹1,499", "1000", "1499.99"],
+    ["f", "₹1,500 and above", "1500", ""], ["none", "No price", "", ""], ["custom", "Custom range", "", ""]];
+
+  async function loadSkus() { skuData = await api("GET", "/skus"); renderSkus(); }
+  function skuKey(s) { return [s.platform, s.firm, s.sku].join("\n"); }
+  function rupees(n) { return n == null ? "—" : "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 }); }
+  function findMaster(code) {
+    var k = String(code || "").toUpperCase();
+    return skuData.masters.find(function (m) { return m.code.toUpperCase() === k; });
+  }
+  function productName(p) { return p ? [p.name, p.variety].filter(Boolean).join(" · ") : "—"; }
+  function partsText(m) { return m.components.map(function (c) { return (c.qty > 1 ? c.qty + "x " : "") + c.code; }).join(" + "); }
+  /** Sends one change, then reads the list again; on an error the screen goes back to what is saved. */
+  async function skuSave(method, path, body, done) {
+    try { await api(method, path, body); } catch (e) { renderSkus(); throw e; }
+    if (done) toast(done);
+    await loadSkus();
+  }
+  function mapTo(items, code) {
+    return skuSave("PUT", "/skus/map", { items: items.map(function (s) { return { platform: s.platform, firm: s.firm, sku: s.sku }; }), code: code },
+      code ? "Mapped " + items.length + " SKU(s) to " + code.toUpperCase() + "." : "Mapping removed.")
+      .then(function () { items.forEach(function (s) { skuPicked.delete(skuKey(s)); }); renderBulk(); });
+  }
+  function priceBox(s) {
+    var input = el("input", { type: "number", min: "0", step: "0.01", style: "width:96px", "aria-label": "Selling price of " + s.sku,
+      title: s.typed ? "Typed by you" + (s.seenPrice == null ? "" : "; latest on orders: " + rupees(s.seenPrice)) + ". Clear to use that." : "From orders" });
+    input.value = s.price == null ? "" : s.price;
+    if (s.typed) input.style.borderColor = "var(--accent)";
+    input.addEventListener("change", function () {
+      act(input, function () { return skuSave("PUT", "/skus/price", { platform: s.platform, firm: s.firm, sku: s.sku, price: input.value }, "Price saved."); });
+    });
+    return input;
+  }
+  function marginCell(price, cost) {
+    var left = price == null || cost == null ? null : Math.round((price - cost) * 100) / 100;
+    return el("td", { class: "num", style: left == null ? "" : "color:var(--" + (left < 0 ? "bad" : "ok") + ")", text: rupees(left) });
+  }
+
   function renderSkus() {
     if (!skuData) return;
-    var codes = $("#sku-codes"); codes.replaceChildren();
-    var masters = $("#sku-masters tbody"); masters.replaceChildren();
-    skuData.masters.forEach(function (m) {
-      var name = m.product ? [m.product.name, m.product.variety].filter(Boolean).join(" \u00b7 ") : "\u2014";
-      var parts = m.components.map(function (c) { return (c.qty > 1 ? c.qty + "x " : "") + c.code; }).join(" + ");
-      codes.append(el("option", { value: m.code, text: name }));
-      masters.append(el("tr", null, [
-        el("td", null, [el("code", { text: m.code })]), el("td", { text: name }), el("td", { text: m.colour || "\u2014" }), el("td", { text: parts || "\u2014" }),
-        el("td", { class: "num" }, [m.effectiveCost == null ? pill("No cost", "warn") : document.createTextNode("\u20b9" + m.effectiveCost)]),
-        el("td", { class: "num", text: String(m.skus) }),
-        el("td", null, [el("button", { class: "btn secondary small", type: "button", text: "Edit", onclick: function () {
-          var f = $("#sku-master-form").elements;
-          f.code.value = m.code; f.product.value = m.product ? m.product.name : ""; f.variety.value = m.product ? m.product.variety : "";
-          f.colour.value = m.colour; f.cost.value = m.cost == null ? "" : m.cost; f.components.value = parts; f.cost.focus();
-        } })])
-      ]));
+    $("#sku-codes").replaceChildren.apply($("#sku-codes"), skuData.masters.map(function (m) {
+      return el("option", { value: m.code, text: productName(m.product) + " " + m.colour });
+    }));
+    var mapped = skuData.skus.filter(function (s) { return s.master; }).length;
+    var noCost = skuData.masters.filter(function (m) { return m.effectiveCost == null; }).length;
+    $("#sku-summary").textContent = mapped + " of " + skuData.skus.length + " SKUs mapped · " + skuData.products.length + " products · " +
+      skuData.masters.length + " master SKUs" + (noCost ? " · " + noCost + " without cost" : "");
+    $("#sku-unmapped").textContent = (skuData.skus.length - mapped) + " unmapped";
+    [["#sku-platform", "platform", "All platforms"], ["#sku-firm", "firm", "All firms"]].forEach(function (f) {
+      var select = $(f[0]), was = select.value;
+      var values = Array.from(new Set(skuData.skus.map(function (s) { return s[f[1]]; }))).sort();
+      select.replaceChildren.apply(select, [el("option", { value: "", text: f[2] })].concat(values.map(function (v) { return el("option", { value: v, text: v }); })));
+      select.value = values.indexOf(was) >= 0 ? was : "";
     });
-    if (!skuData.masters.length) masters.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: "No master SKUs yet. Import from meesho-pnl or add one." })]));
-    var unmapped = skuData.skus.filter(function (s) { return !s.master; }).length;
-    $("#sku-unmapped").textContent = unmapped + " unmapped";
-    var show = $("#sku-show").value, query = $("#sku-search").value.trim().toLowerCase();
-    var list = skuData.skus.filter(function (s) {
+    renderSkuList();
+    renderProducts();
+  }
+
+  function skuMatches() {
+    var show = $("#sku-show").value, platform = $("#sku-platform").value, firm = $("#sku-firm").value;
+    var query = $("#sku-search").value.trim().toLowerCase();
+    var none = $("#sku-range").value === "none", min = $("#sku-min").value, max = $("#sku-max").value;
+    return skuData.skus.filter(function (s) {
       if (show !== "all" && Boolean(s.master) !== (show === "mapped")) return false;
-      return !query || [s.sku, s.product, s.firm, s.platform, s.master].join(" ").toLowerCase().indexOf(query) >= 0;
+      if ((platform && s.platform !== platform) || (firm && s.firm !== firm)) return false;
+      if (none && s.price != null) return false;
+      if (!none && (min !== "" || max !== "") && (s.price == null || (min !== "" && s.price < Number(min)) || (max !== "" && s.price > Number(max)))) return false;
+      return !query || [s.sku, s.product, s.master].join(" ").toLowerCase().indexOf(query) >= 0;
     });
-    var tb = $("#sku-table tbody"); tb.replaceChildren(); ticked = []; $("#sku-all").checked = false;
-    list.slice(0, SKU_ROWS).forEach(function (s) {
+  }
+
+  function renderSkuList() {
+    var list = skuMatches();
+    skuShown = list.slice(0, SKU_ROWS);
+    // A row that is filtered out is never acted on by the bulk buttons.
+    var visible = new Set(skuShown.map(skuKey));
+    skuPicked.forEach(function (k) { if (!visible.has(k)) skuPicked.delete(k); });
+    var tb = $("#sku-table tbody"); tb.replaceChildren();
+    skuShown.forEach(function (s) {
       var box = el("input", { type: "checkbox", "aria-label": "Tick " + s.sku });
+      box.checked = skuPicked.has(skuKey(s));
+      box.addEventListener("change", function () { if (box.checked) skuPicked.add(skuKey(s)); else skuPicked.delete(skuKey(s)); renderBulk(); });
       var input = el("input", { list: "sku-codes", "aria-label": "Master SKU for " + s.sku });
       input.value = s.master || "";
-      input.addEventListener("change", function () { act(input, function () { return mapTo([s], input.value.trim()).catch(function (e) { input.value = s.master || ""; throw e; }); }); });
-      ticked.push({ box: box, sku: s });
+      input.addEventListener("change", function () { act(input, function () { return mapTo([s], input.value.trim()); }); });
+      var m = s.master ? findMaster(s.master) : null, cost = m ? m.effectiveCost : null;
       tb.append(el("tr", null, [
         el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("code", { text: s.sku })])]),
-        el("td", { class: "num", text: s.price == null ? "\u2014" : "\u20b9" + s.price.toLocaleString("en-IN") }),
-        el("td", null, [input, s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null]),
-        two(s.firm, s.platform), el("td", { class: "num", text: String(s.orders) }), el("td", { class: "skuproduct", text: s.product || "\u2014" })
+        el("td", null, [input,
+          s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null,
+          s.master ? null : el("button", { class: "btn secondary small", type: "button", text: "New…", onclick: function () { openNewMaster([s]); } })]),
+        el("td", { class: "num" }, [priceBox(s)]), el("td", { class: "num", text: rupees(cost) }), marginCell(s.price, cost),
+        two(s.firm, s.platform), el("td", { class: "num", text: String(s.orders) }), el("td", { class: "skuproduct", text: s.product || "—" })
       ]));
     });
-    if (!list.length) tb.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: "Nothing to show." })]));
-    $("#sku-more").textContent = list.length > SKU_ROWS ? "Showing " + SKU_ROWS + " of " + list.length + ". Search to narrow the list." : "";
+    if (!list.length) tb.append(el("tr", null, [el("td", { colspan: "9", class: "hint", text: "Nothing to show." })]));
+    $("#sku-more").textContent = list.length > SKU_ROWS ? "Showing " + SKU_ROWS + " of " + list.length + ". Narrow the filters to see the rest." : list.length + " shown.";
+    renderBulk();
   }
-  $("#sku-show").addEventListener("change", renderSkus);
-  $("#sku-search").addEventListener("input", renderSkus);
-  $("#sku-all").addEventListener("change", function (ev) { ticked.forEach(function (t) { t.box.checked = ev.target.checked; }); });
-  $("#sku-bulk-go").addEventListener("click", function (ev) {
-    act(ev.target, async function () {
-      var items = ticked.filter(function (t) { return t.box.checked; }).map(function (t) { return t.sku; });
-      var code = $("#sku-bulk").value.trim();
-      if (!items.length || !code) throw new Error("Tick some SKUs and enter a master SKU.");
-      await mapTo(items, code);
+  function renderBulk() {
+    $("#sku-bulkbar").hidden = !skuPicked.size;
+    $("#sku-picked").textContent = skuPicked.size + " ticked";
+    $("#sku-all").checked = skuShown.length > 0 && skuPicked.size === skuShown.length;
+  }
+  function pickedSkus() { return skuData.skus.filter(function (s) { return skuPicked.has(skuKey(s)); }); }
+
+  /* Master products: products, their master SKUs, and the site SKUs mapped to each. */
+  function field(value, what, attrs, save) {
+    var input = el("input", Object.assign({ "aria-label": what }, attrs));
+    input.value = value == null ? "" : value;
+    input.addEventListener("change", function () { act(input, function () { return save(input.value.trim()); }); });
+    return input;
+  }
+  function saveProductWith(p, change) { return skuSave("POST", "/skus/product", Object.assign({}, p, change), "Saved."); }
+  function saveMasterWith(m, change) {
+    var p = m.product || {};
+    return skuSave("POST", "/skus/master", Object.assign({ code: m.code, product: p.name, variety: p.variety, colour: m.colour, cost: m.cost, components: partsText(m) }, change), "Saved " + m.code + ".");
+  }
+  function mappedRows(m) {
+    var mapped = skuData.skus.filter(function (s) { return s.master && s.master.toUpperCase() === m.code.toUpperCase(); });
+    if (!mapped.length) return el("span", { class: "hint", text: "No site SKUs mapped yet." });
+    var body = mapped.map(function (s) {
+      return el("tr", null, [
+        two(s.firm, s.platform), el("td", null, [el("code", { text: s.sku })]), el("td", { class: "num", text: String(s.orders) }),
+        el("td", { class: "num" }, [priceBox(s)]), marginCell(s.price, m.effectiveCost),
+        el("td", null, [el("button", { class: "btn secondary small", type: "button", text: "Unmap", onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })])
+      ]);
+    });
+    return el("details", null, [el("summary", { text: mapped.length + " site SKU(s) mapped" }),
+      el("div", { class: "scroll" }, [el("table", null, [el("thead", null, [el("tr", null, ["Firm", "SKU", "Orders", "Selling price", "Price − cost", ""].map(function (h) { return el("th", { text: h }); }))]), el("tbody", null, body)])])]);
+  }
+  function productCard(p, masters) {
+    var rows = [];
+    masters.forEach(function (m) {
+      rows.push(el("tr", null, [
+        el("td", null, [el("code", { text: m.code })]),
+        el("td", null, [field(m.colour, "Colour of " + m.code, { style: "width:110px" }, function (v) { return saveMasterWith(m, { colour: v }); })]),
+        el("td", null, [field(partsText(m), "Combo parts of " + m.code, {}, function (v) { return saveMasterWith(m, { components: v }); })]),
+        el("td", { class: "num" }, [field(m.cost, "Own cost of " + m.code, { type: "number", min: "0", step: "0.01", placeholder: "same", style: "width:90px" }, function (v) { return saveMasterWith(m, { cost: v }); })]),
+        el("td", { class: "num" }, [m.effectiveCost == null ? pill("No cost", "warn") : document.createTextNode(rupees(m.effectiveCost))]),
+        el("td", null, [el("button", { class: "btn danger small", type: "button", text: "Delete", onclick: function (ev) {
+          if (confirm("Delete master SKU " + m.code + "? Its site SKUs become unmapped.")) act(ev.target, function () { return skuSave("DELETE", "/skus/master", { code: m.code }, "Deleted " + m.code + "."); });
+        } })])
+      ]), el("tr", null, [el("td", { colspan: "6" }, [mappedRows(m)])]));
+    });
+    var empty = !skuData.masters.some(function (m) { return m.productId === p.id; });
+    return el("section", { class: "card", style: "margin-top:16px" }, [
+      el("div", { class: "row" }, [
+        el("label", null, ["Product", field(p.name, "Product name", {}, function (v) { return saveProductWith(p, { name: v }); })]),
+        el("label", null, ["Category", field(p.category, "Category of " + p.name, {}, function (v) { return saveProductWith(p, { category: v }); })]),
+        el("label", null, ["Variety", field(p.variety, "Variety of " + p.name, {}, function (v) { return saveProductWith(p, { variety: v }); })]),
+        el("label", null, ["Cost (₹)", field(p.cost, "Cost of " + p.name, { type: "number", min: "0", step: "0.01", placeholder: "not set" }, function (v) { return saveProductWith(p, { cost: v }); })]),
+        el("button", { class: "btn secondary small", type: "button", text: "+ Master SKU", onclick: function () { openNewMaster([], p); } }),
+        empty ? el("button", { class: "btn danger small", type: "button", text: "Delete product", onclick: function (ev) { act(ev.target, function () { return skuSave("DELETE", "/skus/product", { id: p.id }, "Deleted."); }); } }) : null
+      ]),
+      rows.length ? el("div", { class: "scroll", style: "margin-top:12px" }, [el("table", null, [
+        el("thead", null, [el("tr", null, ["Master SKU", "Colour", "Combo parts", "Own cost", "Cost used", ""].map(function (h) { return el("th", { text: h }); }))]),
+        el("tbody", null, rows)])]) : null
+    ]);
+  }
+  function renderProducts() {
+    var query = $("#sku-psearch").value.trim().toLowerCase(), box = $("#sku-products");
+    // Lists left open stay open across a save.
+    var open = new Set($all("#sku-products details[open]").map(function (d) { return d.dataset.code; }));
+    var cards = [];
+    skuData.products.forEach(function (p) {
+      var whole = !query || [p.name, p.variety, p.category].join(" ").toLowerCase().indexOf(query) >= 0;
+      var masters = skuData.masters.filter(function (m) {
+        if (m.productId !== p.id) return false;
+        if (whole) return true;
+        var skus = skuData.skus.filter(function (s) { return s.master === m.code; }).map(function (s) { return s.sku; });
+        return [m.code, m.colour].concat(skus).join(" ").toLowerCase().indexOf(query) >= 0;
+      });
+      if (whole || masters.length) {
+        var card = productCard(p, masters);
+        $all("details", card).forEach(function (d, i) { d.dataset.code = d.closest("tr").previousElementSibling.querySelector("code").textContent; d.open = open.has(d.dataset.code); });
+        cards.push(card);
+      }
+    });
+    box.replaceChildren.apply(box, cards);
+    if (!cards.length) box.append(el("section", { class: "card hint", style: "margin-top:16px", text: query ? "Nothing matches." : "No products yet. Add one above, or import from meesho-pnl." }));
+  }
+
+  /* New master SKU. */
+  function slug(v) { return v.toUpperCase().replace(/[^A-Z0-9]+/g, ""); }
+  function chosenProduct() { return skuData.products.find(function (p) { return String(p.id) === $("#sku-new-product").value; }); }
+  function suggestCode() {
+    var f = $("#sku-new-form").elements;
+    if (f.code.dataset.typed) return;
+    var p = chosenProduct();
+    var short = (p ? p.name + " " + p.variety : f.product.value + " " + f.variety.value).split(/\s+/).map(slug).filter(Boolean).map(function (w) { return w.slice(0, 3); }).join("-");
+    f.code.value = [short, slug(f.colour.value)].filter(Boolean).join("-");
+  }
+  function openNewMaster(skus, product) {
+    skuForNew = skus;
+    var form = $("#sku-new-form"), select = $("#sku-new-product");
+    form.reset(); delete form.elements.code.dataset.typed;
+    select.replaceChildren.apply(select, [el("option", { value: "", text: "+ New product" })].concat(skuData.products.map(function (p) { return el("option", { value: String(p.id), text: productName(p) }); })));
+    select.value = product ? String(product.id) : "";
+    $("#sku-new-fields").hidden = Boolean(product);
+    $("#sku-new-note").textContent = skus.length ? "Will map: " + skus.slice(0, 5).map(function (s) { return s.sku; }).join(", ") + (skus.length > 5 ? " and " + (skus.length - 5) + " more" : "") : "";
+    suggestCode();
+    $("#sku-new").showModal();
+  }
+  $("#sku-new-product").addEventListener("change", function () { $("#sku-new-fields").hidden = Boolean(this.value); suggestCode(); });
+  $("#sku-new-form").addEventListener("input", function (ev) {
+    if (ev.target.name === "code") ev.target.dataset.typed = "1";
+    else if (["product", "variety", "colour"].indexOf(ev.target.name) >= 0) suggestCode();
+  });
+  $("#sku-new-cancel").addEventListener("click", function () { $("#sku-new").close(); });
+  $("#sku-new-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var button = ev.submitter, data = Object.fromEntries(new FormData(ev.target)), p = chosenProduct(), skus = skuForNew;
+    if (p) { data.product = p.name; data.variety = p.variety; data.productCost = ""; }
+    button.disabled = true;
+    // Errors show inside the dialog: it covers the toast.
+    try {
+      if (findMaster(data.code.trim())) throw new Error("Master SKU " + data.code.toUpperCase() + " already exists.");
+      var r = await api("POST", "/skus/master", data);
+      $("#sku-new").close();
+      if (skus.length) await mapTo(skus, r.code); else { toast("Created " + r.code + "."); await loadSkus(); }
+    } catch (e) {
+      if ($("#sku-new").open) $("#sku-new-note").textContent = e.message; else toast(e.message, true);
+    } finally { button.disabled = false; }
+  });
+
+  $all("[data-skuview]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $all("[data-skuview]").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); x.className = "btn small" + (x === b ? "" : " secondary"); });
+      $all("[data-skupanel]").forEach(function (x) { x.hidden = x.dataset.skupanel !== b.dataset.skuview; });
     });
   });
-  $("#sku-master-form").addEventListener("submit", function (ev) {
+  $("#sku-range").replaceChildren.apply($("#sku-range"), SKU_RANGES.map(function (r) { return el("option", { value: r[0], text: r[1] }); }));
+  $("#sku-range").addEventListener("change", function () {
+    var value = this.value, range = SKU_RANGES.find(function (r) { return r[0] === value; });
+    if (value !== "custom") { $("#sku-min").value = range[2]; $("#sku-max").value = range[3]; }
+    renderSkuList();
+  });
+  ["#sku-min", "#sku-max"].forEach(function (id) {
+    $(id).addEventListener("input", function () { $("#sku-range").value = $("#sku-min").value || $("#sku-max").value ? "custom" : ""; renderSkuList(); });
+  });
+  ["#sku-show", "#sku-platform", "#sku-firm"].forEach(function (id) { $(id).addEventListener("change", function () { if (skuData) renderSkuList(); }); });
+  $("#sku-search").addEventListener("input", function () { if (skuData) renderSkuList(); });
+  $("#sku-psearch").addEventListener("input", function () { if (skuData) renderProducts(); });
+  $("#sku-all").addEventListener("change", function () {
+    skuPicked.clear();
+    if (this.checked) skuShown.forEach(function (s) { skuPicked.add(skuKey(s)); });
+    renderSkuList();
+  });
+  $("#sku-bulk-go").addEventListener("click", function (ev) {
+    act(ev.target, async function () {
+      var code = $("#sku-bulk").value.trim();
+      if (!code) throw new Error("Enter a master SKU.");
+      await mapTo(pickedSkus(), code);
+    });
+  });
+  $("#sku-bulk-new").addEventListener("click", function () { openNewMaster(pickedSkus()); });
+  $("#sku-bulk-unmap").addEventListener("click", function (ev) { act(ev.target, function () { return mapTo(pickedSkus(), ""); }); });
+  $("#sku-product-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     act(ev.submitter, async function () {
-      var r = await api("POST", "/skus/master", Object.fromEntries(new FormData(ev.target)));
-      ev.target.reset(); toast("Saved " + r.code + "."); await loadSkus();
+      await api("POST", "/skus/product", Object.fromEntries(new FormData(ev.target)));
+      ev.target.reset(); toast("Product added."); await loadSkus();
+    });
+  });
+
+  /* Mapping sheet. */
+  $("#sku-export").addEventListener("click", function () {
+    if (!skuData) return;
+    function cell(v) { v = v == null ? "" : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var rows = [["Platform", "Firm", "SKU", "Orders", "Product title", "Master SKU", "Cost", "Selling price"]].concat(skuData.skus.map(function (s) {
+      var m = s.master ? findMaster(s.master) : null;
+      return [s.platform, s.firm, s.sku, s.orders, s.product, s.master, m ? m.effectiveCost : null, s.price];
+    }));
+    var csv = "﻿" + rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n");
+    var a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "sku-mapping.csv" });
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  function readCsv(text) {
+    var rows = [], row = [], value = "", quoted = false;
+    text = text.replace(/^﻿/, "");
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (quoted) { if (c !== '"') value += c; else if (text[i + 1] === '"') { value += c; i++; } else quoted = false; }
+      else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(value); value = ""; }
+      else if (c === "\n") { row.push(value); rows.push(row); row = []; value = ""; }
+      else if (c !== "\r") value += c;
+    }
+    if (value || row.length) { row.push(value); rows.push(row); }
+    return rows;
+  }
+  $("#sku-csv").addEventListener("change", function (ev) {
+    var input = ev.target, file = input.files[0];
+    if (!file || !skuData) return;
+    act(input, async function () {
+      var rows = readCsv(await file.text());
+      input.value = "";
+      var head = (rows[0] || []).map(function (h) { return h.toLowerCase().replace(/[^a-z]/g, ""); });
+      var at = ["platform", "firm", "sku", "mastersku"].map(function (h) { return head.indexOf(h); });
+      if (at.some(function (i) { return i < 0; })) throw new Error("The CSV needs Platform, Firm, SKU and Master SKU columns.");
+      var byCode = new Map(), unknown = new Set(), count = 0;
+      rows.slice(1).forEach(function (r) {
+        var v = at.map(function (i) { return (r[i] || "").trim().replace(/^'(?=[=+\-@])/, ""); });
+        if (!v[0] || !v[1] || !v[2] || !v[3]) return;
+        var m = findMaster(v[3]);
+        if (!m) return unknown.add(v[3]);
+        var held = skuData.skus.find(function (s) { return s.platform === v[0] && s.firm === v[1] && s.sku.toLowerCase() === v[2].toLowerCase(); });
+        if (held && held.master === m.code) return;
+        if (!byCode.has(m.code)) byCode.set(m.code, []);
+        byCode.get(m.code).push({ platform: v[0], firm: v[1], sku: v[2] });
+        count++;
+      });
+      if (count && !confirm("Map " + count + " SKU(s) as written in " + file.name + "? This replaces their current mapping.")) return;
+      try {
+        for (var entry of byCode) {
+          for (var i = 0; i < entry[1].length; i += 500) await api("PUT", "/skus/map", { items: entry[1].slice(i, i + 500), code: entry[0] });
+        }
+      } finally { await loadSkus(); }
+      toast(count + " SKU(s) mapped." + (unknown.size ? " No such master SKU: " + Array.from(unknown).join(", ") + "." : ""), unknown.size > 0);
     });
   });
   $("#sku-import").addEventListener("submit", function (ev) {
@@ -1484,7 +2448,7 @@
     var tb = $("#orders-table tbody"); tb.replaceChildren();
     r.orders.forEach(function (o) {
       tb.append(el("tr", null, [
-        el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [el("code", { text: o.sub_order_id })]),
+        el("td", { text: o.firm }), el("td", { text: o.platform }), el("td", null, [orderLink(o)]),
         el("td", { text: (o.sku || "—") + (o.master ? " → " + o.master : "") }), el("td", { text: o.product || "—" }), el("td", { text: o.size || "—" }),
         el("td", { class: "num", text: o.price == null ? "—" : "₹" + o.price }), el("td", { text: o.status || "—" }),
         el("td", { text: o.dispatch_date || "—" }), el("td", { text: o.courier || "—" }),

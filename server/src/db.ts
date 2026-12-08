@@ -213,14 +213,14 @@ async function loadOrders(db: D1Database, firm: string, ids: string[]): Promise<
   return out;
 }
 
-/** Photos and order times are written on their own: they change nothing the sheet shows. */
+/** Photos, order times and return dates are written on their own: they change nothing the sheet shows. */
 async function saveExtra(
   db: D1Database,
   firm: string,
   patches: OrderPatch[],
-  field: "image" | "orderTime",
-  table: "order_images" | "order_times",
-  column: "url" | "time",
+  field: "image" | "orderTime" | "returnDate" | "returnExpected",
+  table: "order_images" | "order_times" | "order_returns" | "order_expected",
+  column: "url" | "time" | "date",
 ): Promise<void> {
   const values = [...new Map(patches.flatMap((p) => (p[field] ? [[p.subOrderId, p[field]!] as const] : [])))];
   const save = db.prepare(`INSERT INTO ${table} (firm, sub_order_id, ${column}) VALUES (?, ?, ?)
@@ -231,6 +231,23 @@ async function saveExtra(
 }
 
 /** Merges patches into stored orders. Returns how many orders changed. */
+/** An older response read again never replaces a newer one. */
+async function saveClaims(db: D1Database, firm: string, patches: OrderPatch[]): Promise<void> {
+  const stmts = patches.flatMap(({ subOrderId, claim: c }) =>
+    c
+      ? [db.prepare(
+          `INSERT INTO order_claims (firm, sub_order_id, ticket, status, issue, reply, reopen_till, can_reopen, updated)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (firm, sub_order_id) DO UPDATE SET ticket = excluded.ticket, status = excluded.status,
+             issue = excluded.issue, reply = excluded.reply, reopen_till = excluded.reopen_till,
+             can_reopen = excluded.can_reopen, updated = excluded.updated
+           WHERE excluded.updated >= order_claims.updated`,
+        ).bind(firm, subOrderId, c.ticket, c.status, c.issue, c.reply, c.reopenTill, c.canReopen ? 1 : 0, c.updated)]
+      : [],
+  );
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+}
+
 export async function applyPatches(db: D1Database, firm: string, patches: OrderPatch[]): Promise<number> {
   if (patches.length === 0) return 0;
   const existing = await loadOrders(db, firm, [...new Set(patches.map((p) => p.subOrderId))]);
@@ -246,6 +263,9 @@ export async function applyPatches(db: D1Database, firm: string, patches: OrderP
   }
   await saveExtra(db, firm, patches, "image", "order_images", "url");
   await saveExtra(db, firm, patches, "orderTime", "order_times", "time");
+  await saveExtra(db, firm, patches, "returnDate", "order_returns", "date");
+  await saveExtra(db, firm, patches, "returnExpected", "order_expected", "date");
+  await saveClaims(db, firm, patches);
   return rows.length;
 }
 

@@ -1,3 +1,4 @@
+import { bestListings, titleWords } from "../src/reports.js";
 import { describe, expect, it } from "vitest";
 import { buildReport, periodStart, type Group } from "../src/reports.js";
 import { dayNumber } from "../src/today.js";
@@ -25,5 +26,24 @@ describe("order reports", () => {
     expect(r.periods.at(-1)).toMatchObject({ orders: 5, partial: false, current: true });
     expect(r.masters).toMatchObject([{ name: "KOL", orders: 5 }]);
     expect(r.undated).toBe(3);
+  });
+});
+
+describe("best-selling listings", () => {
+  const g = (product: string, sku: string, orders: number, cancelled = 0, returned = 0) => ({
+    date: "01-Dec-2026", firm: "A", platform: "Meesho", master: null, product, sku, orders, cancelled, returned, qty: orders, value: 100 * orders, unpriced: 0,
+  });
+
+  it("ranks titles by net orders, with their SKUs and shared words", () => {
+    const { listings, keywords } = bestListings([
+      g("Silk Saree for Women", "R", 2), g("Silk Saree for Women", "B", 5, 1), g("Cotton Saree", "C", 3), g("Returned only", "X", 1, 0, 1),
+    ]);
+    expect(listings.map((l) => [l.title, l.net])).toEqual([["Silk Saree for Women", 6], ["Cotton Saree", 3]]);
+    expect(listings[0]!.skus).toEqual([{ sku: "B", net: 4 }, { sku: "R", net: 2 }]);
+    expect(keywords[0]).toEqual({ word: "saree", listings: 2, orders: 9 });
+  });
+
+  it("leaves out filler words and numbers", () => {
+    expect(titleWords("Men's Vesti & Shirt Combo for the 2026 Pongal, vesti")).toEqual(["men", "vesti", "shirt", "combo", "pongal"]);
   });
 });

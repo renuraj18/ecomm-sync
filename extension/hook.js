@@ -8,15 +8,15 @@
   window.__sellerDeskHook = true;
 
   const MAX_CHARS = 1_400_000;
-  // Only responses that look like orders, returns, claims or inventory.
-  const RELEVANT = /sub_?order|suborder|awb|return|claim|ticket|sku|meesho_price|supplier_price/i;
+  // Only responses that look like orders, returns, claims, inventory, payout or ads figures.
+  const RELEVANT = /sub_?order|suborder|awb|return|claim|ticket|sku|meesho_price|supplier_price|all_stock|activation_pending|daywisePayments|netAmount|total_ads_cost|total_budget_utilized|campaign_id/i;
   // Keys whose values (and everything under them) are dropped.
-  const PII = /customer|buyer|recipient|consignee|receiver|address|phone|mobile|email|pincode|pin_code|zipcode|landmark|gstin|contact|bank|ifsc|(^|_)upi|(^|_)pan(_?no|_?number)?$|aadhaar|(^|_)otp($|_)|token|password|session|cookie/i;
+  const PII = /customer|buyer|recipient|consignee|receiver|address|phone|mobile|email|pincode|pin_code|zipcode|landmark|gstin|contact|bank|ifsc|(^|_)upi|(^|_)pan(_?no|_?number)?$|aadhaar|(^|_)otp($|_)|token|password|session|cookie|transaction|transfer_?id|neft|(^|_)utr|account_?(group_?id|holder|number|tail)|settlement_?group|global_?account|trace/i;
 
-  const site = location.hostname === "seller.flipkart.com" ? "flipkart" : location.hostname === "sellercentral.amazon.in" ? "amazon" : "meesho";
+  const site = location.hostname === "seller.flipkart.com" ? "flipkart" : /^(sellercentral|advertising)\.amazon\.in$/.test(location.hostname) ? "amazon" : "meesho";
   // Flipkart and Amazon name buyers in more ways: drop these too, on those sites only.
   const NAME_PII = /first_?name|last_?name|full_?name|user_?name|^name_?on|^city$|consumer|shipping_?to|ship_?to/i;
-  const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return/i;
+  const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return|listings_count|all_inventory|bifurcation_summary_list|campaignList|listingsV2|financialEventGroups|accountGroup|campaignName/i;
   // Calls on those sites that never hold orders.
   const NOISE = /\/trim\/|\/mons\/|weblab|\/homepage\/|account-switcher|\/i18n\/|\/prefs\/|manifest-v3|batch-events|getQuestionnaire|riddler|get-locations|snoopy|metrics|telemetry|\/events?\b|\/track\b|\/log(ging)?\b/i;
 
@@ -25,7 +25,7 @@
     try {
       const u = new URL(url, location.href);
       if (/\.(js|css|html?|png|jpe?g|gif|svg|webp|woff2?|ico|map)$/i.test(u.pathname) && site !== "amazon") return false;
-      if (site === "flipkart") return u.hostname === location.hostname && /^\/(napi|orchestrator)\//.test(u.pathname) && !NOISE.test(u.pathname);
+      if (site === "flipkart") return u.hostname === location.hostname && /^\/(napi|orchestrator|fed-ads)\//.test(u.pathname) && !NOISE.test(u.pathname);
       if (site === "amazon") return u.hostname === location.hostname && !NOISE.test(u.pathname) && !/\.(js|css|png|jpe?g|gif|svg|webp|woff2?|ico|map)$/i.test(u.pathname);
       return (u.hostname === "meesho.com" || u.hostname.endsWith(".meesho.com")) && !SKIP.test(u.pathname);
     } catch {
@@ -51,6 +51,8 @@
     const out = {};
     for (const [k, v] of Object.entries(node)) {
       if (PII.test(k) || (site !== "meesho" && NAME_PII.test(k))) continue;
+      // Flipkart's payment list puts a bank reference number where an amount would be.
+      if (site === "flipkart" && (k === "prepaid" || k === "postpaid") && /^\d{7,}$/.test(v)) continue;
       out[k] = redact(v, depth + 1);
     }
     return out;
@@ -249,6 +251,31 @@
       .catch((e) => ({ ok: false, error: String((e && e.message) || e) }))
       .then((r) => window.postMessage({ ...r, __sellerDesk: "repeated", id: d.id }, location.origin));
   });
+
+  // Flipkart's ads screen asks through a fetch that never passes the one wrapped below,
+  // so its answers are picked up where the page reads them.
+  // The same is done for the campaign report on Amazon's ads site.
+  const readAt = site === "flipkart" ? /^\/fed-ads\// : location.hostname === "advertising.amazon.in" ? /\/retrieveReport$/ : null;
+  if (readAt && typeof Response === "function") {
+    for (const method of ["json", "text"]) {
+      const read = Response.prototype[method];
+      Response.prototype[method] = function (...args) {
+        const result = read.apply(this, args);
+        try {
+          const url = this.url;
+          if (url && readAt.test(new URL(url, location.href).pathname)) {
+            // Attached first, so the data is copied before the page can change it.
+            result
+              .then((data) => handle(url, method === "text" ? data : JSON.stringify(data), { via: method, method: "POST", status: this.status, type: "application/json" }))
+              .catch(() => {});
+          }
+        } catch {
+          /* never break the page */
+        }
+        return result;
+      };
+    }
+  }
 
   const origFetch = window.fetch;
   window.fetch = async function (...args) {

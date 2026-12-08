@@ -1,5 +1,6 @@
 import { IMAGE_HOSTS } from "./images.js";
 import ADMIN_HTML from "./admin.html";
+import ZXING_JS from "./vendor/zxing.txt";
 import {
   getExtensionSettings,
   getFirm,
@@ -22,6 +23,9 @@ import {
   type Device,
 } from "./db.js";
 import { findProblems } from "./alerts.js";
+import { listedOrders, saveListed } from "./listed.js";
+import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
+import type { ClaimRow } from "./today.js";
 import { UserError } from "./errors.js";
 import { formatSheetDate } from "./dates.js";
 import { extract, parseJsonSafe } from "./extract.js";
@@ -32,8 +36,10 @@ import { platformOfUrl } from "./sites.js";
 import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
 import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
-import { markOrder, packingSummary, scanLabel } from "./marks.js";
-import { importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, skuOverview } from "./sku-master.js";
+import { findLabel, markOrder, packingSummary, scanLabel } from "./marks.js";
+import {
+  deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
+} from "./sku-master.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
 
@@ -42,7 +48,11 @@ const MAX_BODY_CHARS = 1_500_000;
 const KEEP_CAPTURES_DAYS = 21;
 /** Flipkart and Amazon responses are large and read on arrival, so they are kept briefly. */
 const KEEP_OTHER_CAPTURES_DAYS = 3;
-/** The scheduled run in this UTC hour also removes old captures. */
+/** Sheet syncs add a few hundred history rows a day; each firm's latest is kept however old. */
+const KEEP_SYNC_RUNS_DAYS = 3;
+/** One index lookup per firm, however long the history is. */
+const LATEST_RUN_IDS = "SELECT (SELECT MAX(r.id) FROM sync_runs r WHERE r.firm = f.name) FROM firms f";
+/** The scheduled run in this UTC hour also removes old captures and sync history. */
 const CLEANUP_HOUR_UTC = 21;
 
 const json = (data: unknown, status = 200) =>
@@ -126,13 +136,16 @@ async function extensionConfig(env: Env, device: Pick<Device, "firm" | "label">)
 
 /** Every browser, the totals and whatever needs attention. Independent queries run together. */
 async function browsersOverview(env: Env) {
-  const [firms, settings, seen, sheetRuns] = await Promise.all([
+  const [firms, settings, seen, sheetRuns, claims] = await Promise.all([
     listFirms(env.DB),
     getExtensionSettings(env.DB),
     env.DB.prepare("SELECT firm, platform, at FROM data_seen").all<{ firm: string; platform: string; at: string }>(),
     env.DB.prepare(
-      "SELECT firm, started_at, error FROM sync_runs WHERE id IN (SELECT MAX(id) FROM sync_runs GROUP BY firm)",
+      `SELECT firm, started_at, error FROM sync_runs WHERE id IN (${LATEST_RUN_IDS})`,
     ).all<{ firm: string; started_at: string; error: string | null }>(),
+    env.DB.prepare(
+      "SELECT firm, ticket, status, can_reopen, reopen_till FROM order_claims WHERE status = 'Rejected' AND can_reopen = 1",
+    ).all<Pick<ClaimRow, "firm" | "ticket" | "status" | "can_reopen" | "reopen_till">>(),
   ]);
   const versions = new Map(
     await Promise.all(
@@ -148,6 +161,7 @@ async function browsersOverview(env: Env) {
     firms,
     seen: seen.results,
     sheetRuns: sheetRuns.results,
+    claims: claims.results,
   });
   return { ...browsers, problems };
 }
@@ -173,10 +187,12 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
   const sources = [
     "https://supplier.meesho.com/",
     ...(firm?.flipkartAccount ? ["https://seller.flipkart.com/"] : []),
-    ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/"] : []),
+    ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/", "https://advertising.amazon.in/"] : []),
   ];
   const received = new Set<string>(); // sites this request brought data from
   const ready: ReadyPart[] = [];
+  const listed = new Set<string>();
+  let wholeList = false;
   for (const c of captures) {
     if (typeof c.text !== "string" || typeof c.pageUrl !== "string") continue;
     if (!sources.some((s) => (c.pageUrl as string).startsWith(s)) || c.text.length > MAX_BODY_CHARS) continue;
@@ -187,6 +203,12 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
       const part = readyPart(parseJsonSafe(c.text), c.pageUrl, apiUrl);
       if (part) ready.push(part);
     }
+    const orderList = c.pageUrl.startsWith("https://seller.flipkart.com/") ? listedOrders(parseJsonSafe(c.text), c.pageUrl) : null;
+    orderList?.open.forEach((id) => listed.add(id));
+    wholeList ||= orderList?.wholeList ?? false;
+    // Saved even when the response is already stored: unchanged figures are still current.
+    const facts = readFacts(apiUrl, c.pageUrl, parseJsonSafe(c.text));
+    await saveFacts(env.DB, device.firm, facts, new Date().toISOString());
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,
@@ -208,6 +230,7 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     await applyPrices(env.DB, device.firm, prices);
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
   }
+  await saveListed(env.DB, device.firm, listed, wholeList, new Date().toISOString());
   // After every patch, so orders on the list are already marked as on it.
   for (const [platform, ids] of completeLists(ready)) {
     ordersChanged += await markLeftReady(env.DB, device.firm, platform, ids);
@@ -353,13 +376,21 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
   if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
+  // Looks a label up without marking anything.
+  if (p === "/packing/find" && m === "POST") return json(await findLabel(env.DB, await body(req)));
   if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
   if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
   if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
+  const section = p.match(/^\/market\/(stock|payments|ads)$/);
+  if (section && m === "GET") return json(await marketSection(env.DB, section[1] as Section));
   if (p === "/skus" && m === "GET") return json(await skuOverview(env.DB));
   if (p === "/skus/import" && m === "POST") return json(await importMaster(env.DB, await body(req)));
   if (p === "/skus/map" && m === "PUT") return json(await mapSkus(env.DB, await body(req)));
   if (p === "/skus/master" && m === "POST") return json(await saveMaster(env.DB, await body(req)));
+  if (p === "/skus/master" && m === "DELETE") return json(await deleteMaster(env.DB, await body(req)));
+  if (p === "/skus/product" && m === "POST") return json(await saveProduct(env.DB, await body(req)));
+  if (p === "/skus/product" && m === "DELETE") return json(await deleteProduct(env.DB, await body(req)));
+  if (p === "/skus/price" && m === "PUT") return json(await setPrice(env.DB, await body(req)));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
     const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
@@ -430,7 +461,9 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     return row ? json(row) : fail(404, "No such capture.");
   }
   if (p === "/reextract" && m === "POST") {
-    const { results } = await env.DB.prepare("SELECT id, firm, page_url, body FROM captures ORDER BY id").all<{
+    const { results } = await env.DB.prepare("SELECT id, firm, page_url, api_url, created_at, body FROM captures ORDER BY id").all<{
+      api_url: string;
+      created_at: string;
       id: number;
       firm: string;
       page_url: string;
@@ -441,6 +474,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       const parsed = parseJsonSafe(c.body);
       if (parsed === null) continue;
       const { patches, prices } = extract(parsed, c.page_url);
+      await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);
       await applyPrices(env.DB, c.firm, prices);
       await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, c.id).run();
@@ -474,10 +508,16 @@ export default {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
             "content-security-policy":
-              `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: ${IMAGE_HOSTS.map((h) => `https://${h}`).join(" ")}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+              `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: ${IMAGE_HOSTS.map((h) => `https://${h}`).join(" ")}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
             "x-content-type-options": "nosniff",
             "referrer-policy": "no-referrer",
           },
+        });
+      }
+      // The barcode reader for browsers without their own; loaded only when the camera is used.
+      if (url.pathname === "/zxing.js") {
+        return new Response(ZXING_JS, {
+          headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" },
         });
       }
       if (url.pathname.startsWith("/admin/api/")) return await handleAdminApi(req, env, url);
@@ -495,7 +535,7 @@ export default {
       (async () => {
         const results = await syncAll(env, "schedule");
         for (const r of results) if ("error" in r) console.error(`Sheet sync failed for ${r.firm}: ${r.error}`);
-        // Old captures are removed once a day (the 21:00 UTC run, 2:30 AM India time), not every 15 minutes.
+        // Old captures and sync history are removed once a day (the 21:00 UTC run, 2:30 AM India time), not every 15 minutes.
         const at = new Date(event.scheduledTime);
         if (at.getUTCHours() !== CLEANUP_HOUR_UTC || at.getUTCMinutes() >= 15) return;
         const cutoff = new Date(Date.now() - KEEP_CAPTURES_DAYS * 86_400_000).toISOString();
@@ -505,6 +545,9 @@ export default {
              OR (created_at < ?2 AND page_url NOT LIKE 'https://supplier.meesho.com/%')`,
         )
           .bind(cutoff, otherCutoff)
+          .run();
+        await env.DB.prepare(`DELETE FROM sync_runs WHERE started_at < ? AND id NOT IN (${LATEST_RUN_IDS})`)
+          .bind(new Date(Date.now() - KEEP_SYNC_RUNS_DAYS * 86_400_000).toISOString())
           .run();
       })(),
     );

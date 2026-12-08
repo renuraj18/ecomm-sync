@@ -1,3 +1,4 @@
+import { AMAZON_ADS } from "./sites.js";
 import { imageUrl } from "./images.js";
 import { normalizeDate, normalizeTime } from "./dates.js";
 import { extractAmazon } from "./amazon.js";
@@ -241,6 +242,7 @@ const AMAZON = /^https:\/\/sellercentral\.amazon\.in\//;
 const FLIPKART = /^https:\/\/seller\.flipkart\.com\//;
 
 export function extract(body: unknown, pageUrl: string): Extracted {
+  if (pageUrl.startsWith(AMAZON_ADS)) return { patches: [], prices: [] }; // ad figures, no orders
   if (AMAZON.test(pageUrl)) return { patches: extractAmazon(body), prices: [] };
   if (FLIPKART.test(pageUrl)) return { patches: extractFlipkart(body), prices: [] };
   const page = pageKindFromUrl(pageUrl);
@@ -263,6 +265,21 @@ function meeshoCourier(f: Fields): string | null {
   const code = key.slice(awb.length + 1).replace(/(_\d+)+$/, "").toUpperCase();
   if (!/^[A-Z]+(_[A-Z]+)*$/.test(code)) return null;
   return MEESHO_COURIERS[code] ?? code.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join(" ");
+}
+
+/** Meesho writes some replies as HTML. */
+function plainText(value: string | null): string | null {
+  if (!value) return null;
+  const text = value
+    .replace(/<br\s*\/?>|<\/(p|div|li)>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.slice(0, 700) || null;
 }
 
 function toPatch(f: Fields, page: PageKind): OrderPatch {
@@ -295,6 +312,10 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     const type = str(pick(f, KEYS.returnType));
     const isCourierReturn = /rto|courier/i.test(type ?? "") || (!reason || /^n\/?a$/i.test(reason)) && !fee;
     patch.status = RETURN_STATUS[page.tab] ?? "Return in transit";
+    const raised = normalizeDate(pick(f, ["createddateiso", "createddate"]));
+    if (raised) patch.returnDate = raised;
+    const expected = normalizeDate(pick(f, ["expecteddeliverydateiso", "expecteddeliverydate"]));
+    if (expected) patch.returnExpected = expected;
     patch.returnType = isCourierReturn
       ? "Courier return (RTO)"
       : `Customer return${reason ? ` (${reason})` : ""}`;
@@ -313,6 +334,16 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     const ticket = str(pick(f, KEYS.ticket));
     const amount = num(pick(f, KEYS.claimAmount));
     patch.status = `Claim ${label.toLowerCase()}`;
+    const canReopen = pick(f, ["reopenvalid"]);
+    patch.claim = {
+      ticket,
+      status: label,
+      issue: str(pick(f, ["issue"])),
+      reply: plainText(str(pick(f, ["lastupdate"]))),
+      reopenTill: normalizeDate(pick(f, ["reopenvalidity"])),
+      canReopen: canReopen === true || String(canReopen).toLowerCase() === "true",
+      updated: str(pick(f, ["modifiedat"])) ?? "",
+    };
     patch.claimRaised = "Yes";
     patch.claimDate = normalizeDate(pick(f, KEYS.claimDate));
     patch.claimStatus = [

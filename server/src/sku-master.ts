@@ -121,8 +121,9 @@ async function readMaster(db: D1Database) {
 
 /** Everything the SKUs tab shows: the master SKUs, and every SKU seen on orders or mapped. */
 export async function skuOverview(db: D1Database) {
-  const [{ products, masters }, { results: skus }] = await Promise.all([
+  const [{ products, masters }, { results: typed }, { results: skus }] = await Promise.all([
     readMaster(db),
+    db.prepare("SELECT platform, firm, sku, price FROM sku_price").all<{ platform: string; firm: string; sku: string; price: number }>(),
     db.prepare(
       `WITH seen AS (
          SELECT platform, firm, TRIM(sku) AS sku, MAX(product) AS product, COUNT(*) AS orders
@@ -146,14 +147,24 @@ export async function skuOverview(db: D1Database) {
        ORDER BY orders DESC, sku`,
     ).all<Listed>(),
   ]);
+  const key = (s: { platform: string; firm: string; sku: string }) => `${s.platform}\n${s.firm}\n${s.sku.toLowerCase()}`;
+  const own = new Map(typed.map((t) => [key(t), t.price]));
   return {
+    products,
     masters: masters.map((m) => ({
       ...m,
       product: products.find((p) => p.id === m.productId) ?? null,
       effectiveCost: masterCost(masters, products, m.code),
       skus: skus.filter((s) => s.master?.toUpperCase() === m.code.toUpperCase()).length,
     })),
-    skus: skus.map((s) => ({ ...s, suggestion: s.master ? null : suggest(s, skus, masters, products) })),
+    skus: skus.map((s) => ({
+      ...s,
+      price: own.get(key(s)) ?? s.price ?? null,
+      /** The price from orders or inventory, and whether a typed one replaces it. */
+      seenPrice: s.price ?? null,
+      typed: own.has(key(s)),
+      suggestion: s.master ? null : suggest(s, skus, masters, products),
+    })),
   };
 }
 
@@ -197,12 +208,67 @@ export async function saveMaster(db: D1Database, input: Record<string, unknown>)
   const unknown = components.find((c) => c.code === code || !masters.some((m) => m.code.toUpperCase() === c.code));
   if (unknown) throw new UserError(`Combo part ${unknown.code} is not another master SKU.`);
   const held = products.find((p) => sameProduct(p, { name, variety }));
+  // Only a product created here takes this; an existing one keeps its cost.
+  const productCost = cost(input.productCost);
   const id = held?.id ?? products.reduce((a, p) => Math.max(a, p.id), 0) + 1;
   await db.batch([
-    ...(held ? [] : [db.prepare("INSERT INTO sku_product (id, name, variety) VALUES (?, ?, ?)").bind(id, name, variety)]),
+    ...(held ? [] : [db.prepare("INSERT INTO sku_product (id, name, variety, cost) VALUES (?, ?, ?, ?)").bind(id, name, variety, productCost)]),
     db.prepare(UPSERT_MASTER).bind(code, id, text(input.colour), components.length ? "combo" : "single", JSON.stringify(components), cost(input.cost)),
   ]);
   return { code };
+}
+
+/** Adds a product (no id), or changes the one with that id. */
+export async function saveProduct(db: D1Database, input: Record<string, unknown>) {
+  const name = text(input.name);
+  if (!name) throw new UserError("Enter a product name.");
+  const product = { name, category: text(input.category), variety: text(input.variety) };
+  const { products } = await readMaster(db);
+  const given = Number(input.id) || null;
+  if (given && !products.some((p) => p.id === given)) throw new UserError("That product no longer exists.");
+  if (products.some((p) => p.id !== given && sameProduct(p, product))) throw new UserError(`There is already a product ${name}.`);
+  const id = given ?? products.reduce((a, p) => Math.max(a, p.id), 0) + 1;
+  await db
+    .prepare(`INSERT INTO sku_product (id, name, category, variety, cost) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET name = excluded.name, category = excluded.category, variety = excluded.variety, cost = excluded.cost`)
+    .bind(id, product.name, product.category, product.variety, cost(input.cost))
+    .run();
+  return { id };
+}
+
+export async function deleteProduct(db: D1Database, input: { id?: unknown }) {
+  const id = Number(input.id);
+  const { masters } = await readMaster(db);
+  if (masters.some((m) => m.productId === id)) throw new UserError("Delete this product's master SKUs first.");
+  await db.prepare("DELETE FROM sku_product WHERE id = ?").bind(id).run();
+  return { id };
+}
+
+/** Deletes a master SKU; the seller-site SKUs mapped to it become unmapped. */
+export async function deleteMaster(db: D1Database, input: { code?: unknown }) {
+  const code = text(input.code).toUpperCase();
+  const { masters } = await readMaster(db);
+  const used = masters.filter((m) => m.components.some((c) => c.code.toUpperCase() === code));
+  if (used.length) throw new UserError(`${code} is a part of ${used.map((m) => m.code).join(", ")}. Change those first.`);
+  await db.batch([
+    db.prepare("DELETE FROM sku_map WHERE master_code = ?").bind(code),
+    db.prepare("DELETE FROM sku_master WHERE code = ?").bind(code),
+  ]);
+  return { code };
+}
+
+/** Sets a seller-site SKU's own selling price; no price goes back to the one from orders. */
+export async function setPrice(db: D1Database, input: { platform?: unknown; firm?: unknown; sku?: unknown; price?: unknown }) {
+  const where = [text(input.platform), text(input.firm), text(input.sku)] as const;
+  if (where.some((v) => !v)) throw new UserError("Each SKU needs its platform and firm.");
+  const price = text(input.price) === "" ? null : Number(input.price);
+  if (price !== null && !(Number.isFinite(price) && price > 0)) throw new UserError("A selling price must be a number above 0.");
+  await (price === null
+    ? db.prepare("DELETE FROM sku_price WHERE platform = ? AND firm = ? AND sku = ?").bind(...where)
+    : db.prepare(`INSERT INTO sku_price (platform, firm, sku, price) VALUES (?, ?, ?, ?)
+        ON CONFLICT (platform, firm, sku) DO UPDATE SET price = excluded.price`).bind(...where, price)
+  ).run();
+  return { price };
 }
 
 /**

@@ -78,6 +78,7 @@ function returnPatch(r: Obj): OrderPatch | null {
     orderDate: normalizeDate(r.orderDate),
     ...placed(r.orderDate),
     status: r.closeDate ? "Returned" : "Return requested",
+    returnDate: normalizeDate(r.returnRequestDate),
     returnType: `Customer return${reason ? ` (${reason})` : ""}`,
     deliveryStatus: words(state),
     courier: str(label.carrierName),

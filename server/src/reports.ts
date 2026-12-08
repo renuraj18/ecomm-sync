@@ -13,12 +13,15 @@ import { dayNumber, IS_RETURN, VALUE } from "./today.js";
 export type Period = "day" | "week" | "month";
 const SHOWN: Record<Period, number> = { day: 30, week: 12, month: 12 };
 
-/** Orders of one day, firm, platform and master SKU. */
+/** Orders of one day, firm, platform, master SKU, listing title and SKU. */
 export interface Group {
   date: string | null;
   firm: string;
   platform: string;
   master: string | null;
+  product?: string | null;
+  sku?: string | null;
+  image?: string | null;
   orders: number;
   cancelled: number;
   returned: number;
@@ -49,6 +52,59 @@ function total(groups: Group[]) {
   const sum = (f: (g: Group) => number) => groups.reduce((n, g) => n + f(g), 0);
   const orders = sum((g) => g.orders), cancelled = sum((g) => g.cancelled), returned = sum((g) => g.returned);
   return { orders, cancelled, returned, net: orders - cancelled - returned, value: Math.round(sum((g) => g.value ?? 0)), unpriced: sum((g) => g.unpriced) };
+}
+
+const LISTINGS = 20;
+const KEYWORDS = 30;
+// Words that say nothing about what is sold.
+const PLAIN = new Set("and are for from has its the this that with without your you our all any not new".split(" "));
+
+/** The words of a listing title worth comparing, each once. */
+export function titleWords(title: string): string[] {
+  const words = title.toLowerCase().replace(/['’]s\b/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return [...new Set(words.filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !PLAIN.has(w)))];
+}
+
+/**
+ * The listings (one title on one firm's account on one site) with the most net
+ * orders, their SKUs, and the words their titles share.
+ */
+export function bestListings(groups: Group[]) {
+  const found = new Map<string, Group[]>();
+  for (const g of groups) {
+    const title = g.product?.trim();
+    if (!title) continue;
+    const key = [g.firm, g.platform, title].join("\u001f");
+    found.set(key, [...(found.get(key) ?? []), g]);
+  }
+  const listings = [...found.values()]
+    .map((list) => {
+      const bySku = new Map<string, Group[]>();
+      for (const g of list) bySku.set(g.sku?.trim() || "No SKU", [...(bySku.get(g.sku?.trim() || "No SKU") ?? []), g]);
+      return {
+        title: list[0]!.product!.trim(),
+        firm: list[0]!.firm,
+        platform: list[0]!.platform,
+        image: list.find((g) => g.image)?.image ?? null,
+        skus: [...bySku].map(([sku, rows]) => ({ sku, net: total(rows).net })).sort((a, b) => b.net - a.net || a.sku.localeCompare(b.sku)),
+        ...total(list),
+      };
+    })
+    .filter((l) => l.net > 0)
+    .sort((a, b) => b.net - a.net || b.value - a.value || a.title.localeCompare(b.title))
+    .slice(0, LISTINGS);
+
+  const words = new Map<string, { word: string; listings: number; orders: number }>();
+  for (const l of listings) {
+    for (const word of titleWords(l.title)) {
+      const w = words.get(word) ?? { word, listings: 0, orders: 0 };
+      w.listings += 1;
+      w.orders += l.net;
+      words.set(word, w);
+    }
+  }
+  const keywords = [...words.values()].sort((a, b) => b.orders - a.orders || b.listings - a.listings || a.word.localeCompare(b.word)).slice(0, KEYWORDS);
+  return { listings, keywords };
 }
 
 /**
@@ -85,6 +141,7 @@ export function buildReport(groups: Group[], period: Period, today: number, sinc
   return {
     cards,
     periods,
+    ...bestListings(range),
     masters: by((g) => g.master ?? "").filter((m) => m.name && m.orders > m.cancelled)
       .sort((a, b) => b.orders - b.cancelled - (a.orders - a.cancelled) || a.name.localeCompare(b.name)).slice(0, 10),
     unmappedOrders: range.filter((g) => !g.master).reduce((n, g) => n + g.orders - g.cancelled, 0),
@@ -101,14 +158,15 @@ export async function ordersReport(db: D1Database, query: URLSearchParams, now =
   const platform = query.get("platform") || null;
   const [{ results }, first, firms] = await Promise.all([
     db.prepare(
-      `SELECT order_date AS date, firm, platform, ${MASTER_OF_ORDER} AS master, COUNT(*) AS orders,
+      `SELECT order_date AS date, orders.firm AS firm, platform, ${MASTER_OF_ORDER} AS master, product, sku, MAX(i.url) AS image, COUNT(*) AS orders,
          SUM(status IS 'Cancelled') AS cancelled,
          SUM(status IS NOT 'Cancelled' AND COALESCE(${IS_RETURN}, 0)) AS returned,
          SUM(CASE WHEN status IS NOT 'Cancelled' THEN COALESCE(qty, 1) ELSE 0 END) AS qty,
          SUM(CASE WHEN status IS NOT 'Cancelled' THEN ${VALUE} END) AS value,
          SUM(status IS NOT 'Cancelled' AND (price IS NULL OR price <= 0)) AS unpriced
-       FROM orders WHERE (?1 IS NULL OR firm = ?1) AND (?2 IS NULL OR platform = ?2)
-       GROUP BY 1, 2, 3, 4`,
+       FROM orders LEFT JOIN order_images i ON i.firm = orders.firm AND i.sub_order_id = orders.sub_order_id
+       WHERE (?1 IS NULL OR orders.firm = ?1) AND (?2 IS NULL OR platform = ?2)
+       GROUP BY 1, 2, 3, 4, 5, 6`,
     ).bind(firm, platform).all<Group>(),
     db.prepare("SELECT MIN(created_at) AS at FROM devices").first<{ at: string | null }>(),
     listFirms(db),

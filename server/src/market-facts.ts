@@ -1,0 +1,391 @@
+/**
+ * Stock, payments and ads on each marketplace: summary figures as the seller
+ * panel itself shows them, kept as one row per figure (`market_facts`).
+ * Nothing here is per order and nothing reaches the Google Sheet.
+ */
+
+export type Platform = "meesho" | "flipkart" | "amazon";
+export interface Fact {
+  platform: Platform;
+  kind: "stock-count" | "stock-out" | "pay-day" | "pay-total" | "pay-cards" | "ads-summary" | "ads-campaign";
+  key: string;
+  data: Record<string, unknown>;
+}
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
+const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const str = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
+const money = (v: number) => Math.round(v * 100) / 100 || 0;
+/** An epoch time in milliseconds as the date in India. */
+const indiaDate = (ms: unknown): string => (typeof ms === "number" && ms > 0 ? new Date(ms + 19_800_000).toISOString().slice(0, 10) : "");
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+type Reading = Omit<Fact, "platform">;
+const count = (key: string, value: unknown): Reading[] => (typeof value === "number" ? [{ kind: "stock-count", key, data: { value } }] : []);
+
+/** The last part of an address: which of the panel's calls this is. */
+const callOf = (apiUrl: string) => apiUrl.split("?")[0]!.replace(/\/+$/, "").split("/").pop() ?? "";
+
+function meesho(apiUrl: string, pageUrl: string, body: unknown): Reading[] {
+  const root = obj(body);
+  const data = obj(root.data);
+  switch (callOf(apiUrl)) {
+    case "fetchTabCountV2":
+    case "fetchActiveTabFilterV2Count":
+      return list(root.counts).flatMap((c) => {
+        const key = MEESHO_COUNTS[str(c.key)];
+        return key ? count(key, num(c.value)) : [];
+      });
+
+    case "fetchOutStockV2Catalogs":
+      return list(root.catalogs).flatMap((catalog) =>
+        list(catalog.products)
+          .filter((p) => p.inventory === 0 && str(p.id))
+          .map((p): Reading => ({
+            kind: "stock-out",
+            key: `${str(p.id)}:${str(p.variation_id)}`,
+            data: {
+              sku: str(p.style_id) || str(p.sku_id),
+              name: str(p.name),
+              size: str(p.variation),
+              image: str(p.image_url),
+              price: num(p.meesho_price) || null,
+              days: typeof p.out_of_stock_since === "number" ? p.out_of_stock_since : null,
+            },
+          })),
+      );
+
+    case "upcoming-payments":
+    case "previous-payments":
+    case "all-payments": {
+      const call = callOf(apiUrl);
+      const state = call === "upcoming-payments" || /due-payment/.test(pageUrl) ? "upcoming"
+        : call === "previous-payments" || /previous-payments/.test(pageUrl) ? "paid" : null;
+      if (!state) return [];
+      return list(root.daywisePayments)
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(str(d.date)))
+        .map((d): Reading => {
+          const ads = money(-num(obj(d.netPlatformRecovery).adsCost));
+          const net = money(num(d.netAmount));
+          const orders = money(num(d.netOrderAmount));
+          return { kind: "pay-day", key: str(d.date), data: { state, net, orders, ads, other: money(net - orders + ads) } };
+        });
+    }
+
+    case "upcoming-total-amount":
+    case "previous-total-amount":
+      if (typeof root.netAmount !== "number") return [];
+      return [{ kind: "pay-total", key: callOf(apiUrl).startsWith("upcoming") ? "upcoming" : "paid", data: { net: money(root.netAmount) } }];
+
+    case "other-overview-cards": {
+      const ads = obj(root.adsCost);
+      const other = obj(root.deductionAndCompensation);
+      if (!root.adsCost) return [];
+      return [{
+        kind: "pay-cards",
+        key: "",
+        data: {
+          ads: money(-num(ads.total_ads_cost)),
+          adsPending: money(-num(ads.amount_pending)),
+          claims: money(num(other.total_claim)),
+          penalty: money(-num(other.total_penalty)),
+          recovery: money(-num(other.total_recovery)),
+          from: str(ads.from_date),
+          to: str(ads.to_date),
+        },
+      }];
+    }
+
+    case "fetch-overall-performance":
+      if (typeof data.total_budget_utilized !== "number") return [];
+      return [{
+        kind: "ads-summary",
+        key: "",
+        data: {
+          spend: money(data.total_budget_utilized),
+          revenue: money(num(data.total_revenue)),
+          orders: num(data.total_orders),
+          clicks: num(data.total_clicks),
+          views: num(data.total_views),
+          roi: num(data.roi),
+        },
+      }];
+
+    case "fetch-campaign-list":
+      return list(data.campaigns)
+        .filter((c) => str(c.campaign_id))
+        .map((c): Reading => {
+          const p = obj(c.perf_details);
+          return {
+            kind: "ads-campaign",
+            key: str(c.campaign_id),
+            data: {
+              name: str(c.campaign_name),
+              status: str(c.status),
+              budget: num(c.total_budget),
+              daily: str(c.budget_type) === "DAILY_BUDGET",
+              start: str(c.start_date).slice(0, 10),
+              end: str(c.end_date).slice(0, 10),
+              catalogs: num(c.catalog_count),
+              spend: money(num(p.budget_utilised)),
+              revenue: money(num(p.revenue)),
+              orders: num(p.order_count),
+              roi: num(p.roi),
+              cpo: money(num(p.cpo)),
+            },
+          };
+        });
+
+    default:
+      return [];
+  }
+}
+
+const MEESHO_COUNTS: Record<string, string> = {
+  all_stock: "live", out_of_stock: "out_of_stock", low_stock: "low_stock",
+  activation_pending: "pending", blocked: "blocked", paused: "paused",
+};
+
+const FLIPKART_STATES: Record<string, string> = {
+  ACTIVE: "live", READY_FOR_ACTIVATION: "pending", INACTIVATED_BY_FLIPKART: "blocked", INACTIVE: "paused",
+};
+
+function flipkart(apiUrl: string, body: unknown): Reading[] {
+  const root = obj(body);
+  switch (callOf(apiUrl)) {
+    case "listingsCountForStates":
+      return Object.entries(FLIPKART_STATES).flatMap(([state, key]) => count(key, obj(root.listings_count)[state]));
+
+    case "getAllStates":
+      return [...count("low_stock", obj(root.low_stock).sku_ids), ...count("out_of_stock", obj(root.out_of_stock).sku_ids)];
+
+    case "fetchOutstandingPaymentDetails":
+    case "fetchLastPaymentDetails": {
+      const upcoming = callOf(apiUrl) === "fetchOutstandingPaymentDetails";
+      // For coming dates the amounts, negative ones included, are listed alongside in the same order.
+      const sums = list(root.bifurcation_summary_list);
+      const days = list(root.payments).flatMap((p, i): Reading[] => {
+        const date = str(p.payment_date);
+        if (!isDate(date)) return [];
+        const net = money(num(upcoming ? (obj(sums[i]?.aggr_amount).total ?? p.total_amount) : p.total_amount));
+        return [{ kind: "pay-day", key: date, data: { state: upcoming ? "upcoming" : "paid", net } }];
+      });
+      if (upcoming && typeof root.total === "number") days.push({ kind: "pay-total", key: "outstanding", data: { net: money(root.total) } });
+      return days;
+    }
+
+    case "api": {
+      if (!apiUrl.includes("/fed-ads/")) return [];
+      const account = obj(obj(obj(obj(root.data).getData).businessAccount).adAccount);
+      return list(obj(account.campaignList).list)
+        .filter((c) => str(c.id))
+        .map((c): Reading => {
+          const m = obj(c.metricsInfo);
+          const spend = money(num(m.cost));
+          const orders = num(m.totalConvertedUnits);
+          return {
+            kind: "ads-campaign",
+            key: str(c.id),
+            data: {
+              name: str(c.name),
+              status: str(c.status),
+              budget: num(c.budget),
+              daily: str(c.budgetType) === "DAILY_BUDGET",
+              start: indiaDate(c.startDate),
+              spend,
+              revenue: money(num(m.totalConvertedRevenue)),
+              orders,
+              views: num(m.views),
+              clicks: num(m.clicks),
+              roi: money(num(m.roi)),
+              cpo: orders ? money(spend / orders) : 0,
+            },
+          };
+        });
+    }
+
+    default:
+      return [];
+  }
+}
+
+/** The campaign table on Amazon's ads site. Other reports there have rows without a campaign name. */
+function amazonCampaigns(body: unknown): Reading[] {
+  return list(obj(obj(body).report).data)
+    .filter((c) => str(c.campaignId) && str(c.campaignName))
+    .map((c): Reading => {
+      const spend = money(num(c.spend));
+      const orders = num(c.orders);
+      const status = str(c.saStatusName || c.state).replace(/^CAMPAIGN_/, "").replace(/_DETAIL$/, "");
+      return {
+        kind: "ads-campaign",
+        key: str(c.campaignId),
+        data: {
+          name: str(c.campaignName),
+          status: status === "DELIVERING" ? "LIVE" : status,
+          budget: num(c.campaignBudgetAmount),
+          daily: str(c.campaignBudgetType) === "DAILY",
+          start: indiaDate(Date.parse(str(c.startDate))),
+          spend,
+          revenue: money(num(c.sales)),
+          orders,
+          views: num(c.impressions),
+          clicks: num(c.clicks),
+          roi: money(num(c.roas)),
+          cpo: orders ? money(spend / orders) : 0,
+        },
+      };
+    });
+}
+
+/** Manage Products filters, as named in its address. */
+const AMAZON_FILTERS: Record<string, string> = { Active: "live", Inactive: "paused", OutOfStock: "out_of_stock", SearchSuppressed: "blocked" };
+
+function amazon(apiUrl: string, pageUrl: string, body: unknown): Reading[] {
+  const path = apiUrl.split("?")[0]!;
+  if (path.endsWith("/retrieveReport")) return amazonCampaigns(body);
+  if (path.endsWith("/myinventory/gql")) {
+    // The response doesn't say which filter it answers; the page's address does.
+    const asked = new URL(pageUrl).searchParams;
+    const found = obj(obj(obj(body).data).listingsV2);
+    // Some accounts still get the older page, which ignores the filter (its address keeps
+    // status=all): all it can give is the number of listings.
+    if (asked.get("status") === "all") return count("total", found.count);
+    const filter = asked.get("listingStatus") ?? "";
+    const key = AMAZON_FILTERS[filter];
+    if (!key || typeof found.count !== "number") return [];
+    if (key !== "out_of_stock") return count(key, found.count);
+    const listings = list(found.listings);
+    // Not the filtered list (the page asked before applying the filter).
+    if (listings.some((l) => obj(l.status).status !== "OUT_OF_STOCK")) return [];
+    return [
+      ...count(key, found.count),
+      ...listings.flatMap((l): Reading[] => {
+        const sku = str(obj(l.coreListingFields).sku);
+        if (!sku) return [];
+        const price = str(obj(obj(list(l.offers)[0]?.price).price).amount).replace(/,/g, "");
+        return [{
+          kind: "stock-out",
+          key: sku,
+          data: { sku, name: str(obj(l.listingData).title), size: "", image: str(l.imageUrl), price: num(price) || null, days: null },
+        }];
+      }),
+    ];
+  }
+
+  const balance = path.match(/\/payments\/api\/balances\/(Total|AvailableNow)$/)?.[1];
+  if (balance) {
+    const rows = list(body);
+    if (!rows.length) return [];
+    const net = money(rows.reduce((a, r) => a + num(obj(r.amount).amount), 0));
+    return [{ kind: "pay-total", key: balance === "Total" ? "balance" : "available", data: { net } }];
+  }
+
+  if (/\/payments\/api\/groups\/?$/.test(path)) {
+    return list(obj(body).financialEventGroups).flatMap((g): Reading[] => {
+      const meta = obj(g.financialEventGroupMetadata);
+      const paid = meta.status === "Closed";
+      // A closed period is paid when it closes; an open one only once a transfer date is set.
+      const date = indiaDate(paid ? meta.groupEndTime : list(g.fundTransferInformations)[0]?.fundTransferInitiatedTime);
+      if (!date) return [];
+      const type = str(obj(g.accountGroup).accountType);
+      return [{ kind: "pay-day", key: `${date}#${type}`, data: { state: paid ? "paid" : "upcoming", net: money(num(obj(g.totalAmount).amount)) } }];
+    });
+  }
+  return [];
+}
+
+const SITES: [string, Platform][] = [
+  ["https://supplier.meesho.com/", "meesho"],
+  ["https://seller.flipkart.com/", "flipkart"],
+  ["https://sellercentral.amazon.in/", "amazon"],
+  ["https://advertising.amazon.in/", "amazon"],
+];
+
+export function readFacts(apiUrl: string, pageUrl: string, body: unknown): Fact[] {
+  const platform = SITES.find(([site]) => pageUrl.startsWith(site))?.[1];
+  if (!platform) return [];
+  const found = platform === "meesho" ? meesho(apiUrl, pageUrl, body) : platform === "flipkart" ? flipkart(apiUrl, body) : amazon(apiUrl, pageUrl, body);
+  return found.map((f) => ({ platform, ...f }));
+}
+
+/** Saves figures as of `at`; an older response read again never replaces a newer one. */
+export async function saveFacts(db: D1Database, firm: string, facts: Fact[], at: string): Promise<void> {
+  const save = db.prepare(
+    `INSERT INTO market_facts (firm, platform, kind, key, data, at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (firm, platform, kind, key) DO UPDATE SET data = excluded.data, at = excluded.at WHERE excluded.at >= market_facts.at`,
+  );
+  for (let i = 0; i < facts.length; i += 50) {
+    await db.batch(facts.slice(i, i + 50).map((f) => save.bind(firm, f.platform, f.kind, f.key, JSON.stringify(f.data), at)));
+  }
+}
+
+export interface FactRow {
+  firm: string;
+  platform: Platform;
+  kind: Fact["kind"];
+  key: string;
+  data: string;
+  at: string;
+}
+
+const SECTIONS = {
+  stock: ["stock-count", "stock-out"],
+  payments: ["pay-day", "pay-total", "pay-cards"],
+  ads: ["ads-summary", "ads-campaign"],
+} as const;
+export type Section = keyof typeof SECTIONS;
+
+/** List rows older than this, against the newest one, are no longer on the site's list. */
+const SAME_READ_MS = 15 * 60_000;
+const ORDER: Platform[] = ["meesho", "flipkart", "amazon"];
+
+const latest = <T extends { at: string }>(rows: T[]): T[] => {
+  const newest = rows.reduce((a, r) => Math.max(a, Date.parse(r.at)), 0);
+  return rows.filter((r) => newest - Date.parse(r.at) <= SAME_READ_MS);
+};
+
+/** Flipkart and Amazon have no overall ad totals that are read, so their campaigns are added up. */
+function addUp(campaigns: Obj[]) {
+  if (!campaigns.length) return null;
+  const sum = (k: string) => money(campaigns.reduce((a, c) => a + num(c[k]), 0));
+  const spend = sum("spend");
+  const revenue = sum("revenue");
+  return { spend, revenue, orders: sum("orders"), clicks: sum("clicks"), views: sum("views"), roi: spend ? money(revenue / spend) : 0 };
+}
+
+/** One card for each firm on each marketplace, with its figures and when they were last read. */
+export function groupFacts(rows: FactRow[]) {
+  const cards = [...new Map(rows.map((r) => [`${r.firm}\n${r.platform}`, r])).values()].sort(
+    (a, b) => a.firm.localeCompare(b.firm) || ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform),
+  );
+  return cards.map(({ firm, platform }) => {
+    const mine = rows.filter((r) => r.firm === firm && r.platform === platform).map((r) => ({ ...r, data: JSON.parse(r.data) as Obj }));
+    const of = (kind: Fact["kind"]) => mine.filter((r) => r.kind === kind);
+    const one = (kind: Fact["kind"], key = "") => of(kind).find((r) => r.key === key)?.data ?? null;
+    const counts = Object.fromEntries(of("stock-count").map((r) => [r.key, num(r.data.value)]));
+    const campaigns = latest(of("ads-campaign")).map((r) => r.data);
+    return {
+      firm,
+      platform,
+      at: mine.reduce((a, r) => (r.at > a ? r.at : a), ""),
+      counts,
+      outOfStock: counts.out_of_stock === 0 ? [] : latest(of("stock-out")).map((r) => r.data),
+      days: of("pay-day").map((r) => ({ date: r.key.slice(0, 10), ...r.data })).sort((a, b) => a.date.localeCompare(b.date)),
+      totals: Object.fromEntries(of("pay-total").map((r) => [r.key, num(r.data.net)])),
+      cards: one("pay-cards"),
+      summary: one("ads-summary") ?? (platform === "meesho" ? null : addUp(campaigns)),
+      campaigns,
+    };
+  });
+}
+
+export async function marketSection(db: D1Database, section: Section) {
+  const kinds = SECTIONS[section];
+  const { results } = await db
+    .prepare(`SELECT * FROM market_facts WHERE kind IN (${kinds.map(() => "?").join(",")})`)
+    .bind(...kinds)
+    .all<FactRow>();
+  return { cards: groupFacts(results) };
+}

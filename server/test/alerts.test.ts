@@ -42,6 +42,16 @@ describe("admin problems", () => {
     expect(texts(input({ autoSyncMinutes: 0, seen: [] }))).toEqual([]);
   });
 
+  it("warns about rejected claims that can still be reopened", () => {
+    const claim = (extra: object = {}) => ({ firm: "A", ticket: "77", status: "Rejected", can_reopen: 1, reopen_till: "05-Dec-2026", ...extra });
+    const of = (extra?: object) => findProblems(input({ claims: [claim(extra)] }));
+    expect(of()[0]).toMatchObject({ level: "warn", text: expect.stringContaining("by 05-Dec-2026 (5 days left)") });
+    expect(of({ reopen_till: "30-Nov-2026" })[0]).toMatchObject({ level: "bad", text: expect.stringContaining("today is the last day") });
+    expect(of({ reopen_till: "29-Nov-2026" })).toEqual([]);
+    expect(of({ status: "Approved" })).toEqual([]);
+    expect(of({ can_reopen: 0 })).toEqual([]);
+  });
+
   it("knows which site an address belongs to", () => {
     expect(platformOfUrl("https://sellercentral.amazon.in/x")).toBe("Amazon");
     expect(platformOfUrl("https://example.com/")).toBeNull();

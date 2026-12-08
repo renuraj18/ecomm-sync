@@ -35,6 +35,12 @@ export const PLATFORMS = [
       { label: "Returns", path: "/index.html#dashboard/returnsV2?tab=all_returns&state=all" },
       ...CLAIM_TABS.map((tab) => ({ label: `Claims: ${tab}`, path: "/index.html#dashboard/payments/spf", clicks: [tab] })),
       { label: "Cancellations", path: "/index.html#dashboard/cancelled_orders", recent: true },
+      // Stock, payment and ads figures.
+      { label: "Listings", path: "/index.html#dashboard/listings-management" },
+      { label: "Inventory", path: "/index.html#dashboard/unifiedInventoryNew" },
+      { label: "Payments", path: "/index.html#dashboard/payments/account-summary" },
+      // The ads screen is slow to load, and is the last page read.
+      { label: "Ads", path: "/index.html#dashboard/ads/campaigns", seconds: 18 },
     ],
   },
   {
@@ -58,8 +64,17 @@ export const PLATFORMS = [
       })),
       { label: "Returns", path: "/manage/returns/mfn" },
       { label: "Claims", path: "/gp/chargebacks/home.html" },
+      // Stock and payment figures. Each listing filter's page gives that filter's count.
+      ...["Active", "Inactive", "SearchSuppressed", "OutOfStock"].map((filter) => ({
+        label: `Listings: ${filter}`,
+        path: `/myinventory/inventory?listingStatus=${filter}&pageSize=${filter === "OutOfStock" ? 50 : 20}`,
+      })),
+      { label: "Payments", path: "/payments/dashboard/index.html" },
+      // Amazon's ads site, signed in separately, so its account name is checked again. Its
+      // table loads as it is scrolled to, with whatever filters and dates are saved there.
+      { label: "Ads", origin: "https://advertising.amazon.in", path: "/campaign-manager/all-campaigns", seconds: 12 },
     ],
   },
 ];
 
-export const platformOf = (url) => PLATFORMS.find((p) => url.startsWith(p.origin + "/")) || null;
+export const platformOf = (url) => PLATFORMS.find((p) => [p.origin, ...p.pages.map((page) => page.origin)].some((origin) => origin && url.startsWith(origin + "/"))) || null;

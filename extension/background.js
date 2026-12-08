@@ -165,7 +165,13 @@ async function addCapture(c) {
   // Meesho's ready list is sent every time, changed or not: it comes in parts, and the
   // server needs them all together to tell which orders have been picked up.
   const readyList = c.pageUrl.includes("/orders/ready-to-ship") && c.apiUrl.includes("/api/fulfillment/orders");
-  if (seen.has(h) && !readyList) return;
+  // Stock, payment and ads figures too: each reading says what is current now.
+  const figures =
+    /\/api\/(services\/catalogManagement\/fetch(?!V2Search)|payouts\/payments\/|ads\/campaigns\/)/.test(c.apiUrl) || // Meesho
+    /\/napi\/(listing\/listingsCountForStates|sfx\/getAllStates|payments\/fetch)|\/fed-ads\/api|\/myinventory\/gql|\/payments\/api\/|\/retrieveReport/.test(c.apiUrl);
+  // Flipkart's order lists too: the server tells from them which open orders it has stopped listing.
+  const orderList = c.pageUrl.includes("seller.flipkart.com/index.html#dashboard/my-orders") && c.text.includes('"filteredShipmentGroups"');
+  if (seen.has(h) && !readyList && !figures && !orderList) return;
   seen.add(h);
   if (seen.size > 2000) seen.clear();
   queue.push({ pageUrl: c.pageUrl, apiUrl: c.apiUrl, text: c.text });
@@ -447,16 +453,28 @@ async function readPlatform(platform, config, pagesDone, mode) {
       checkStop();
       await setProgress({ step: i + 1, total: pages.length, page: `${platform.name}: ${page.label}`, phase: "Opening page…" });
       if (await askFor(page)) continue;
-      await chrome.tabs.update(tabId, { url: platform.origin + page.path });
+      const origin = page.origin || platform.origin;
+      // On another site nothing is kept until that site, too, shows this firm's account.
+      if (page.origin) Object.assign(reading, { origin, confirmed: false, held: [] });
+      await chrome.tabs.update(tabId, { url: origin + page.path });
       await waitForLoad(tabId, 15_000);
-      await wait(seconds * 1000);
+      await wait((page.seconds || seconds) * 1000);
       const tab = await chrome.tabs.get(tabId);
       if (tab.url && platform.choosing?.(tab.url)) {
         throw new Error(
           `${platform.name} is asking which account to use. Open Seller Central in this Chrome profile, choose "${account}" (India), then sync again.`,
         );
       }
-      if (!tab.url || !platform.signedIn(tab.url)) {
+      if (page.origin) {
+        const shown = tab.url?.startsWith(origin + "/") && (await chrome.tabs.sendMessage(tabId, { type: "shows", text: account }).catch(() => null));
+        if (!shown || !shown.found) {
+          reading.held = [];
+          missed.push(page.label);
+          continue;
+        }
+        reading.confirmed = true;
+        for (const held of reading.held.splice(0)) await addCapture(held);
+      } else if (!tab.url || !platform.signedIn(tab.url)) {
         throw new Error(`${platform.name} is not signed in in this Chrome profile. Sign in and sync again.`);
       }
       if (!reading.confirmed) {

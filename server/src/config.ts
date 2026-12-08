@@ -74,6 +74,13 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
     { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered", recent: "skip" },
     { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost", recent: "skip" },
     { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "skip" },
+    // Stock, payment and ads figures (src/meesho-facts.ts).
+    { label: "Inventory", path: "/panel/v3/new/services/{store}/inventory", recent: "skip" },
+    { label: "Out of stock", path: "/panel/v3/new/services/{store}/inventory?tab=active&subtab=out_of_stock", recent: "skip" },
+    { label: "Payments", path: "/panel/v3/new/payouts/{store}/payments", recent: "skip" },
+    { label: "Upcoming payments", path: "/panel/v3/new/payouts/{store}/payments/due-payment", recent: "skip" },
+    { label: "Previous payments", path: "/panel/v3/new/payouts/{store}/payments/previous-payments", recent: "skip" },
+    { label: "Ads", path: "/panel/v3/new/ads/{store}/advertisement", recent: "skip" },
   ],
 };
 

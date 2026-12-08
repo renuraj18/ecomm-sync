@@ -66,21 +66,53 @@ The server starts in **review mode**: it keeps orders but does not write to the 
 
 1. Click the extension icon, then **Sync now**.
 2. On the admin page, open **Activity** and check **Orders read from Meesho**: sub-order ids, SKUs, prices and statuses should match the panel.
-3. Turn on writing under **Google Sheet → Writing to the sheet**, then click **Write to sheet now** on **Overview**.
+3. Turn on writing under **Google Sheet → Writing to the sheet**. The sheet is then written every 15 minutes and after each extension sync.
 
 ## Packing marks
 
-On the Overview, orders that are overdue or due today have **Packing done** and **No stock** buttons (`src/marks.ts`). The marks stay in this app: nothing changes on the seller site or in the sheet. Run `pnpm db:migrate:local` (or `:remote`) to add their table.
+On the Orders tab, open orders have **Packing done** and **No stock** buttons (`src/marks.ts`). The tab shows one stage at a time: To pack, Ready for pickup (packing done, whatever the seller site says, until the site moves the order on), Overdue, Today pickup (ready on the seller site, due today or overdue), New today, Cancelled (today's orders that are cancelled) and All. Each order tile on the Overview shows how many of its orders are packed. Orders are listed by the date and time they were placed, newest first. Scanning a label into the search box (or **Scan with camera**) shows that order's status without marking anything. Orders cancelled after they were packed are listed in red on Ready for pickup until **Removed from pile** is pressed. The marks stay in this app: nothing changes on the seller site or in the sheet. Run `pnpm db:migrate:local` (or `:remote`) to add their table.
 
-The **Packing** tab marks an order packed when its courier label is scanned (a USB scanner types the code and presses Enter). It matches the saved tracking number, else the sub-order or order id. Cancelled and shipped orders are warned about, never marked.
+The **Packing** tab marks an order packing done, which moves it to Ready for pickup, when the barcode on its packing slip is scanned, and shows its status and full photo. A USB scanner types the code and presses Enter; **Scan with camera** uses the browser's barcode reader, or ZXing (`src/vendor`, served at `/zxing.js`) where there is none. It matches the saved tracking number, else the sub-order or order id. The size is shown large; Flipkart and Amazon send none, so it is read from the end of the SKU (`-XL`, `-44`). Full or half sleeve is highlighted for shirts whose SKU or title says which. Orders tab cards show both the same way. Cancelled and shipped orders are warned about, never marked.
+
+## Reports
+
+**Best-selling listings** ranks listing titles by net orders, with their SKUs and the words the titles share (`bestListings` in `src/reports.ts`). The words come from titles, not from buyers' searches.
+
+## Order links
+
+Order ids link to the seller site (`sellerPage` in `src/admin.html`). Amazon opens the order itself. Meesho and Flipkart have no address for one order, so the link copies the id and opens the orders list. The link opens in the current browser, which must be signed in to that firm's account.
+
+## Orders missing from Flipkart's lists
+
+After pickup Flipkart can leave an order out of every list. An open Flipkart order that syncs have not seen for 45 minutes shows **Check on Flipkart** instead of an urgency, and is left out of the Overdue and due-for-pickup figures (`src/listed.ts`). Its status is not changed. Needs migration `0020_order_listed.sql` and the extension reloaded, so that unchanged lists are still sent.
+
+## Return charts
+
+The Returns tab charts returns raised in each of the last four weeks and the average return charge, from the day each return was raised (`order_returns`). Counts are shown, not return rates: Meesho returns often carry no order date to compare against.
+
+Above them, returning parcels are charted by the day the site expects them back: late, each of the next 7 days, and later (`order_expected`, Meesho only so far).
+
+## Claim deadlines
+
+Meesho's claims list also gives the ticket, the latest reply and how long a rejected claim can be reopened (`order_claims`). The Returns tab shows these, claims that can still be reopened first, and the Overview warns until the date passes. Claims are read only in a full sync, so the date shown is as of the last one.
 
 ## Reports
 
 The admin page's **Reports** tab shows orders per day (30), week (12, Monday to Sunday) or month (12), by firm and platform, with today, this week and this month against the same days of the period before, the top master SKUs, and a CSV download (`src/reports.ts`). Periods starting before the first browser was paired are marked as possibly incomplete.
 
+## Stock, payments and ads
+
+The **Stock**, **Payments** and **Ads** tabs show each marketplace's own summary figures per firm (`src/market-facts.ts`). A full sync reads them by opening the panel's own pages; nothing is clicked for them, and nothing reaches the Google Sheet. They need extension 0.8.0 or later.
+
+| | Meesho | Flipkart | Amazon |
+|---|---|---|---|
+| Stock | counts, out-of-stock products | counts | counts, first 50 out-of-stock products |
+| Payments | payout days, 30-day totals | upcoming and past payout days, outstanding | card/net-banking payout periods, balances |
+| Ads | totals, first page of campaigns | campaigns (totals added up) | campaigns on advertising.amazon.in (totals added up), with the filters and dates saved there |
+
 ## SKU master
 
-The admin page's **SKUs** tab maps each firm's seller-site SKUs to master SKUs, which carry a product and a cost (`src/sku-master.ts`). The model is the one in `meesho-pnl`, and its saved master (`/api/master`) can be imported. Mapped orders show their master SKU on the Overview and Activity tabs. Run `pnpm db:migrate:remote` before deploying.
+The admin page's **SKUs** tab maps each firm's seller-site SKUs to master SKUs, which carry a product and a cost (`src/sku-master.ts`). The model is the one in `meesho-pnl`, and its saved master (`/api/master`) can be imported. The tab has two views: seller-site SKUs (filters, bulk mapping, a typed selling price, price less cost, mapping CSV export and import) and master products (add, edit and delete products and master SKUs). Mapped orders show their master SKU on the Overview and Activity tabs. Run `pnpm db:migrate:remote` before deploying.
 
 ## Flipkart and Amazon (first stage: collecting data)
 

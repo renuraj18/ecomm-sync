@@ -33,8 +33,25 @@ export interface OrderPatch {
   claimRaised?: string | null;
   claimStatus?: string | null;
   claimDate?: string | null;
+  /** The day the return was raised; kept apart from the order (order_returns). */
+  returnDate?: string | null;
+  /** The day the returning parcel is expected back (order_expected). */
+  returnExpected?: string | null;
+  /** The claim's details; kept apart from the order (order_claims). */
+  claim?: ClaimInfo;
   /** Product photo link; kept apart from the order (order_images). */
   image?: string | null;
+}
+
+export interface ClaimInfo {
+  ticket: string | null;
+  status: "Open" | "Approved" | "Rejected";
+  issue: string | null;
+  /** The latest reply, as plain text. */
+  reply: string | null;
+  reopenTill: string | null;
+  canReopen: boolean;
+  updated: string;
 }
 
 export interface PricePatch {

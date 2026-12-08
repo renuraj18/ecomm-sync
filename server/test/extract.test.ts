@@ -162,6 +162,16 @@ describe("extract", () => {
     expect(extract(body, `${PANEL}/claims`).patches[0]!.orderDate).toBeNull();
   });
 
+  it("keeps a claim's reply as plain text with its reopen date", () => {
+    const body = { data: [{ sub_order_num: "345016650220249472_1", ticket_id: "77", ticket_status: "Rejected", issue: "Wrong return",
+      last_update: "<p>Dear Supplier,<br><br>Claim&nbsp;rejected.</p>", reopen_validity: "2026-12-12", reopen_valid: true,
+      created_date: "2026-12-03T10:00:00", modified_at: "2026-12-07T09:00:00" }] };
+    expect(extract(body, `${PANEL}/claims`).patches[0]!.claim).toEqual({
+      ticket: "77", status: "Rejected", issue: "Wrong return", reply: "Dear Supplier, Claim rejected.",
+      reopenTill: "12-Dec-2026", canReopen: true, updated: "2026-12-07T09:00:00",
+    });
+  });
+
   it("reads Meesho's real claims list without taking the ticket date as the order date", () => {
     const body = parseJsonSafe(`{"data": [{
       "product": {"name": "Elegant Luxury Soft Silk Saree", "sku": "LSS-SKS-MC-004", "quantity": "1", "variation": "Free Size"},

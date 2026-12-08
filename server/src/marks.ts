@@ -1,5 +1,6 @@
 import { UserError } from "./errors.js";
 import { IMAGE_OF_ORDER } from "./images.js";
+import { UNLISTED } from "./listed.js";
 
 /**
  * Staff marks on orders: packed, or no stock. They live only in this app:
@@ -38,6 +39,7 @@ export interface Scanned {
   sku: string | null;
   product: string | null;
   size: string | null;
+  sleeve?: string | null;
   qty: number | null;
   status: string;
   awb: string | null;
@@ -46,6 +48,7 @@ export interface Scanned {
   mark: string | null;
   marked_at: string | null;
   image?: string | null;
+  unlisted?: number;
 }
 
 export type Outcome = "packed" | "already" | "cancelled" | "closed" | "unknown" | "choose";
@@ -72,16 +75,45 @@ export function judge(lines: Scanned[], byTracking: boolean): { outcome: Outcome
   return todo.length ? { outcome: "packed", mark: todo } : { outcome: "already", mark: [] };
 }
 
+const SIZE_ENDING = /[-_ ](XS|S|M|L|XL|XXL|XXXL|[2-6]XL|3[68]|4[02468])$/i;
+
+/**
+ * The size to pack. Meesho sends it; Flipkart and Amazon don't, so it is read
+ * from the end of the SKU (SHIRT-…-FULL-XXL), one for each SKU in the order.
+ */
+export function sizeOf(size: string | null, sku: string | null): string | null {
+  if (size) return size;
+  const found = (sku ?? "").split(",").flatMap((s) => s.trim().match(SIZE_ENDING)?.[1]?.toUpperCase() ?? []);
+  return found.join(" + ") || null;
+}
+
+/** "Full sleeve" or "Half sleeve" for a shirt, from the SKU (…-HALF-XL) or else the title; null when neither says. */
+export function sleeveOf(sku: string | null, product: string | null): string | null {
+  // A "half and top saree" is not a half-sleeve shirt.
+  if (!/shirt/i.test(`${product} ${sku}`)) return null;
+  const inSku = (sku ?? "").match(/(?<![a-z])(full|half)(?![a-z])/gi);
+  const words = inSku ?? [...(product ?? "").matchAll(/(full|half)[\s-]*sleeve/gi)].map((m) => m[1]!);
+  return [...new Set(words.map((w) => (w.toLowerCase() === "full" ? "Full sleeve" : "Half sleeve")))].join(" + ") || null;
+}
+
+/** Fills in the size and sleeve to pack on rows the screens show. */
+export function addPackAs(rows: object[]): void {
+  for (const r of rows as { size?: string | null; sku?: string | null; product?: string | null; sleeve?: string | null }[]) {
+    r.size = sizeOf(r.size ?? null, r.sku ?? null);
+    r.sleeve = sleeveOf(r.sku ?? null, r.product ?? null);
+  }
+}
+
 const FIND = `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, awb, courier, dispatch_date,
   ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at,
-  ${IMAGE_OF_ORDER} AS image FROM orders`;
+  ${IMAGE_OF_ORDER} AS image, ${UNLISTED} AS unlisted FROM orders`;
 
-/** Orders that still have to leave: how many are packed. */
+/** Open orders, as the Orders tab lists them: how many are packed. */
 async function packingCounts(db: D1Database) {
   const row = await db
     .prepare(
       `SELECT COUNT(*) AS total, SUM(${markOfOrder("mark")} IS 'packed') AS packed, SUM(${markOfOrder("mark")} IS 'nostock') AS nostock
-       FROM orders WHERE status = 'Ready to Ship'`,
+       FROM orders WHERE status IN ('Pending', 'Ready to Ship')`,
     )
     .first<{ total: number; packed: number | null; nostock: number | null }>();
   const total = row?.total ?? 0, packed = row?.packed ?? 0, nostock = row?.nostock ?? 0;
@@ -90,8 +122,8 @@ async function packingCounts(db: D1Database) {
 
 export const packingSummary = async (db: D1Database) => ({ counts: await packingCounts(db) });
 
-/** A scanned courier label: finds its order and marks it packed when that is safe. */
-export async function scanLabel(db: D1Database, input: { code?: string }) {
+/** The order lines a scanned or typed code stands for, in any status. */
+export async function findLabel(db: D1Database, input: { code?: string }) {
   const candidates = scanCandidates(String(input.code ?? ""));
   if (!candidates.length) throw new UserError("Scan the barcode on the courier label.");
   const list = JSON.stringify(candidates);
@@ -108,12 +140,19 @@ export async function scanLabel(db: D1Database, input: { code?: string }) {
       .bind(list)
       .all<Scanned>());
   }
-  const { outcome, mark } = judge(results, byTracking);
+  addPackAs(results);
+  return { code: candidates[0]!, orders: results, byTracking };
+}
+
+/** A scanned courier label: finds its order and marks it packed when that is safe. */
+export async function scanLabel(db: D1Database, input: { code?: string }) {
+  const { code, orders, byTracking } = await findLabel(db, input);
+  const { outcome, mark } = judge(orders, byTracking);
   for (const l of mark) await markOrder(db, { firm: l.firm, subOrderId: l.sub_order_id, mark: "packed" });
   return {
     outcome,
-    code: candidates[0]!,
-    orders: results,
+    code,
+    orders,
     marked: mark.map((l) => ({ firm: l.firm, subOrderId: l.sub_order_id, before: l.mark })),
     counts: await packingCounts(db),
   };
