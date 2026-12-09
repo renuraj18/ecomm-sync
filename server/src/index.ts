@@ -39,7 +39,7 @@ import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
 import { addStages, findLabel, foundStock, markOrder, moveOrder, packingSummary, pulledFromPile, scanLabel, setStock, undoStep } from "./marks.js";
 import { boardSummary, orderHistory } from "./board.js";
-import { amazonNeedingTracking, saveLabelFlags } from "./labels.js";
+import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
 } from "./sku-master.js";
@@ -233,6 +233,7 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     ordersSeen += patches.length;
     ordersChanged += await applyPatches(env.DB, device.firm, patches);
     await saveLabelFlags(env.DB, device.firm, patches, new Date().toISOString());
+    await savePackets(env.DB, device.firm, patches, new Date().toISOString());
     await applyPrices(env.DB, device.firm, prices);
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
   }
@@ -499,6 +500,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       const { patches, prices } = extract(parsed, c.page_url);
       await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);
+      await savePackets(env.DB, c.firm, patches, c.created_at);
       await applyPrices(env.DB, c.firm, prices);
       await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, c.id).run();
     }

@@ -975,7 +975,7 @@
         var o = moved || r.orders.find(function (x) { return x.status === "Pending" || x.status === "Ready to Ship"; }) || r.orders[0] || null;
         if (o) o.partner = o.courier || (o.platform === "Amazon" ? "Amazon" : "");
         var t = outcomeText(r, o);
-        beep(t[0] === "ok" ? "ok" : "bad");
+        beep(t[0] === "bad" ? "bad" : "ok");
         var res = $("#scan-result");
         res.className = "result " + t[0]; res.hidden = false;
         res.replaceChildren(

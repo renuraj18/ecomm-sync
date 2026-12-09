@@ -390,7 +390,7 @@ export async function scanTally(db: D1Database, now = Date.now()) {
     .prepare(
       `SELECT SUM(event = 'label') AS label, SUM(event = 'packed') AS packed,
          SUM(event IN ('refused_label', 'repeat_label')) AS labelRefused, SUM(event IN ('refused_pack', 'repeat_pack')) AS packRefused
-       FROM order_events WHERE source = 'scan' AND at >= ?`,
+       FROM order_events WHERE source LIKE 'scan%' AND at >= ?`,
     )
     .bind(since)
     .first<Record<string, number | null>>();

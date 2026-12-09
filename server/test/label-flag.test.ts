@@ -16,6 +16,16 @@ describe("Meesho label downloaded flag", () => {
     expect(patches.find((p) => p.subOrderId === "111_1")?.labelDownloaded).toBe(false);
   });
 
+  it("carries the group's packet id, which Meesho sets once the parcel is scanned as packed", () => {
+    const body = { data: { groups: [
+      { awb: "VL1", packet_id: "KP7CTNB17171855", label_downloaded: true, orders: [{ sub_orders: [{ sub_order_num: "333_1" }] }] },
+      { awb: "VL2", label_downloaded: true, orders: [{ sub_orders: [{ sub_order_num: "444_1" }] }] },
+    ] } };
+    const { patches } = extract(body, PAGE);
+    expect(patches.find((p) => p.subOrderId === "333_1")?.packetId).toBe("KP7CTNB17171855");
+    expect(patches.find((p) => p.subOrderId === "444_1")?.packetId ?? null).toBeNull();
+  });
+
   it("is downloaded only when every flag says so", () => {
     const body = { data: { subOrders: [{ sub_order_num: "222_1", label_downloaded: true }] } };
     expect(extract(body, PAGE).patches.find((p) => p.subOrderId === "222_1")?.labelDownloaded).toBe(true);

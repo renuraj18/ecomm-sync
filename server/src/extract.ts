@@ -310,6 +310,7 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     awb: str(pick(f, KEYS.awb)),
     adOrder: adFlag(f),
     labelDownloaded: typeof f.get("labeldownloaded") === "boolean" ? (f.get("labeldownloaded") as boolean) : null,
+    packetId: str(pick(f, ["packetid"])),
     breaching: anyText(f, /breach/i),
   };
   const image = imageUrl(pick(f, KEYS.image));

@@ -27,6 +27,8 @@ export interface OrderPatch {
   adOrder?: boolean;
   /** Meesho's label state on its Ready to Ship list: true when downloaded. Kept apart from orders (label_downloads). */
   labelDownloaded?: boolean | null;
+  /** Meesho's packet id, set once the parcel is scanned as packed in Meesho's panel. Moves the order to Packed. */
+  packetId?: string | null;
   breaching?: boolean;
   deliveryStatus?: string | null;
   returnType?: string | null;

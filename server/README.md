@@ -78,7 +78,7 @@ Open **/board** (or **Order board** in the admin tabs). It uses the same admin p
 - **Packed**: in the pickup pile. A repeat scan is refused and logged, so nothing is packed twice.
 - **Dispatched today**: the site says Shipped.
 
-A scan never skips a stage. A label downloaded on Meesho, or scanned, while stock was never confirmed goes to **Needs a check** with **Found stock** (moves it to Label) or **Cancel on site**. **Labels to print** lists only in-stock orders whose label is not downloaded yet. Cards are amber while the order is Pending on the site and green once accepted. The delivery partner chips count open orders per courier. Tap a card for its history and **Undo last step**. The older Orders and Packing tabs still work and read the same steps. Run `pnpm db:migrate:local` (or `:remote`) to add the tables; old packing marks are carried over.
+Meesho orders scanned as packed in Meesho's own panel get a packet id; the next sync moves them to Packed by itself (`savePackets` in `src/labels.ts`), and scanning the packet id finds the order. A scan never skips a stage. A label downloaded on Meesho, or scanned, while stock was never confirmed goes to **Needs a check** with **Found stock** (moves it to Label) or **Cancel on site**. **Labels to print** lists only in-stock orders whose label is not downloaded yet. Cards are amber while the order is Pending on the site and green once accepted. The delivery partner chips count open orders per courier. Tap a card for its history and **Undo last step**. The older Orders and Packing tabs still work and read the same steps. Run `pnpm db:migrate:local` (or `:remote`) to add the tables; old packing marks are carried over.
 
 ## Packing marks
 
