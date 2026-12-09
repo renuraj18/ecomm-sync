@@ -68,6 +68,18 @@ The server starts in **review mode**: it keeps orders but does not write to the 
 2. On the admin page, open **Activity** and check **Orders read from Meesho**: sub-order ids, SKUs, prices and statuses should match the panel.
 3. Turn on writing under **Google Sheet → Writing to the sheet**. The sheet is then written every 15 minutes and after each extension sync.
 
+## Order board (phones and desktop)
+
+Open **/board** (or **Order board** in the admin tabs). It uses the same admin password and is built for phones: Orders, Scan and To do along the bottom. Every open order is in one stage, kept in `order_steps` with each step logged in `order_events` (`src/marks.ts`, `src/board.ts`, migration `0027_order_board.sql`):
+
+- **New**: every order starts here. Press **In stock** or **No stock** (No stock puts it **On hold** until **Back in stock**).
+- **Stock**: print the label (see **Labels to print**), then scan it at the **Label desk** (first scan).
+- **Label**: pack it and scan the label again at the **Packing table** (second scan).
+- **Packed**: in the pickup pile. A repeat scan is refused and logged, so nothing is packed twice.
+- **Dispatched today**: the site says Shipped.
+
+A scan never skips a stage. A label downloaded on Meesho, or scanned, while stock was never confirmed goes to **Needs a check** with **Found stock** (moves it to Label) or **Cancel on site**. **Labels to print** lists only in-stock orders whose label is not downloaded yet. Cards are amber while the order is Pending on the site and green once accepted. The delivery partner chips count open orders per courier. Tap a card for its history and **Undo last step**. The older Orders and Packing tabs still work and read the same steps. Run `pnpm db:migrate:local` (or `:remote`) to add the tables; old packing marks are carried over.
+
 ## Packing marks
 
 On the Orders tab, open orders have **Packing done** and **No stock** buttons (`src/marks.ts`). The tab shows one stage at a time: To pack, Ready for pickup (packing done, whatever the seller site says, until the site moves the order on), Overdue, Today pickup (ready on the seller site, due today or overdue), New today, Cancelled (today's orders that are cancelled) and All. Each order tile on the Overview shows how many of its orders are packed. Orders are listed by the date and time they were placed, newest first. Scanning a label into the search box (or **Scan with camera**) shows that order's status without marking anything. Orders cancelled after they were packed are listed in red on Ready for pickup until **Removed from pile** is pressed. The marks stay in this app: nothing changes on the seller site or in the sheet. Run `pnpm db:migrate:local` (or `:remote`) to add their table.

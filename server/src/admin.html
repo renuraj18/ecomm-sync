@@ -39,6 +39,10 @@
   nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
   nav p { display: none; }
   nav button { display: flex; align-items: center; gap: 10px; flex: none; }
+  /* The order board is its own page (phone friendly), linked from the tabs. */
+  nav a.navlink { display: flex; align-items: center; gap: 10px; flex: none; padding: 10px 12px; color: var(--fg); font-weight: 600; text-decoration: none; white-space: nowrap; border-radius: 8px; }
+  nav a.navlink svg { color: light-dark(#e17100, #ffa94d); }
+  @media (min-width: 900px) { nav a.navlink { border-left: 3px solid transparent; padding: 8px 10px; } nav a.navlink:hover { background: var(--code); } }
   nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   main { padding-block: 20px 48px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; width: 100%; }
   section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
@@ -425,6 +429,7 @@
         <button role="tab" data-tab="overview" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>Overview</button>
         <button role="tab" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Orders</button>
         <button role="tab" data-tab="returns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a6 6 0 0 1 6 6v2"/></svg>Returns</button>
+        <a class="navlink" href="/board"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg>Order board</a>
         <button role="tab" data-tab="packing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>Packing</button>
         <p role="presentation">Insights</p>
         <button role="tab" data-tab="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>Reports</button>
@@ -580,6 +585,7 @@
       <section class="card">
         <h2>Scan the packing slip after packing</h2>
         <p class="hint">Use the camera or a barcode scanner, or type the tracking number and press Enter. The order is marked packing done and moves to Ready for pickup, unless it is cancelled or already gone. Nothing changes on the seller site.</p>
+        <p class="hint"><b>New:</b> the <a href="/board#scan">Order board</a> has a phone scan station with a Label desk (first scan) and a Packing table (second scan), so nothing is packed twice.</p>
         <form id="scan-form" class="row">
           <label>Label barcode <input id="scan-code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
           <button class="btn" type="submit">Mark packed</button>
@@ -1890,8 +1896,10 @@
   $("#returns-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadReturnsTab); });
 
   /* The Packing tab: a barcode scanner types the code and presses Enter, or the camera reads it. */
+  // The Packing tab is the packing table (the second scan). The Order board also has the label desk.
   var OUTCOMES = {
-    packed: ["Packed \u2014 ready for pickup", "ok"], already: ["Already packed \u2014 do not pack again", "bad"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
+    done: ["Packed \u2014 ready for pickup", "ok"], already: ["Already packed \u2014 do not pack again", "bad"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
+    nostock: ["Stock not checked \u2014 do not pack", "bad"], onhold: ["No stock \u2014 do not pack", "bad"], nolabel: ["Label not scanned at the label desk \u2014 scan it there first", "bad"],
     closed: ["Not waiting to ship", "bad"], unknown: ["Label not found", "bad"], choose: ["Scan the tracking barcode", "warn"]
   };
   var audio;
@@ -1903,7 +1911,7 @@
       tone.connect(gain); gain.connect(audio.destination); tone.start(); tone.stop(audio.currentTime + (kind === "ok" ? 0.12 : 0.5));
     } catch (e) {}
   }
-  function showCounts(c) { $("#scan-counts").textContent = c.toPack + " to pack \u00b7 " + c.packed + " ready for pickup \u00b7 " + c.nostock + " no stock, of " + c.total; }
+  function showCounts(c) { $("#scan-counts").textContent = c.label + " to pack \u00b7 " + c.pack + " packed \u00b7 " + c.stock + " waiting for a label scan \u00b7 " + (c["new"] + c.hold) + " stock not confirmed, of " + c.total; }
   function fullPhoto(url, name) {
     if (!url) return el("div", { class: "sub", text: "No photo yet" });
     var img = el("img", { alt: name, referrerpolicy: "no-referrer" });
@@ -1958,16 +1966,16 @@
     box.className = "scanresult " + o[1]; box.hidden = false;
     box.replaceChildren.apply(box, [el("h3", { text: o[0] }), help ? el("div", { text: help }) : null].concat(r.orders.map(function (x) {
       // The scan has just packed the lines it marked, so they count as packed here.
-      var packed = x.mark === "packed" || r.marked.some(function (m) { return m.firm === x.firm && m.subOrderId === x.sub_order_id; });
-      return orderDetails(x, r.outcome === "already" ? "packed " + when(x.marked_at) : null, packed);
+      x.mark = x.stage === "pack" ? "packed" : x.stock === "in" ? "instock" : x.stock === "none" ? "nostock" : null;
+      return orderDetails(x, r.outcome === "already" ? "packed " + when(x.packed_at) : null, x.stage === "pack");
     })).filter(Boolean));
     var first = r.orders[0], tb = $("#scan-log tbody");
     var line = el("tr", null, [el("td", { class: "nowrap", text: when(new Date().toISOString()) }),
       el("td", { text: first ? [first.sku, first.size ? sizeChart(first.size) : null].filter(Boolean).join(" \u00b7 ") + (r.orders.length > 1 ? " + " + (r.orders.length - 1) + " more" : "") : r.code }),
       el("td", { text: first ? first.firm : "\u2014" }), el("td", null, [pill(o[0], o[1])]),
-      el("td", null, [r.marked.length ? el("button", { class: "btn secondary small", type: "button", text: "Undo", onclick: function (ev) {
+      el("td", null, [r.moved.length ? el("button", { class: "btn secondary small", type: "button", text: "Undo", onclick: function (ev) {
         act(ev.target, async function () {
-          for (var m of r.marked) await api("PUT", "/orders/mark", { firm: m.firm, subOrderId: m.subOrderId, mark: m.before });
+          for (var m of r.moved) await api("POST", "/orders/undo", { firm: m.firm, subOrderId: m.subOrderId });
           line.remove(); box.hidden = true; showCounts((await api("GET", "/packing")).counts); toast("Scan undone."); readyToScan();
         });
       } }) : null])]);
@@ -1979,7 +1987,7 @@
   function scan(code) {
     scans = scans.then(function () {
       return act(null, async function () {
-        try { showScan(await api("POST", "/packing/scan", { code: code })); }
+        try { showScan(await api("POST", "/packing/scan", { code: code, step: "pack" })); }
         catch (e) { $("#scan-result").hidden = true; beep("bad"); throw new Error(code + " was not saved: " + e.message); }
       });
     });

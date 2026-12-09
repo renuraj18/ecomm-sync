@@ -174,9 +174,9 @@ export async function overviewSummary(db: D1Database, now = Date.now()) {
     listFirms(db),
     db
       .prepare(
-        `SELECT SUM(orders.order_date = ?1) AS today, SUM(orders.status = 'Cancelled') AS cancelled
-         FROM order_marks k CROSS JOIN orders ON orders.firm = k.firm AND orders.sub_order_id = k.sub_order_id
-         WHERE k.mark = 'packed'`,
+        `SELECT SUM(orders.order_date = ?1) AS today, SUM(orders.status = 'Cancelled' AND s.pulled_at IS NULL) AS cancelled
+         FROM order_steps s CROSS JOIN orders ON orders.firm = s.firm AND orders.sub_order_id = s.sub_order_id
+         WHERE s.packed_at IS NOT NULL`,
       )
       .bind(date)
       .first<{ today: number | null; cancelled: number | null }>(),
@@ -274,9 +274,9 @@ export async function ordersSummary(db: D1Database, now = Date.now()) {
     // Read from the marks, so the cancelled orders that were never packed are not gone through.
     db
       .prepare(
-        `SELECT orders.firm, platform, orders.sub_order_id, sku, product, size, qty, ${VALUE} AS value, courier, awb, order_date, ${TIME_OF_ORDER} AS order_time, k.marked_at, ${IMAGE_OF_ORDER} AS image
-         FROM order_marks k CROSS JOIN orders ON orders.firm = k.firm AND orders.sub_order_id = k.sub_order_id
-         WHERE k.mark = 'packed' AND orders.status = 'Cancelled' ORDER BY k.marked_at DESC LIMIT 100`,
+        `SELECT orders.firm, platform, orders.sub_order_id, sku, product, size, qty, ${VALUE} AS value, courier, awb, order_date, ${TIME_OF_ORDER} AS order_time, s.packed_at AS marked_at, ${IMAGE_OF_ORDER} AS image
+         FROM order_steps s CROSS JOIN orders ON orders.firm = s.firm AND orders.sub_order_id = s.sub_order_id
+         WHERE s.packed_at IS NOT NULL AND s.pulled_at IS NULL AND orders.status = 'Cancelled' ORDER BY s.packed_at DESC LIMIT 100`,
       )
       .all<Record<string, string | number | null>>(),
     // Cancelled in the last week, whatever their order date: the Cancelled tab lists these.

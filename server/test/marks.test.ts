@@ -1,9 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { judge, scanCandidates, sizeOf, sleeveOf, type Scanned } from "../src/marks.js";
+import { judge, scanCandidates, sizeOf, sleeveOf, stageOf, type Scanned } from "../src/marks.js";
 
 const line = (extra: Partial<Scanned> = {}): Scanned => ({
   firm: "A", platform: "Meesho", sub_order_id: "111111111111_1", sku: "K", product: null, size: null, qty: 1,
-  status: "Ready to Ship", awb: "VL0001", courier: null, dispatch_date: null, mark: null, marked_at: null, ...extra,
+  status: "Ready to Ship", awb: "VL0001", courier: null, dispatch_date: null, ...extra,
+});
+const inStock = { stock: "in" };
+const labelled = { stock: "in", label_at: "2026-12-09T04:10:00Z" };
+const packed = { ...labelled, packed_at: "2026-12-09T05:02:00Z" };
+
+describe("order stage", () => {
+  it("goes New, Stock, Label, Pack, with No stock on hold", () => {
+    expect(stageOf({ status: "Pending" })).toBe("new");
+    expect(stageOf({ status: "Pending", stock: "none" })).toBe("hold");
+    expect(stageOf({ status: "Ready to Ship", ...inStock })).toBe("stock");
+    expect(stageOf({ status: "Ready to Ship", ...labelled })).toBe("label");
+    expect(stageOf({ status: "Ready to Ship", ...packed })).toBe("pack");
+  });
+
+  it("puts cancelled and shipped orders out of the workflow", () => {
+    expect(stageOf({ status: "Cancelled", ...packed })).toBe("cancelled");
+    expect(stageOf({ status: "Shipped", ...packed })).toBe("dispatched");
+    expect(stageOf({ status: "Delivered", ...packed })).toBe("closed");
+  });
 });
 
 describe("scanning a label", () => {
@@ -13,19 +32,32 @@ describe("scanning a label", () => {
     expect(scanCandidates("12")).toEqual([]);
   });
 
-  it("marks only open orders that are not packed yet", () => {
-    expect(judge([], true).outcome).toBe("unknown");
-    expect(judge([line()], true)).toMatchObject({ outcome: "packed", mark: [{ awb: "VL0001" }] });
-    expect(judge([line({ mark: "packed" })], true)).toMatchObject({ outcome: "already", mark: [] });
-    expect(judge([line({ status: "Cancelled" })], true).outcome).toBe("cancelled");
-    expect(judge([line({ status: "Shipped" })], true).outcome).toBe("closed");
-    expect(judge([line(), line({ status: "Cancelled" })], true).mark).toHaveLength(1);
+  it("first scan moves Stock to Label, and only that", () => {
+    expect(judge([], true, "label").outcome).toBe("unknown");
+    expect(judge([line(inStock)], true, "label")).toMatchObject({ outcome: "done", move: [{ awb: "VL0001" }] });
+    expect(judge([line()], true, "label")).toMatchObject({ outcome: "nostock", move: [] });
+    expect(judge([line({ stock: "none" })], true, "label")).toMatchObject({ outcome: "onhold", move: [] });
+    expect(judge([line(labelled)], true, "label")).toMatchObject({ outcome: "already", move: [], repeat: [{ awb: "VL0001" }] });
+    expect(judge([line(packed)], true, "label").outcome).toBe("already");
+  });
+
+  it("second scan moves Label to Pack, never twice", () => {
+    expect(judge([line(labelled)], true, "pack")).toMatchObject({ outcome: "done", move: [{ awb: "VL0001" }] });
+    expect(judge([line(packed)], true, "pack")).toMatchObject({ outcome: "already", move: [], repeat: [{ awb: "VL0001" }] });
+    expect(judge([line(inStock)], true, "pack")).toMatchObject({ outcome: "nolabel", move: [] });
+    expect(judge([line()], true, "pack")).toMatchObject({ outcome: "nostock", move: [] });
+  });
+
+  it("never moves cancelled or shipped orders", () => {
+    expect(judge([line({ status: "Cancelled", ...labelled })], true, "pack").outcome).toBe("cancelled");
+    expect(judge([line({ status: "Shipped", ...labelled })], true, "pack").outcome).toBe("closed");
+    expect(judge([line(labelled), line({ status: "Cancelled", ...labelled })], true, "pack").move).toHaveLength(1);
   });
 
   it("asks for the tracking barcode when an order number covers two parcels", () => {
-    const two = [line(), line({ sub_order_id: "111111111111_2", awb: "VL0002" })];
-    expect(judge(two, false)).toMatchObject({ outcome: "choose", mark: [] });
-    expect(judge(two, true).mark).toHaveLength(2);
+    const two = [line(labelled), line({ ...labelled, sub_order_id: "111111111111_2", awb: "VL0002" })];
+    expect(judge(two, false, "pack")).toMatchObject({ outcome: "choose", move: [] });
+    expect(judge(two, true, "pack").move).toHaveLength(2);
   });
 });
 

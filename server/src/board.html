@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#16181d">
+<title>Order board · Ecomm Sync</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --fg: #16181d; --muted: #454b57; --soft: #5b6270; --line: #e3e4e8; --line2: #d6d8de; --lane: #eeeff1;
+    --ink: #16181d; --ink-fg: #ffffff;
+    --amber-bg: #fef3c7; --amber: #d97706; --amber-pill: #fde68a; --amber-fg: #78350f;
+    --green-bg: #f0fdf4; --green: #16a34a; --green-pill: #bbf7d0; --green-fg: #14532d; --go: #15803d;
+    --red-bg: #fef2f2; --red: #b91c1c; --red-pill: #fecaca; --red-fg: #7f1d1d; --red-soft: #fee2e2;
+    --orange-bg: #ffedd5; --orange: #c2410c; --blue-bg: #e8edfd; --blue: #2b45b0;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif; -webkit-tap-highlight-color: transparent; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: #3b5bdb; }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Login */
+  #login { max-width: 420px; margin: 12vh auto; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; display: grid; gap: 12px; }
+  #login h1 { margin: 0; font-size: 22px; }
+  #login input { height: 48px; border: 1px solid var(--line2); border-radius: 10px; padding: 0 12px; width: 100%; }
+
+  /* Frame: phone first. The nav is a bar at the bottom; on wide screens it moves to the top. */
+  #app { min-height: 100vh; display: flex; flex-direction: column; }
+  header.top { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
+  header.top h1 { margin: 0; font-size: 20px; line-height: 1.2; }
+  header.top .sub { font-size: 12.5px; color: var(--soft); }
+  header.top .grow { flex: 1; min-width: 0; }
+  .iconbtn { width: 44px; height: 44px; flex: none; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--fg); }
+  .iconbtn svg, nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  main { flex: 1; padding: 12px 12px calc(96px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 1640px; margin: 0 auto; }
+  nav.views { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--panel); border-top: 1px solid var(--line); height: calc(68px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+  nav.views button { position: relative; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #7a808c; font-size: 12.5px; font-weight: 600; }
+  nav.views button[aria-current="page"] { color: var(--ink); font-weight: 800; }
+  nav.views .badge { position: absolute; top: 8px; left: calc(50% + 6px); font-size: 11px; font-weight: 800; background: var(--red); color: #fff; border-radius: 999px; padding: 1px 6px; }
+  @media (max-width: 899.98px) { .desk-only { display: none !important; } }
+
+  /* Search */
+  .search { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; padding: 0 4px 0 12px; height: 50px; }
+  .search input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; font-size: 16px; height: 100%; }
+  .search .iconbtn { width: 42px; height: 42px; border: 0; background: var(--lane); }
+  .search .iconbtn.on { background: var(--ink); color: var(--ink-fg); }
+  video.cam { width: 100%; max-height: 260px; object-fit: cover; border-radius: 14px; background: #1f2329; display: block; }
+
+  /* Chips */
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips .label { flex: none; align-self: center; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .chip b { font-weight: 800; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: var(--lane); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+  .chip small { font-size: 12px; opacity: .8; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
+  .chip[aria-pressed="true"] b { background: #fff; color: var(--ink); }
+  .chip.alert b { background: var(--red); color: #fff; }
+
+  /* Order cards */
+  .cards { display: flex; flex-direction: column; gap: 10px; }
+  .card { border-radius: 12px; border: 1.5px solid var(--line); background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .card.pending { background: var(--amber-bg); border-color: var(--amber); }
+  .card.accepted { background: var(--green-bg); border-color: var(--green); }
+  .card.cancelled, .card.check { background: var(--red-bg); border-color: var(--red); }
+  .card { position: relative; }
+  /* Cancelled: a red X in the top right corner that pulses, so the parcel is not missed. */
+  .xbadge { position: absolute; top: -10px; right: -10px; z-index: 1; width: 30px; height: 30px; border-radius: 50%; background: var(--red); color: #fff; font-size: 16px; font-weight: 800; line-height: 30px; text-align: center; box-shadow: 0 0 0 3px #fff; pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .xbadge { animation: xpulse 1.4s ease-in-out infinite; }
+    .xbadge::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--red); animation: xring 1.4s ease-out infinite; }
+  }
+  @keyframes xpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+  @keyframes xring { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(1.9); opacity: 0; } }
+  .lane, .cards, .grid { overflow: visible; }
+  .card .top { display: flex; gap: 10px; align-items: flex-start; }
+  .card .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; text-align: left; background: none; border: 0; padding: 0; }
+  .card .sku { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+  .card .where { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .size { width: 52px; height: 52px; border-radius: 10px; background: #fff; border: 1px solid var(--line); flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; overflow: hidden; position: relative; }
+  .size b { font-size: 16px; font-weight: 800; }
+  .size i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .size img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .size img + span { position: absolute; right: 0; bottom: 0; background: rgba(22,24,29,.85); color: #fff; font-size: 11px; font-weight: 800; padding: 1px 5px; border-top-left-radius: 6px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--lane); color: var(--fg); }
+  .pill.pending { background: var(--amber-pill); color: var(--amber-fg); }
+  .pill.accepted { background: var(--green-pill); color: var(--green-fg); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.warn { background: var(--orange-bg); color: var(--orange); }
+  .pill.info { background: var(--blue-bg); color: var(--blue); }
+  .note { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .note.bad { color: var(--red); }
+  .note.ok { color: var(--go); }
+  .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .acts.one { grid-template-columns: 1fr; }
+  .btn { min-height: 48px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); font-weight: 700; font-size: 15px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: var(--fg); text-align: center; }
+  .btn.go { background: var(--go); border-color: var(--go); color: #fff; }
+  .btn.stop { background: #fff; border-color: var(--red); color: var(--red); }
+  .btn.ink { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.small { min-height: 40px; font-size: 13.5px; padding: 0 12px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .pick { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+  .pick input { width: 22px; height: 22px; }
+  .empty { color: var(--soft); font-size: 14px; padding: 8px 4px; }
+  .more { align-self: center; }
+
+  /* Boxes: needs a check, labels to print, pull from pile */
+  .box { background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .box.red { background: var(--red-bg); border: 2px solid var(--red); }
+  .box h2 { margin: 0; font-size: 17px; }
+  .box.red h2, .box.red > p { color: var(--red-fg); }
+  .box > p, .box .head p { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .box .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; }
+  .printrow { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; }
+  .printrow .s { font-weight: 800; width: 40px; flex: none; }
+  .printrow .t { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+  .printrow .t span { color: var(--soft); font-size: 12.5px; }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .group h3 { margin: 6px 0 0; font-size: 14px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+
+  /* Board columns (wide screens only) */
+  .board { display: none; }
+  .lane { background: var(--lane); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; border: 2px dashed transparent; min-height: 200px; }
+  .lane.over { border-color: var(--ink); background: #e2e4e8; }
+  .card[draggable="true"] { cursor: grab; }
+  .card.dragging { opacity: .45; }
+  .moveto { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .moveto span { font-size: 13.5px; font-weight: 700; margin-right: 2px; }
+  .lane .lh { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0; }
+  .lane .lh h2 { margin: 0; font-size: 16px; }
+  .lane .lh b { font-size: 14px; background: #fff; border-radius: 999px; padding: 2px 10px; }
+  .lane > p { margin: 0 4px; font-size: 12.5px; color: var(--soft); }
+  .btn.dashed { border-style: dashed; background: transparent; }
+
+  /* Scan */
+  .desks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .desks button { min-height: 54px; padding: 4px 6px; line-height: 1.2; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--panel); font-size: 15px; font-weight: 800; }
+  .result.info { background: var(--blue-bg); border-color: var(--blue); }
+  .result.info .title { color: var(--blue); }
+  .desks button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .viewfinder { position: relative; border-radius: 16px; background: #1f2329; min-height: 220px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .viewfinder video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .viewfinder .frame { position: absolute; inset: 40px 48px; border: 3px solid rgba(255,255,255,.85); border-radius: 12px; pointer-events: none; }
+  .viewfinder .line { position: absolute; left: 48px; right: 48px; top: 50%; height: 2px; background: #ef4444; pointer-events: none; }
+  .viewfinder .hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 13px; color: #e5e7eb; pointer-events: none; }
+  .viewfinder .start { position: relative; z-index: 1; }
+  .result { border-radius: 16px; border: 3px solid var(--line2); background: var(--panel); padding: 14px; display: flex; gap: 14px; align-items: center; }
+  .result.ok { background: #dcfce7; border-color: var(--go); }
+  .result.bad { background: var(--red-soft); border-color: var(--red); }
+  .result.warn { background: var(--amber-bg); border-color: var(--amber); }
+  .result .big { width: 88px; height: 88px; border-radius: 12px; background: #fff; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .result .big b { font-size: 32px; font-weight: 800; line-height: 1; }
+  .result .big i { font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .result .txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .result .title { font-size: 19px; font-weight: 800; line-height: 1.2; }
+  .result.ok .title { color: var(--green-fg); }
+  .result.bad .title { color: var(--red-fg); }
+  .result .line2 { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .result .line3 { font-size: 12.5px; color: var(--muted); }
+  .typed { display: flex; gap: 8px; }
+  .typed input { flex: 1; min-width: 0; height: 48px; border: 1px solid var(--line2); border-radius: 10px; padding: 0 12px; font-size: 16px; text-transform: uppercase; }
+  .tally { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; color: var(--muted); flex-wrap: wrap; }
+  .log { display: flex; flex-direction: column; gap: 6px; }
+  .log div { display: flex; gap: 10px; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+  .log div.bad { border-color: var(--red); }
+  .log time { color: var(--soft); flex: none; }
+
+  /* Order sheet */
+  dialog { border: 0; border-radius: 18px 18px 0 0; padding: 0; width: 100%; max-width: 560px; margin: auto auto 0; max-height: 90vh; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .sheet { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .sheet .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .sheet h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .stagebar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .stagebar span { font-size: 11.5px; font-weight: 700; text-align: center; padding-top: 8px; border-top: 5px solid var(--line); color: var(--soft); }
+  .stagebar span.done { border-color: var(--go); color: var(--fg); }
+  .stagebar span.now { border-color: var(--ink); color: var(--fg); }
+  .packas { display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 10px; align-items: stretch; }
+  .packas .photo { border-radius: 14px; background: var(--lane); overflow: hidden; min-height: 200px; display: flex; align-items: center; justify-content: center; color: var(--soft); font-size: 13px; }
+  .packas .photo img { width: 100%; height: 100%; max-height: 360px; object-fit: contain; display: block; background: #fff; }
+  .packas .facts { display: flex; flex-direction: column; gap: 8px; }
+  .packas .bigsize { border-radius: 14px; border: 3px solid var(--ink); background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 4px; }
+  .packas .bigsize b { font-size: 40px; font-weight: 800; line-height: 1; }
+  .packas .bigsize i { font-style: normal; font-size: 14px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+  .packas .sleeve { border-radius: 12px; padding: 10px 6px; text-align: center; font-size: 15px; font-weight: 800; background: var(--blue-bg); color: var(--blue); }
+  .packas .sleeve.half { background: var(--orange-bg); color: var(--orange); }
+  .packas .qty { border-radius: 12px; padding: 8px 6px; text-align: center; font-size: 15px; font-weight: 800; background: var(--red-soft); color: var(--red); }
+  .history { display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--line); margin-left: 6px; }
+  .history div { position: relative; padding: 4px 0 10px 14px; font-size: 13.5px; }
+  .history div::before { content: ""; position: absolute; left: -6px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+  .history div.bad::before { background: var(--red); }
+  .history time { display: block; color: var(--soft); font-size: 12px; }
+
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 20; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100% - 24px); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .toast.bad { background: var(--red); }
+
+  @media (min-width: 900px) {
+    main { padding: 20px 24px 40px; gap: 16px; }
+    header.top { padding: 14px 24px; }
+    header.top h1 { font-size: 26px; }
+    nav.views { position: static; height: auto; display: flex; gap: 6px; border: 0; background: none; padding: 0; }
+    nav.views button { flex-direction: row; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); color: var(--fg); font-size: 14px; }
+    nav.views button[aria-current="page"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+    nav.views .badge { position: static; }
+    .phone-only { display: none !important; }
+    .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    .board .lane .card .btn { min-height: 40px; font-size: 13.5px; }
+    .search { max-width: 520px; }
+    #orders-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    #orders-tools .search { flex: 1; }
+    .chips { flex-wrap: wrap; overflow: visible; }
+    #view-scan, #view-todo { max-width: 760px; width: 100%; margin: 0 auto; }
+    dialog { border-radius: 18px; margin: auto; }
+    .toast { bottom: 24px; }
+  }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>Order board</h1>
+  <p style="margin:0;color:var(--muted)">Enter the admin password.</p>
+  <input id="login-token" type="password" autocomplete="current-password" aria-label="Admin password" required>
+  <button class="btn ink" type="submit">Open</button>
+</form>
+
+<div id="app" hidden>
+  <header class="top">
+    <a class="iconbtn" href="/admin" aria-label="Back to admin" title="Back to admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div class="grow">
+      <h1 id="title">Orders</h1>
+      <div class="sub" id="subtitle">Loading…</div>
+    </div>
+    <nav class="views" aria-label="Screens">
+      <button type="button" data-view="orders" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Orders</button>
+      <button type="button" data-view="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Scan</button>
+      <button type="button" data-view="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg>To do<span class="badge" id="todo-badge" hidden></span></button>
+    </nav>
+    <button class="iconbtn" type="button" id="refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button>
+  </header>
+
+  <main>
+    <!-- Orders: a board on wide screens, one stage at a time on a phone. -->
+    <section id="view-orders" data-view-panel="orders">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div id="orders-tools">
+          <label class="search"><span class="sr">Search orders</span>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#5b6270" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input id="search" type="search" placeholder="Search or scan order ID, SKU, tracking no." autocomplete="off" spellcheck="false">
+            <button class="iconbtn" type="button" id="search-cam" aria-label="Scan a label to find its order" title="Scan a label to find its order"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </label>
+          <button class="btn desk-only" type="button" id="labels-toggle" aria-expanded="true">Labels to print <span class="pill" id="labels-count">0</span></button>
+          <button class="btn ink desk-only" type="button" data-go="scan">Open scan station</button>
+        </div>
+        <video id="search-video" class="cam" muted playsinline hidden></video>
+        <div class="chips phone-only" id="stage-chips" role="group" aria-label="Stage"></div>
+        <div class="chips" id="filter-chips" role="group" aria-label="Show"></div>
+        <div class="chips" id="firm-chips" role="group" aria-label="Firm"></div>
+        <div class="chips" id="partner-chips" role="group" aria-label="Delivery partner"></div>
+        <p class="empty" id="search-note" hidden></p>
+        <div class="desk-only" id="desk-boxes" style="display:flex;flex-direction:column;gap:12px"></div>
+        <div class="board" id="board"></div>
+        <div class="cards phone-only" id="phone-list"></div>
+      </div>
+    </section>
+
+    <!-- Scan station: Label desk (1st scan) and Packing table (2nd scan). -->
+    <section id="view-scan" data-view-panel="scan" hidden>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="desks" role="group" aria-label="Where you are scanning">
+          <button type="button" data-desk="find" aria-pressed="true">Find order</button>
+          <button type="button" data-desk="label" aria-pressed="false">1 · Label desk</button>
+          <button type="button" data-desk="pack" aria-pressed="false">2 · Packing table</button>
+        </div>
+        <div class="viewfinder">
+          <video id="scan-video" muted playsinline hidden></video>
+          <div class="frame" aria-hidden="true"></div><div class="line" aria-hidden="true"></div>
+          <button class="btn ink start" type="button" id="scan-cam">Start camera</button>
+          <span class="hint" id="desk-hint"></span>
+        </div>
+        <div id="scan-result" class="result" role="status" aria-live="assertive" hidden></div>
+        <div class="tally"><span id="tally"></span><button type="button" class="btn small" id="type-toggle" style="min-height:36px">Type tracking no. instead</button></div>
+        <form class="typed" id="typed" hidden>
+          <input id="typed-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Tracking or order number" aria-label="Tracking or order number">
+          <button class="btn ink" type="submit">Scan</button>
+        </form>
+        <h2 style="margin:6px 0 0;font-size:16px">Scanned on this phone</h2>
+        <div class="log" id="scan-log"><p class="empty">Nothing scanned yet.</p></div>
+      </div>
+    </section>
+
+    <!-- To do: fix the checks, take cancelled parcels out, then print only in-stock labels. -->
+    <section id="view-todo" data-view-panel="todo" hidden>
+      <div style="display:flex;flex-direction:column;gap:12px" id="todo"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="sheet"><div class="sheet" id="sheet-body"></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "sds-admin-token";
+  var token = null;
+  try { token = sessionStorage.getItem(KEY); } catch (e) {}
+  var data = null;
+  var view = { name: "orders", stage: "new", filter: "all", firm: "", partner: "", labels: true, picking: false, picked: new Set(), showAll: {} };
+  // The scan station opens on Find order, which only looks orders up; staff pick a desk to move orders.
+  var desk = "find";
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $all(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function el(tag, props, kids) {
+    var n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (v == null || v === false) return;
+      if (k === "text") n.textContent = v;
+      else if (k === "class") n.className = v;
+      else if (k.indexOf("on") === 0) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? "" : v);
+    });
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.append(c); });
+    return n;
+  }
+
+  /* ---------- server ---------- */
+  async function api(method, path, body) {
+    var res = await fetch("/admin/api" + path, {
+      method: method,
+      headers: Object.assign({ authorization: "Bearer " + token }, body ? { "content-type": "application/json" } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    var out = await res.json().catch(function () { return {}; });
+    if (res.status === 401) { lock(); throw new Error(out.error || "Wrong admin password."); }
+    if (!res.ok) throw new Error(out.error || "Request failed (" + res.status + ").");
+    return out;
+  }
+  var toastTimer = null;
+  function toast(text, bad) {
+    var t = $("#toast"); t.textContent = text; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, bad ? 5000 : 2500);
+  }
+  async function act(button, fn) {
+    if (button) button.disabled = true;
+    try { await fn(); } catch (e) { toast(e.message, true); } finally { if (button) button.disabled = false; }
+  }
+  function lock() {
+    token = null; try { sessionStorage.removeItem(KEY); } catch (e) {}
+    $("#app").hidden = true; $("#login").hidden = false; $("#login-token").focus();
+  }
+  $("#login").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    token = $("#login-token").value.trim();
+    try { sessionStorage.setItem(KEY, token); } catch (e) {}
+    start();
+  });
+
+  /* ---------- words and links ---------- */
+  var STAGES = [
+    ["new", "New", "Check the shelf. Accept pending orders on the site."],
+    ["stock", "Stock", "Print the label, then scan it once at the label desk."],
+    ["label", "Label", "Pack it and scan the label again at the packing table."],
+    ["pack", "Packed", "In the pickup pile, by courier."],
+    ["dispatched", "Dispatched today", "Handed to the courier."]
+  ];
+  var STAGE_NAME = { "new": "New", stock: "Stock", label: "Label", pack: "Packed", hold: "On hold", dispatched: "Dispatched", cancelled: "Cancelled", closed: "Closed" };
+  var SIZE_CHART = { S: "36", M: "38", L: "40", XL: "42", XXL: "44", XXXL: "46" };
+  var MEESHO_LIST = { "Pending": "orders/pending", "Ready to Ship": "orders/ready-to-ship", "Shipped": "orders/shipped", "Cancelled": "orders/cancelled" };
+
+  function time(iso) { return iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }) : ""; }
+  function dayTime(iso) {
+    if (!iso) return "";
+    var d = new Date(iso), today = new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+    return d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }) === today ? time(iso)
+      : d.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  function dayMonth(s) { return s ? s.slice(0, 6).replace("-", " ") : ""; }
+  function sizeText(o) { return o.size ? (/free/i.test(o.size) ? "Free" : o.size) : "—"; }
+  function sizeCm(o) { return SIZE_CHART[String(o.size || "").toUpperCase()] || ""; }
+  function sized(url, px) {
+    var base = url.split("?")[0];
+    if (url.indexOf("//images.meesho.com/") > 0) return base + "?width=" + px;
+    if (url.indexOf("//img.fkcdn.com/image/") > 0) return url.replace(/\/image\/(?!\d+\/\d+\/)/, "/image/" + px + "/" + px + "/");
+    if (url.indexOf("//m.media-amazon.com/") > 0) return base.replace(/(\._[^/]*_)?(\.\w+)$/, "._SL" + px + "_$2");
+    return url;
+  }
+  function sellerPage(o, status) {
+    status = status || o.status;
+    if (o.platform === "Amazon") {
+      var id = /\d{3}-\d{7}-\d{7}/.exec(o.sub_order_id || "");
+      return "https://sellercentral.amazon.in/" + (id ? "orders-v3/order/" + id[0] : "orders-v3");
+    }
+    if (o.platform === "Flipkart") return "https://seller.flipkart.com/index.html#dashboard/active-orders";
+    var firm = data && data.firms.find(function (f) { return f.name === o.firm; });
+    if (!firm || !firm.storeId) return "https://supplier.meesho.com/";
+    return "https://supplier.meesho.com/panel/v3/new/fulfillment/" + encodeURIComponent(firm.storeId) + "/" + (MEESHO_LIST[status] || "orders/ready-to-ship");
+  }
+  function copy(text) {
+    if (navigator.clipboard) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
+    return Promise.resolve(false);
+  }
+  function where(o, extra) { return [o.partner, o.firm, o.platform].concat(extra || []).filter(Boolean).join(" · "); }
+
+  /* ---------- order card ---------- */
+  function sizeBox(o) {
+    var kids = [];
+    if (o.image) {
+      var img = el("img", { alt: "", loading: "lazy", referrerpolicy: "no-referrer", src: sized(o.image, 128) });
+      img.onerror = function () { img.remove(); box.classList.remove("photo"); box.replaceChildren(el("b", { text: sizeText(o) }), el("i", { text: sizeCm(o) })); };
+      kids = [img, el("span", { text: sizeText(o) })];
+    } else kids = [el("b", { text: sizeText(o) }), sizeCm(o) ? el("i", { text: sizeCm(o) }) : null];
+    var box = el("div", { class: "size" }, kids);
+    return box;
+  }
+  function sitePill(o) {
+    if (o.pull) return el("span", { class: "pill bad", text: "Cancelled after packing" });
+    if (o.status === "Pending") return el("span", { class: "pill pending", text: "Pending on site" });
+    if (o.status === "Ready to Ship") return el("span", { class: "pill accepted", text: "Accepted" });
+    if (o.status === "Shipped") return el("span", { class: "pill info", text: "Shipped" });
+    return el("span", { class: "pill", text: o.status });
+  }
+  function duePill(o) {
+    if (o.urgency === "overdue") return el("span", { class: "pill bad", text: "Overdue" });
+    if (o.urgency === "today") return el("span", { class: "pill warn", text: "Due today" });
+    if (o.urgency === "check") return el("span", { class: "pill warn", text: "Check on Flipkart" });
+    if (o.dispatch_date && o.urgency) return el("span", { class: "pill", text: "Due " + dayMonth(o.dispatch_date) });
+    return null;
+  }
+  function cardClass(o) {
+    if (o.pull) return "card cancelled";
+    if (o.check) return "card check";
+    if (o.status === "Pending") return "card pending";
+    if (o.status === "Ready to Ship") return "card accepted";
+    return "card";
+  }
+  function noteOf(o) {
+    if (o.pull) return el("span", { class: "note bad", text: "Pull this parcel from the pile. It was packed " + dayTime(o.packed_at) + "." });
+    if (o.check) return el("span", { class: "note bad", text: o.check });
+    var n = null;
+    if (o.stage === "stock") n = o.platform === "Meesho" && o.label_downloaded === 0 ? ["Label not downloaded on Meesho", "bad"] : ["In stock " + dayTime(o.stock_at), ""];
+    if (o.stage === "hold") n = ["No stock since " + dayTime(o.stock_at), "bad"];
+    if (o.stage === "label") n = ["Label scanned " + dayTime(o.label_at), ""];
+    if (o.stage === "pack") n = ["Packed " + dayTime(o.packed_at) + (o.repeats ? " · scanned again " + o.repeats + "×" : ""), "ok"];
+    if (o.stage === "dispatched") n = ["Picked up " + dayTime(o.shipped_at), ""];
+    return n ? el("span", { class: "note " + n[1], text: n[0] }) : null;
+  }
+  function key(o) { return o.firm + "\n" + o.sub_order_id; }
+
+  function setStock(o, stock, button) {
+    return act(button, async function () {
+      await api("PUT", "/orders/stock", { firm: o.firm, subOrderId: o.sub_order_id, stock: stock });
+      toast(stock === "in" ? "In stock. Print its label next." : "No stock. Put on hold.");
+      await load();
+    });
+  }
+  function actions(o) {
+    if (o.pull) return el("div", { class: "acts one" }, [el("button", { class: "btn stop", type: "button", text: "Confirm removed from pile", onclick: function (ev) {
+      var b = ev.currentTarget;
+      act(b, async function () { await api("POST", "/orders/pulled", { firm: o.firm, subOrderId: o.sub_order_id }); toast("Taken off the list."); await load(); });
+    } })]);
+    if (o.check) return el("div", { class: "acts" }, [
+      el("button", { class: "btn go", type: "button", text: "Found stock", title: "Stock is here: the order moves to Label", onclick: function (ev) {
+        var b = ev.currentTarget;
+        act(b, async function () { await api("POST", "/orders/found", { firm: o.firm, subOrderId: o.sub_order_id }); toast("Moved to Label. Take it to the packing table."); await load(); });
+      } }),
+      el("a", { class: "btn stop", href: sellerPage(o), target: "_blank", rel: "noopener noreferrer", text: "Cancel on " + o.platform, onclick: function () { copy(o.sub_order_id); } })
+    ]);
+    if (o.stage === "new") {
+      if (view.picking) return el("label", { class: "pick" }, [el("input", { type: "checkbox", checked: view.picked.has(key(o)), onchange: function (ev) {
+        if (ev.target.checked) view.picked.add(key(o)); else view.picked.delete(key(o));
+        render();
+      } }), document.createTextNode("Pick")]);
+      return el("div", { class: "acts" }, [
+        el("button", { class: "btn go", type: "button", text: "In stock", onclick: function (ev) { setStock(o, "in", ev.currentTarget); } }),
+        el("button", { class: "btn stop", type: "button", text: "No stock", onclick: function (ev) { setStock(o, "none", ev.currentTarget); } })
+      ]);
+    }
+    if (o.stage === "hold") return el("div", { class: "acts one" }, [el("button", { class: "btn go", type: "button", text: "Back in stock", onclick: function (ev) { setStock(o, "in", ev.currentTarget); } })]);
+    if (o.stage === "stock" && o.toPrint) return el("div", { class: "acts one" }, [el("a", { class: "btn small", href: sellerPage(o, "Ready to Ship"), target: "_blank", rel: "noopener noreferrer", text: "Download label on " + o.platform, onclick: function () { copy(o.sub_order_id); } })]);
+    return null;
+  }
+  var OPEN_STAGES = ["new", "hold", "stock", "label", "pack"];
+  function canMove(o) { return OPEN_STAGES.indexOf(o.stage) >= 0 && !o.pull; }
+  async function moveTo(o, to) {
+    await api("POST", "/orders/move", { firm: o.firm, subOrderId: o.sub_order_id, to: to });
+    toast((o.sku || o.sub_order_id) + " moved to " + STAGE_NAME[to] + ".");
+    await load();
+  }
+  function card(o) {
+    var drag = canMove(o) && matchMedia("(min-width: 900px)").matches;
+    return el("article", { class: cardClass(o), draggable: drag ? "true" : null,
+      ondragstart: drag ? function (ev) { ev.dataTransfer.setData("text/plain", key(o)); ev.dataTransfer.effectAllowed = "move"; ev.currentTarget.classList.add("dragging"); } : null,
+      ondragend: drag ? function (ev) { ev.currentTarget.classList.remove("dragging"); } : null }, [
+      o.status === "Cancelled" ? el("span", { class: "xbadge", "aria-hidden": "true", text: "\u2715" }) : null,
+      o.status === "Cancelled" ? el("span", { class: "sr", text: "Cancelled order" }) : null,
+      el("div", { class: "top" }, [el("button", { type: "button", style: "border:0;padding:0;background:none", "aria-label": "Photo and size of order " + o.sub_order_id, onclick: function () { openSheet(o); } }, [sizeBox(o)]), el("button", { class: "who", type: "button", "aria-label": "Details of order " + o.sub_order_id, onclick: function () { openSheet(o); } }, [
+        el("span", { class: "sku", text: (o.sku || o.product || "No SKU") + (o.qty > 1 ? " × " + o.qty : "") }),
+        el("span", { class: "where", text: [o.sleeve, where(o)].filter(Boolean).join(" · ") }),
+        el("span", { class: "where", text: o.sub_order_id + (o.order_date ? " · ordered " + dayMonth(o.order_date) : "") })
+      ])]),
+      el("div", { class: "pills" }, [sitePill(o), duePill(o), o.stage === "hold" ? el("span", { class: "pill bad", text: "On hold" }) : null]),
+      noteOf(o),
+      actions(o)
+    ]);
+  }
+
+  /* ---------- filtering ---------- */
+  var FILTERS = [
+    ["all", "All"], ["overdue", "Overdue"], ["today", "Due today"], ["placed", "Placed today"],
+    ["Meesho", "Meesho"], ["Flipkart", "Flipkart"], ["Amazon", "Amazon"]
+  ];
+  function passes(o) {
+    var f = view.filter;
+    if (f === "overdue" && o.urgency !== "overdue") return false;
+    if (f === "today" && o.urgency !== "today") return false;
+    if (f === "placed" && o.order_date !== data.date) return false;
+    if (["Meesho", "Flipkart", "Amazon"].indexOf(f) >= 0 && o.platform !== f) return false;
+    if (view.firm && o.firm !== view.firm) return false;
+    if (view.partner && o.partner !== view.partner) return false;
+    var q = $("#search").value.trim().toLowerCase();
+    if (q && [o.sub_order_id, o.sku, o.awb, o.product, o.firm, o.partner].join(" ").toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }
+  function inStage(name) {
+    return data.orders.filter(function (o) {
+      if (name === "check") return o.check;
+      if (name === "pack") return o.stage === "pack" || o.pull;
+      // An order that needs a check is shown only there, not in New or On hold too.
+      return o.stage === name && !o.pull && !o.check;
+    }).filter(passes);
+  }
+  function byDue(list) {
+    var rank = { overdue: 0, today: 1, check: 2, soon: 3, ontime: 4 };
+    return list.slice().sort(function (a, b) { return (b.pull - a.pull) || ((rank[a.urgency] == null ? 9 : rank[a.urgency]) - (rank[b.urgency] == null ? 9 : rank[b.urgency])) || String(a.sku).localeCompare(String(b.sku)); });
+  }
+
+  /* ---------- render ---------- */
+  function chip(label, count, pressed, onclick, extra, alert) {
+    return el("button", { class: "chip" + (alert && count ? " alert" : ""), type: "button", "aria-pressed": String(pressed), onclick: onclick }, [
+      document.createTextNode(label), extra ? el("small", { text: extra }) : null, count == null ? null : el("b", { text: String(count) })
+    ]);
+  }
+  function renderChips() {
+    var phoneStages = [["new", "New"], ["stock", "Stock"], ["label", "Label"], ["pack", "Packed"], ["check", "Check"], ["hold", "On hold"], ["dispatched", "Dispatched"]];
+    $("#stage-chips").replaceChildren.apply($("#stage-chips"), phoneStages.map(function (s) {
+      return chip(s[1], inStage(s[0]).length, view.stage === s[0], function () { view.stage = s[0]; view.picking = false; render(); }, null, s[0] === "check" || s[0] === "hold");
+    }));
+    $("#filter-chips").replaceChildren.apply($("#filter-chips"), FILTERS.map(function (f) {
+      return chip(f[1], null, view.filter === f[0], function () { view.filter = f[0]; render(); });
+    }));
+    var total = data.partners.reduce(function (n, p) { return n + p.count; }, 0);
+    // Open orders per firm, with how many are packed.
+    var firms = {};
+    data.orders.forEach(function (o) {
+      if (["new", "stock", "label", "pack", "hold"].indexOf(o.stage) < 0) return;
+      var f = firms[o.firm] = firms[o.firm] || { name: o.firm, count: 0, packed: 0 };
+      f.count++; if (o.stage === "pack") f.packed++;
+    });
+    var firmList = Object.keys(firms).map(function (k) { return firms[k]; }).sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+    $("#firm-chips").hidden = firmList.length < 2 && !view.firm;
+    $("#firm-chips").replaceChildren.apply($("#firm-chips"), [el("span", { class: "label", text: "Firm" }), chip("All firms", total, !view.firm, function () { view.firm = ""; render(); })].concat(
+      firmList.map(function (f) {
+        return chip(f.name, f.count, view.firm === f.name, function () { view.firm = view.firm === f.name ? "" : f.name; render(); }, f.packed + " packed");
+      })));
+    // Partner counts follow the firm picked above.
+    var partners = data.partners;
+    if (view.firm) {
+      var by = {};
+      data.orders.forEach(function (o) {
+        if (o.firm !== view.firm || ["new", "stock", "label", "pack", "hold"].indexOf(o.stage) < 0) return;
+        var p = by[o.partner] = by[o.partner] || { name: o.partner, count: 0, packed: 0 };
+        p.count++; if (o.stage === "pack") p.packed++;
+      });
+      partners = data.partners.map(function (p) { return by[p.name]; }).filter(Boolean);
+    }
+    var shownTotal = partners.reduce(function (n, p) { return n + p.count; }, 0);
+    $("#partner-chips").replaceChildren.apply($("#partner-chips"), [el("span", { class: "label", text: "Delivery partner" }), chip("All partners", shownTotal, !view.partner, function () { view.partner = ""; render(); })].concat(
+      partners.map(function (p) {
+        return chip(p.name, p.count, view.partner === p.name, function () { view.partner = view.partner === p.name ? "" : p.name; render(); }, p.name === "Not assigned yet" ? "" : p.packed + " packed");
+      })));
+  }
+  var PAGE = 40;
+  function cardsOf(id, list, emptyText) {
+    var box = el("div", { class: "cards" });
+    var shown = view.showAll[id] ? list : list.slice(0, PAGE);
+    shown.forEach(function (o) { box.append(card(o)); });
+    if (!list.length) box.append(el("p", { class: "empty", text: emptyText }));
+    if (list.length > PAGE) box.append(el("button", { class: "btn small more", type: "button", text: view.showAll[id] ? "Show fewer" : "Show all " + list.length, onclick: function () { view.showAll[id] = !view.showAll[id]; render(); } }));
+    return box;
+  }
+  function pickBar() {
+    var n = view.picked.size;
+    if (!view.picking) return el("button", { class: "btn small dashed", type: "button", text: "Select several · mark all in stock", onclick: function () { view.picking = true; view.picked = new Set(); render(); } });
+    return el("div", { class: "acts" }, [
+      el("button", { class: "btn go small", type: "button", disabled: !n, text: "Mark " + n + " in stock", onclick: function (ev) {
+        var b = ev.currentTarget, list = data.orders.filter(function (o) { return view.picked.has(key(o)); });
+        act(b, async function () {
+          for (var o of list) await api("PUT", "/orders/stock", { firm: o.firm, subOrderId: o.sub_order_id, stock: "in" });
+          toast(list.length + " moved to Stock.");
+          view.picking = false; view.picked = new Set(); await load();
+        });
+      } }),
+      el("button", { class: "btn small", type: "button", text: "Cancel", onclick: function () { view.picking = false; view.picked = new Set(); render(); } })
+    ]);
+  }
+  var EMPTY = { "new": "No new orders.", stock: "Nothing waiting for a label.", label: "Nothing waiting to be packed.", pack: "Nothing packed yet.", dispatched: "Nothing picked up yet today.", hold: "Nothing on hold.", check: "Nothing to check." };
+  function renderBoard() {
+    var board = $("#board");
+    board.replaceChildren.apply(board, STAGES.map(function (s, i) {
+      var list = byDue(inStage(s[0]));
+      return el("section", { class: "lane", "aria-label": s[1],
+        ondragover: s[0] === "dispatched" ? null : function (ev) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; ev.currentTarget.classList.add("over"); },
+        ondragleave: function (ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) ev.currentTarget.classList.remove("over"); },
+        ondrop: s[0] === "dispatched" ? null : function (ev) {
+          ev.preventDefault(); ev.currentTarget.classList.remove("over");
+          var k = ev.dataTransfer.getData("text/plain"), o = data.orders.find(function (x) { return key(x) === k; });
+          if (o && o.stage !== s[0]) act(null, function () { return moveTo(o, s[0]); });
+        } }, [
+        el("div", { class: "lh" }, [el("h2", { text: (i + 1) + ". " + s[1] }), el("b", { text: String(list.length) })]),
+        el("p", { text: s[2] }),
+        s[0] === "new" && list.length > 1 ? pickBar() : null,
+        cardsOf("lane-" + s[0], list, EMPTY[s[0]])
+      ]);
+    }));
+  }
+  function checksBox(compact) {
+    var list = byDue(inStage("check"));
+    if (!list.length) return null;
+    return el("section", { class: "box red" }, [
+      el("div", { class: "head" }, [el("h2", { text: "Needs a check · " + list.length })]),
+      el("p", { text: "The label was downloaded or scanned but stock was never confirmed. Keep the printed label in the hold tray until you choose." }),
+      el("div", { class: compact ? "cards" : "grid" }, list.map(card))
+    ]);
+  }
+  // How many cards fill two rows of a .grid (cards at least 340px wide) on this screen.
+  function twoRows() {
+    var width = Math.min(window.innerWidth, 1640) - (matchMedia("(min-width: 900px)").matches ? 76 : 52);
+    return 2 * Math.max(1, Math.floor((width + 10) / 350));
+  }
+  function showAllButton(id, count, limit) {
+    if (count <= limit) return null;
+    return el("button", { class: "btn small more", type: "button", "aria-expanded": String(Boolean(view.showAll[id])),
+      text: view.showAll[id] ? "Show fewer" : "Show all " + count, onclick: function () { view.showAll[id] = !view.showAll[id]; render(); } });
+  }
+  function holdBox() {
+    var list = byDue(inStage("hold")).filter(function (o) { return !o.check; });
+    if (!list.length) return null;
+    var limit = twoRows();
+    return el("section", { class: "box",
+      ondragover: function (ev) { ev.preventDefault(); },
+      ondrop: function (ev) {
+        ev.preventDefault();
+        var k = ev.dataTransfer.getData("text/plain"), o = data.orders.find(function (x) { return key(x) === k; });
+        if (o && o.stage !== "hold") act(null, function () { return moveTo(o, "hold"); });
+      } }, [
+      el("div", { class: "head" }, [el("h2", { text: "On hold · no stock · " + list.length }), el("p", { text: "Restock these, then press Back in stock." })]),
+      el("div", { class: "grid" }, (view.showAll.hold ? list : list.slice(0, limit)).map(card)),
+      showAllButton("hold", list.length, limit)
+    ]);
+  }
+  function printGroups() {
+    var list = data.orders.filter(function (o) { return o.toPrint; }).filter(passes);
+    var groups = {};
+    list.forEach(function (o) { var k = o.firm + " · " + o.platform; (groups[k] = groups[k] || []).push(o); });
+    return { list: list, groups: Object.keys(groups).sort().map(function (k) { return { name: k, list: groups[k] }; }) };
+  }
+  function labelsBox() {
+    var p = printGroups(), limit = twoRows(), left = limit;
+    var ids = function (list) { return list.map(function (o) { return o.sub_order_id; }).join("\n"); };
+    return el("section", { class: "box" }, [
+      el("div", { class: "head" }, [
+        el("div", null, [el("h2", { text: "Labels to print · " + p.list.length }), el("p", { text: "Only orders in Stock. Download just these on the site, so no label is printed for an item you don't have." })]),
+        p.list.length ? el("button", { class: "btn ink small", type: "button", text: "Copy all order IDs", onclick: function () { copy(ids(p.list)).then(function (ok) { toast(ok ? p.list.length + " order IDs copied." : "Could not copy. Long-press an ID instead.", !ok); }); } }) : null
+      ]),
+      p.list.length ? null : el("p", { class: "empty", text: "Nothing to print. Mark orders In stock first." })
+    ].concat(p.groups.map(function (g) {
+      // Two rows in all, across the groups, unless Show all is pressed.
+      var room = view.showAll.labels ? g.list.length : Math.max(0, left);
+      left -= g.list.length;
+      if (!room) return null;
+      var first = g.list[0];
+      return el("div", { class: "group" }, [
+        el("h3", null, [el("span", { text: g.name + " · " + g.list.length }), el("span", { style: "display:flex;gap:6px" }, [
+          el("button", { class: "btn small", type: "button", text: "Copy IDs", onclick: function () { copy(ids(g.list)).then(function (ok) { toast(ok ? g.list.length + " order IDs copied." : "Could not copy.", !ok); }); } }),
+          el("a", { class: "btn small", href: sellerPage(first, "Ready to Ship"), target: "_blank", rel: "noopener noreferrer", text: "Open " + first.platform })
+        ])]),
+        el("div", { class: "grid" }, g.list.slice(0, room).map(function (o) {
+          return el("div", { class: "printrow" }, [el("span", { class: "s", text: sizeText(o) }), el("span", { class: "t" }, [el("b", { text: o.sku || o.product || "No SKU" }), el("span", { text: o.sub_order_id + " · " + o.partner })]), duePill(o)]);
+        }))
+      ]);
+    }), [showAllButton("labels", p.list.length, limit)]).filter(Boolean));
+  }
+  function render() {
+    if (!data) return;
+    var open = data.counts["new"] + data.counts.stock + data.counts.label + data.counts.pack + data.counts.hold;
+    $("#subtitle").textContent = open + " open · updated " + time(data.at);
+    var todo = data.counts.check + data.counts.toPrint + data.counts.pull;
+    $("#todo-badge").hidden = !todo; $("#todo-badge").textContent = todo;
+    $("#labels-count").textContent = data.counts.toPrint;
+    $("#labels-toggle").setAttribute("aria-expanded", String(view.labels));
+    renderChips();
+    var q = $("#search").value.trim();
+    // A search shows every stage it matches in, so the order is found whatever its stage.
+    var hits = q ? data.orders.filter(passes) : null;
+    $("#search-note").hidden = !q;
+    if (q) $("#search-note").textContent = hits.length ? hits.length + " found: " + hits.map(function (o) { return o.sub_order_id + " is in " + STAGE_NAME[o.stage]; }).slice(0, 3).join(", ") : "No open order or today's dispatch matches. It may be older or not synced yet.";
+    if (matchMedia("(min-width: 900px)").matches) {
+      $("#desk-boxes").replaceChildren.apply($("#desk-boxes"), [checksBox(false), view.labels ? labelsBox() : null, holdBox()].filter(Boolean));
+      renderBoard();
+    } else {
+      var list = q ? byDue(hits) : byDue(inStage(view.stage));
+      var parts = [
+        !q && view.stage === "new" && list.length > 1 ? pickBar() : null,
+        !q && view.stage === "check" ? el("p", { class: "empty", text: "Label downloaded or scanned, but stock was never confirmed. Keep the label in the hold tray until you choose." }) : null,
+        cardsOf("phone-" + (q ? "search" : view.stage), list, q ? "No match." : EMPTY[view.stage])
+      ].filter(Boolean);
+      $("#phone-list").replaceChildren.apply($("#phone-list"), parts);
+    }
+    renderTodo();
+    renderTally();
+  }
+  function renderTodo() {
+    var pulls = byDue(data.orders.filter(function (o) { return o.pull; }));
+    var parts = [
+      el("div", null, [el("h2", { style: "margin:0;font-size:20px", text: "To do" }), el("p", { style: "margin:2px 0 0;color:var(--muted);font-size:14px", text: "Fix these first, then print labels." })]),
+      pulls.length ? el("section", { class: "box red" }, [el("h2", { text: "Pull from the pickup pile · " + pulls.length }), el("p", { text: "Cancelled after packing. Take these parcels out before the courier comes." }), el("div", { class: "cards" }, pulls.map(card))]) : null,
+      checksBox(true),
+      labelsBox()
+    ];
+    if (!pulls.length && !data.counts.check && !data.counts.toPrint) parts.splice(1, 0, el("p", { class: "empty", text: "All clear. Nothing to check and no labels waiting." }));
+    $("#todo").replaceChildren.apply($("#todo"), parts.filter(Boolean));
+  }
+
+  /* ---------- views ---------- */
+  function showView(name) {
+    view.name = name;
+    $all("[data-view-panel]").forEach(function (p) { p.hidden = p.dataset.viewPanel !== name; });
+    $all("nav.views button").forEach(function (b) { if (b.dataset.view === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    $("#title").textContent = { orders: "Orders", scan: "Scan", todo: "To do" }[name];
+    if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+    if (name !== "scan" && camera && camera.video.id === "scan-video") stopCamera();
+    if (name !== "orders" && camera && camera.video.id === "search-video") stopCamera();
+    window.scrollTo(0, 0);
+  }
+  $all("nav.views button").forEach(function (b) { b.addEventListener("click", function () { showView(b.dataset.view); }); });
+  window.addEventListener("hashchange", function () { var h = location.hash.slice(1); if (["orders", "scan", "todo"].indexOf(h) >= 0 && h !== view.name) showView(h); });
+  $all("[data-go]").forEach(function (b) { b.addEventListener("click", function () { showView(b.dataset.go); }); });
+  $("#labels-toggle").addEventListener("click", function () { view.labels = !view.labels; render(); });
+  $("#search").addEventListener("input", function () { render(); });
+  $("#refresh").addEventListener("click", function (ev) { act(ev.currentTarget, load); });
+  var wide = matchMedia("(min-width: 900px)");
+  (wide.addEventListener ? wide.addEventListener.bind(wide, "change") : wide.addListener.bind(wide))(function () { render(); });
+
+  /* ---------- order details sheet ---------- */
+  var EVENTS = {
+    stock_in: "Marked In stock", stock_none: "Marked No stock", label: "Label scanned at the label desk", packed: "Packed: label scanned at the packing table",
+    repeat_label: "Label scanned again (nothing changed)", repeat_pack: "Scanned again at packing (not packed twice)",
+    refused_label: "Label scan refused: stock not confirmed", refused_pack: "Packing scan refused", found_stock: "Found stock: moved to Label",
+    undo_stock: "Undo: back to New", undo_label: "Undo: back to Stock", undo_pack: "Undo: back to Label", pulled: "Taken out of the pickup pile",
+    moved_new: "Moved by hand to New", moved_hold: "Moved by hand to On hold", moved_stock: "Moved by hand to Stock", moved_label: "Moved by hand to Label", moved_pack: "Moved by hand to Packed",
+    mark_packed: "Marked packed on the old Orders tab", mark_instock: "Marked in stock on the old Orders tab", mark_nostock: "Marked no stock on the old Orders tab", mark_cleared: "Mark cleared on the old Orders tab"
+  };
+  // What to pack, as the scan shows it: a large photo, the size with its chest size, and the sleeve.
+  function packAsBlock(x) {
+    var photo = el("div", { class: "photo" }, [document.createTextNode("No photo yet")]);
+    if (x.image) {
+      var img = el("img", { alt: x.product || x.sku || "", referrerpolicy: "no-referrer", src: sized(x.image, 600) });
+      img.onerror = function () { if (img.src !== x.image) img.src = x.image; else photo.replaceChildren(document.createTextNode("Photo did not load")); };
+      photo.replaceChildren(img);
+    }
+    return el("div", { class: "packas" }, [photo, el("div", { class: "facts" }, [
+      el("div", { class: "bigsize" }, [el("b", { text: sizeText(x) }), sizeCm(x) ? el("i", { text: "Size " + sizeCm(x) }) : null]),
+      x.sleeve ? el("div", { class: "sleeve" + (/half/i.test(x.sleeve) ? " half" : ""), text: x.sleeve }) : null,
+      x.qty > 1 ? el("div", { class: "qty", text: "Qty " + x.qty }) : null
+    ])]);
+  }
+  async function openSheet(o) {
+    var body = $("#sheet-body"), dlg = $("#sheet");
+    body.replaceChildren(packAsBlock(o), el("p", { class: "empty", text: "Loading history…" }));
+    if (!dlg.open) dlg.showModal();
+    try {
+      var r = await api("GET", "/orders/history?firm=" + encodeURIComponent(o.firm) + "&id=" + encodeURIComponent(o.sub_order_id));
+      var x = r.order, at = ["new", "stock", "label", "pack", "dispatched"].indexOf(x.stage === "hold" ? "new" : x.stage);
+      var undoable = ["stock", "hold", "label", "pack"].indexOf(x.stage) >= 0;
+      body.replaceChildren(
+        el("div", { class: "head" }, [el("div", null, [el("h2", { text: "Order " + x.sub_order_id }), el("div", { class: "where", style: "font-size:13px;color:var(--muted)", text: [x.sku, x.sleeve, "₹" + (x.value == null ? "?" : Math.round(x.value))].filter(Boolean).join(" · ") })]),
+          el("button", { class: "iconbtn", type: "button", "aria-label": "Close", onclick: function () { dlg.close(); } }, [el("span", { text: "✕" })])]),
+        packAsBlock(x),
+        el("div", { class: "pills" }, [sitePill(x), duePill(x), el("span", { class: "pill", text: where(x) })]),
+        el("div", { class: "stagebar", "aria-label": "Stage: " + STAGE_NAME[x.stage] }, ["New", "Stock", "Label", "Packed", "Dispatched"].map(function (n, i) {
+          return el("span", { class: i < at ? "done" : i === at ? "now" : "", text: n });
+        })),
+        el("p", { style: "margin:0;font-size:14px" }, [document.createTextNode("Now in "), el("b", { text: STAGE_NAME[x.stage] }), document.createTextNode(x.check ? ". " + x.check + "." : x.stage === "label" ? ". Next: pack it and scan the label at the packing table." : x.stage === "stock" ? ". Next: print the label and scan it at the label desk." : x.stage === "new" ? ". Next: check the shelf." : ".")]),
+        canMove(x) ? el("div", { class: "moveto" }, [el("span", { text: "Move to" })].concat(["new", "hold", "stock", "label", "pack"].filter(function (t) { return t !== x.stage; }).map(function (t) {
+          return el("button", { class: "btn small", type: "button", text: STAGE_NAME[t], onclick: function (ev) {
+            var b = ev.currentTarget;
+            if (b.dataset.sure !== "1") { $all(".moveto button", body).forEach(function (o) { o.dataset.sure = ""; o.textContent = STAGE_NAME[o.dataset.to]; o.classList.remove("ink"); }); b.dataset.sure = "1"; b.textContent = "Tap again: " + STAGE_NAME[t]; b.classList.add("ink"); return; }
+            act(b, async function () { dlg.close(); await moveTo(x, t); });
+          }, "data-to": t });
+        }))) : null,
+        el("h3", { style: "margin:4px 0 0;font-size:15px", text: "History" }),
+        r.events.length ? el("div", { class: "history" }, r.events.map(function (e) {
+          return el("div", { class: /refused|repeat/.test(e.event) ? "bad" : "" }, [document.createTextNode(EVENTS[e.event] || e.event), el("time", { text: dayTime(e.at) + " · " + e.source })]);
+        })) : el("p", { class: "empty", text: "Nothing done on this order yet." }),
+        el("div", { class: "acts" }, [
+          undoable ? el("button", { class: "btn", type: "button", text: "Undo last step", onclick: function (ev) {
+            var b = ev.currentTarget;
+            if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again to undo"; b.classList.add("stop"); return; }
+            act(b, async function () { await api("POST", "/orders/undo", { firm: x.firm, subOrderId: x.sub_order_id }); toast("Moved back one step."); dlg.close(); await load(); });
+          } }) : el("span"),
+          el("a", { class: "btn", href: sellerPage(x), target: "_blank", rel: "noopener noreferrer", text: "Open on " + x.platform, onclick: function () { copy(x.sub_order_id); } })
+        ])
+      );
+    } catch (e) { body.replaceChildren(el("p", { class: "empty", text: e.message }), el("button", { class: "btn", type: "button", text: "Close", onclick: function () { dlg.close(); } })); }
+  }
+  $("#sheet").addEventListener("click", function (ev) { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });
+
+  /* ---------- camera ---------- */
+  var audio;
+  function beep(kind) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      var tone = audio.createOscillator(), gain = audio.createGain();
+      tone.frequency.value = kind === "ok" ? 880 : 220; gain.gain.value = 0.18;
+      tone.connect(gain); gain.connect(audio.destination); tone.start(); tone.stop(audio.currentTime + (kind === "ok" ? 0.12 : 0.6));
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 60 : [200, 80, 200]); } catch (e) {}
+  }
+  var camera = null;
+  function loadScript(src) {
+    return new Promise(function (done, failed) {
+      var s = el("script", { src: src }); s.onload = done;
+      s.onerror = function () { s.remove(); failed(new Error("The barcode reader did not load. Try again.")); };
+      document.head.append(s);
+    });
+  }
+  async function barcodeReader() {
+    if (window.BarcodeDetector) {
+      try {
+        var formats = await window.BarcodeDetector.getSupportedFormats();
+        if (formats.indexOf("code_128") >= 0) {
+          var detector = new window.BarcodeDetector({ formats: formats });
+          return async function (video) { var found = await detector.detect(video); return found.length ? found[0].rawValue : null; };
+        }
+      } catch (e) {}
+    }
+    if (!window.ZXing) await loadScript("/zxing.js");
+    var Z = window.ZXing, reader = new Z.MultiFormatReader(), canvas = el("canvas");
+    reader.setHints(new Map([[Z.DecodeHintType.TRY_HARDER, true]]));
+    return async function (video) {
+      var scale = Math.min(1, 1280 / video.videoWidth);
+      canvas.width = video.videoWidth * scale; canvas.height = video.videoHeight * scale;
+      canvas.getContext("2d", { willReadFrequently: true }).drawImage(video, 0, 0, canvas.width, canvas.height);
+      try { return reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); }
+      catch (e) { return null; }
+    };
+  }
+  function stopCamera() {
+    if (!camera) return;
+    if (camera.stream) camera.stream.getTracks().forEach(function (t) { t.stop(); });
+    camera.video.srcObject = null; camera.video.hidden = true;
+    camera.onStop();
+    camera = null;
+  }
+  async function startCamera(video, onCode, onStop) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("This browser cannot open the camera. Open the page over https.");
+    var session = camera = { stream: null, video: video, onStop: onStop };
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+      if (camera !== session) return stream.getTracks().forEach(function (t) { t.stop(); });
+      session.stream = stream; video.srcObject = stream; video.hidden = false;
+      await video.play();
+      var read = await barcodeReader(), last = null, seen = 0;
+      while (camera === session) {
+        var code = video.videoWidth ? await read(video) : null;
+        if (camera !== session) break;
+        // A label held in view counts once: the same code again only after it has been away for 3 seconds.
+        if (code) { var again = code === last && Date.now() - seen < 3000; last = code; if (!again) await onCode(code); seen = Date.now(); }
+        await new Promise(function (next) { setTimeout(next, 200); });
+      }
+    } catch (e) {
+      if (camera !== session) return;
+      stopCamera();
+      throw new Error(e.name === "NotAllowedError" ? "Allow the camera for this page, then try again." : e.name === "NotFoundError" ? "No camera found on this device." : e.message);
+    }
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) stopCamera(); });
+
+  // The search camera only looks an order up; it never moves a stage.
+  $("#search-cam").addEventListener("click", function () {
+    var b = $("#search-cam");
+    if (camera) { stopCamera(); return; }
+    b.classList.add("on");
+    act(null, function () {
+      return startCamera($("#search-video"), async function (code) {
+        beep("ok"); stopCamera();
+        var r = await api("POST", "/packing/find", { code: code });
+        var found = r.orders[0];
+        $("#search").value = found ? found.sub_order_id.replace(/_\d+$/, "") : r.code;
+        render();
+        if (found && r.orders.length === 1) openSheet(found);
+      }, function () { b.classList.remove("on"); });
+    });
+  });
+
+  /* ---------- scan station ---------- */
+  var DESK = {
+    label: { hint: "Scan each label after printing", done: "Label done. Take it to the packing table" },
+    pack: { hint: "Scan the label while packing", done: "Packed. Put it in the {partner} pile" },
+    // Find order: looks an order up by its label, order ID or tracking number. Nothing moves.
+    find: { hint: "Scan a label to see its order. Nothing changes" }
+  };
+  var NEXT = {
+    "new": "Check the shelf, then press In stock or No stock", stock: "Print the label and scan it at the label desk", label: "Pack it and scan the label at the packing table",
+    pack: "Packed. It is in the pickup pile", hold: "On hold: no stock", dispatched: "Already handed to the courier", cancelled: "Cancelled. Do not pack", closed: "Not waiting to ship"
+  };
+  function setDesk(name) {
+    desk = name;
+    try { localStorage.setItem("board-desk", name); } catch (e) {}
+    $all("[data-desk]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.desk === name)); });
+    $("#desk-hint").textContent = DESK[name].hint;
+    $("#typed-code").placeholder = name === "find" ? "Order ID or tracking number" : "Tracking or order number";
+    $("#type-toggle").textContent = name === "find" ? "Type order ID instead" : "Type tracking no. instead";
+    if (name === "find") $("#typed").hidden = false;
+    renderTally();
+  }
+  $all("[data-desk]").forEach(function (b) { b.addEventListener("click", function () { setDesk(b.dataset.desk); }); });
+  function renderTally() {
+    if (!data) return;
+    var t = data.tally;
+    $("#tally").textContent = desk === "find" ? "Looking up only" : desk === "pack" ? "Today: " + t.packed + " packed · " + t.packRefused + " refused" : "Today: " + t.label + " labels · " + t.labelRefused + " refused";
+  }
+  function outcomeText(r, o) {
+    var lbl = desk === "label";
+    switch (r.outcome) {
+      case "done": return ["ok", lbl ? DESK.label.done : DESK.pack.done.replace("{partner}", o ? o.partner || "pickup" : "pickup")];
+      case "already":
+        if (o && o.stage === "pack") return ["bad", "Already packed at " + time(o.packed_at) + ". Do not pack again"];
+        return ["bad", "Label already scanned at " + time(o && o.label_at) + ". Do not print again. Take it to packing"];
+      case "nostock": return ["bad", "Stock not checked. Do not " + (lbl ? "print or " : "") + "pack. Put the label in the hold tray"];
+      case "onhold": return ["bad", "No stock. Do not " + (lbl ? "print or " : "") + "pack. Put the label in the hold tray"];
+      case "nolabel": return ["bad", "Label not scanned at the label desk. Scan it there first"];
+      case "cancelled": return ["bad", "Cancelled. Do not pack. Put it aside"];
+      case "closed": return ["bad", "Not waiting to ship (" + (o ? o.status : "closed") + "). Do not pack"];
+      case "choose": return ["warn", "This order has more than one parcel. Scan the tracking barcode instead"];
+      default: return ["bad", "Label not found. Sync orders, or type the tracking number"];
+    }
+  }
+  var scans = Promise.resolve(), logged = [];
+  function scan(code) {
+    // One at a time, so two quick scans of the same label cannot both pack it.
+    scans = scans.then(async function () {
+      try {
+        if (desk === "find") return await findOne(code);
+        var r = await api("POST", "/packing/scan", { code: code, step: desk });
+        var moved = r.moved.length ? r.orders.find(function (o) { return r.moved.some(function (m) { return m.firm === o.firm && m.subOrderId === o.sub_order_id; }); }) : null;
+        var o = moved || r.orders.find(function (x) { return x.status === "Pending" || x.status === "Ready to Ship"; }) || r.orders[0] || null;
+        if (o) o.partner = o.courier || (o.platform === "Amazon" ? "Amazon" : "");
+        var t = outcomeText(r, o);
+        beep(t[0] === "ok" ? "ok" : "bad");
+        var res = $("#scan-result");
+        res.className = "result " + t[0]; res.hidden = false;
+        res.replaceChildren(
+          el("div", { class: "big" }, [el("b", { text: o ? sizeText(o) : "?" }), o && sizeCm(o) ? el("i", { text: sizeCm(o) }) : null]),
+          el("div", { class: "txt" }, [el("span", { class: "title", text: t[1] }),
+            o ? el("span", { class: "line2", text: [o.sku || o.product, o.sleeve, o.qty > 1 ? "Qty " + o.qty : null].filter(Boolean).join(" · ") }) : el("span", { class: "line2", text: r.code }),
+            o ? el("span", { class: "line3", text: [o.partner, o.firm, o.platform, o.sub_order_id].filter(Boolean).join(" · ") }) : null])
+        );
+        logged.unshift({ at: new Date().toISOString(), kind: t[0], text: (o ? (o.sku || o.sub_order_id) : r.code) + ": " + t[1] });
+        logged = logged.slice(0, 50);
+        renderLog();
+        if (r.tally) { data.tally = r.tally; renderTally(); }
+        load().catch(function () {});
+      } catch (e) { beep("bad"); toast(e.message, true); }
+    });
+    return scans;
+  }
+  async function findOne(code) {
+    var r = await api("POST", "/packing/find", { code: code });
+    var o = r.orders.find(function (x) { return x.status === "Pending" || x.status === "Ready to Ship"; }) || r.orders[0] || null;
+    var res = $("#scan-result");
+    beep(o ? "ok" : "bad");
+    res.hidden = false;
+    var check = o && (o.stage === "new" || o.stage === "hold") && o.label_downloaded === 1;
+    var title = !o ? "No order found for " + r.code : check ? "Needs a check: label downloaded but stock not confirmed. Keep it in the hold tray"
+      : "In " + STAGE_NAME[o.stage] + ". " + NEXT[o.stage] + (r.orders.length > 1 ? " (" + r.orders.length + " parcels)" : "");
+    res.className = "result " + (!o || check ? "bad" : "info");
+    if (o) o.partner = o.courier || (o.platform === "Amazon" ? "Amazon" : "");
+    res.replaceChildren(
+      el("div", { class: "big" }, [el("b", { text: o ? sizeText(o) : "?" }), o && sizeCm(o) ? el("i", { text: sizeCm(o) }) : null]),
+      el("div", { class: "txt" }, [el("span", { class: "title", text: title }),
+        o ? el("span", { class: "line2", text: [o.sku || o.product, o.sleeve, o.qty > 1 ? "Qty " + o.qty : null].filter(Boolean).join(" \u00b7 ") }) : el("span", { class: "line2", text: "Sync orders, or check the number." }),
+        o ? el("span", { class: "line3", text: [o.partner, o.firm, o.platform, o.sub_order_id, o.status].filter(Boolean).join(" \u00b7 ") }) : null,
+        o ? el("button", { class: "btn small", type: "button", style: "align-self:flex-start;margin-top:4px", text: "Details and history", onclick: function () { openSheet(o); } }) : null])
+    );
+    logged.unshift({ at: new Date().toISOString(), kind: o ? "ok" : "bad", text: (o ? (o.sku || o.sub_order_id) : r.code) + ": " + title });
+    logged = logged.slice(0, 50);
+    renderLog();
+  }
+  function renderLog() {
+    $("#scan-log").replaceChildren.apply($("#scan-log"), logged.length ? logged.map(function (x) {
+      return el("div", { class: x.kind === "ok" ? "" : "bad" }, [el("time", { text: time(x.at) }), el("span", { text: x.text })]);
+    }) : [el("p", { class: "empty", text: "Nothing scanned yet." })]);
+  }
+  $("#scan-cam").addEventListener("click", function () {
+    var b = $("#scan-cam");
+    if (camera) { stopCamera(); return; }
+    beep("ok"); // sound must be started by a tap
+    b.textContent = "Stop camera"; b.classList.remove("ink"); b.style.position = "absolute"; b.style.top = "10px"; b.style.right = "10px"; b.style.minHeight = "40px";
+    act(null, function () {
+      return startCamera($("#scan-video"), scan, function () { b.textContent = "Start camera"; b.classList.add("ink"); b.removeAttribute("style"); });
+    });
+  });
+  $("#type-toggle").addEventListener("click", function () { var f = $("#typed"); f.hidden = !f.hidden; if (!f.hidden) $("#typed-code").focus(); });
+  $("#typed").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var code = $("#typed-code").value.trim(); if (!code) return;
+    $("#typed-code").value = "";
+    scan(code).then(function () { if (!camera) $("#typed-code").focus(); });
+  });
+
+  /* ---------- start ---------- */
+  var loading = null;
+  async function load() {
+    if (loading) return loading;
+    loading = api("GET", "/board").then(function (r) { data = r; render(); }).finally(function () { loading = null; });
+    return loading;
+  }
+  async function start() {
+    if (!token) { lock(); return; }
+    $("#login").hidden = true; $("#app").hidden = false;
+    setDesk(desk);
+    var first = (location.hash || "").slice(1);
+    showView(["orders", "scan", "todo"].indexOf(first) >= 0 ? first : "orders");
+    try { await load(); } catch (e) { toast(e.message, true); }
+  }
+  // Fresh figures every 2 minutes while the page is open and not scanning.
+  setInterval(function () { if (token && !document.hidden && !camera) load().catch(function () {}); }, 120000);
+  start();
+})();
+</script>
+</body>
+</html>

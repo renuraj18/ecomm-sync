@@ -3,32 +3,192 @@ import { IMAGE_OF_ORDER } from "./images.js";
 import { UNLISTED } from "./listed.js";
 
 /**
- * Staff marks on orders: packed, in stock, or no stock. No mark means unpacked
- * and no stock, so "instock" is stored and "nostock" is the default. They live
- * only in this app: nothing is changed on the seller site or in the sheet.
+ * The order workflow, kept only in this app (nothing changes on the seller site or in the sheet):
+ *
+ *   New -> Stock -> Label -> Pack
+ *
+ * Every open order starts in New. Staff press In stock (or No stock, which holds it).
+ * The label's first scan moves it to Label; its second scan, while packing, to Pack.
+ * Each step is logged in order_events, and a step can only be taken from the stage before it.
  */
-export const MARKS = ["packed", "instock", "nostock"] as const;
+export type Stage = "new" | "stock" | "label" | "pack" | "hold" | "dispatched" | "cancelled" | "closed";
+export type Step = "label" | "pack";
 
-/** SQL for one column of the mark on a row of `orders`. */
+export interface Steps {
+  status: string | null;
+  stock?: string | null;
+  label_at?: string | null;
+  packed_at?: string | null;
+}
+
+const OPEN = ["Pending", "Ready to Ship"];
+
+/** Which stage an order is in. Cancelled and shipped orders are out of the workflow. */
+export function stageOf(o: Steps): Stage {
+  if (o.status === "Cancelled") return "cancelled";
+  if (o.status === "Shipped") return "dispatched";
+  if (!OPEN.includes(o.status ?? "")) return "closed";
+  if (o.packed_at) return "pack";
+  if (o.label_at) return "label";
+  if (o.stock === "in") return "stock";
+  if (o.stock === "none") return "hold";
+  return "new";
+}
+
+/** SQL for one column of an order's steps, on a row of `orders`. */
+export const stepOf = (column: "stock" | "stock_at" | "label_at" | "packed_at" | "pulled_at") =>
+  `(SELECT s.${column} FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id)`;
+
+/** How many times the label was scanned again after its step was done. */
+export const REPEATS_OF_ORDER = `(SELECT COUNT(*) FROM order_events e WHERE e.firm = orders.firm AND e.sub_order_id = orders.sub_order_id AND e.event LIKE 'repeat_%')`;
+
+/** The step columns every screen that shows a stage selects. */
+export const STEP_COLUMNS = `${stepOf("stock")} AS stock, ${stepOf("stock_at")} AS stock_at, ${stepOf("label_at")} AS label_at, ${stepOf("packed_at")} AS packed_at, ${REPEATS_OF_ORDER} AS repeats`;
+
+/** Adds each row's stage. */
+export function addStages<T extends Steps>(rows: T[]): (T & { stage: Stage })[] {
+  return rows.map((r) => Object.assign(r, { stage: stageOf(r) }));
+}
+
+/**
+ * The older Orders and Overview screens still read one "mark" per order: packed, instock or nostock.
+ * It is worked out from the steps, so those screens agree with the order board.
+ */
 export const markOfOrder = (column: "mark" | "marked_at") =>
-  `(SELECT k.${column} FROM order_marks k WHERE k.firm = orders.firm AND k.sub_order_id = orders.sub_order_id)`;
+  column === "mark"
+    ? `(SELECT CASE WHEN s.packed_at IS NOT NULL THEN 'packed' WHEN s.stock = 'in' THEN 'instock' WHEN s.stock = 'none' THEN 'nostock' END
+        FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id)`
+    : `(SELECT COALESCE(s.packed_at, s.label_at, s.stock_at) FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id)`;
 
-/** Marks an order; no mark clears it. */
+/** The older Orders tab's Packed / In stock / No stock buttons, saved as steps (and logged). */
 export async function markOrder(db: D1Database, input: { firm?: string; subOrderId?: string; mark?: string | null }) {
   const { firm, subOrderId } = input;
   const mark = input.mark || null;
   if (!firm || !subOrderId) throw new UserError("Say which order to mark.");
-  if (mark !== null && !(MARKS as readonly string[]).includes(mark)) throw new UserError("Mark an order as packed, in stock or no stock.");
-  if (!(await db.prepare("SELECT 1 FROM orders WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId).first())) {
-    throw new UserError("That order is not here any more. Refresh the page.");
-  }
-  await (mark
-    ? db.prepare(`INSERT INTO order_marks (firm, sub_order_id, mark, marked_at) VALUES (?, ?, ?, ?)
-        ON CONFLICT (firm, sub_order_id) DO UPDATE SET mark = excluded.mark, marked_at = excluded.marked_at`)
-        .bind(firm, subOrderId, mark, new Date().toISOString())
-    : db.prepare("DELETE FROM order_marks WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId)
-  ).run();
+  if (mark !== null && !["packed", "instock", "nostock"].includes(mark)) throw new UserError("Mark an order as packed, in stock or no stock.");
+  const row = await db.prepare("SELECT status FROM orders WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId).first<{ status: string | null }>();
+  if (!row) throw new UserError("That order is not here any more. Refresh the page.");
+  if (mark === null && row.status === "Cancelled") return pulledFromPile(db, { firm, subOrderId }).then(() => ({ mark }));
+  const at = new Date().toISOString();
+  const upsert = (set: string, ...values: unknown[]) => [
+    db.prepare("INSERT INTO order_steps (firm, sub_order_id) VALUES (?, ?) ON CONFLICT (firm, sub_order_id) DO NOTHING").bind(firm, subOrderId),
+    db.prepare(`UPDATE order_steps SET ${set} WHERE firm = ? AND sub_order_id = ?`).bind(...values, firm, subOrderId),
+  ];
+  const steps =
+    mark === "packed" ? upsert("stock = 'in', stock_at = COALESCE(stock_at, ?), label_at = COALESCE(label_at, ?), packed_at = ?", at, at, at)
+    : mark === "instock" ? upsert("stock = 'in', stock_at = ?, packed_at = NULL", at)
+    : mark === "nostock" ? upsert("stock = 'none', stock_at = ?, label_at = NULL, packed_at = NULL", at)
+    : [db.prepare("DELETE FROM order_steps WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId)];
+  await db.batch([...steps, logEvent(db, firm, subOrderId, mark ? "mark_" + mark : "mark_cleared", "orders tab", at)]);
   return { mark };
+}
+
+const logEvent = (db: D1Database, firm: string, subOrderId: string, event: string, source: string, at: string) =>
+  db.prepare("INSERT INTO order_events (firm, sub_order_id, event, source, at) VALUES (?, ?, ?, ?, ?)").bind(firm, subOrderId, event, source, at);
+
+async function readOrder(db: D1Database, firm?: string, subOrderId?: string) {
+  if (!firm || !subOrderId) throw new UserError("Say which order.");
+  const row = await db
+    .prepare(`SELECT status, ${stepOf("stock")} AS stock, ${stepOf("label_at")} AS label_at, ${stepOf("packed_at")} AS packed_at FROM orders WHERE firm = ? AND sub_order_id = ?`)
+    .bind(firm, subOrderId)
+    .first<Steps>();
+  if (!row) throw new UserError("That order is not here any more. Refresh the page.");
+  return { firm, subOrderId, stage: stageOf(row) };
+}
+
+/** In stock or No stock: only before the label is scanned. */
+export async function setStock(db: D1Database, input: { firm?: string; subOrderId?: string; stock?: string }) {
+  const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
+  const stock = input.stock;
+  if (stock !== "in" && stock !== "none") throw new UserError("Mark an order as in stock or no stock.");
+  if (!["new", "stock", "hold"].includes(stage)) {
+    throw new UserError(stage === "cancelled" || stage === "closed" ? "This order is no longer open." : "The label is already scanned. Undo that first.");
+  }
+  const at = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(`INSERT INTO order_steps (firm, sub_order_id, stock, stock_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT (firm, sub_order_id) DO UPDATE SET stock = excluded.stock, stock_at = excluded.stock_at`)
+      .bind(firm, subOrderId, stock, at),
+    logEvent(db, firm, subOrderId, stock === "in" ? "stock_in" : "stock_none", "button", at),
+  ]);
+  return { stage: stock === "in" ? "stock" : "hold" };
+}
+
+/**
+ * Needs a check, answered "found stock": the label is already printed, so the order goes
+ * straight to Label (stock in, label done). Only from New or On hold.
+ */
+export async function foundStock(db: D1Database, input: { firm?: string; subOrderId?: string }) {
+  const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
+  if (stage !== "new" && stage !== "hold") throw new UserError("This order is not waiting for a stock check any more. Refresh the page.");
+  const at = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(`INSERT INTO order_steps (firm, sub_order_id, stock, stock_at, label_at) VALUES (?, ?, 'in', ?, ?)
+        ON CONFLICT (firm, sub_order_id) DO UPDATE SET stock = 'in', stock_at = excluded.stock_at, label_at = excluded.label_at, packed_at = NULL`)
+      .bind(firm, subOrderId, at, at),
+    logEvent(db, firm, subOrderId, "found_stock", "button", at),
+  ]);
+  return { stage: "label" };
+}
+
+/**
+ * A manual move, by dragging a card on the board or "Move to" on a phone: any open order to New, On hold,
+ * Stock, Label or Packed. Times already set are kept; later steps are cleared. Logged as a manual move.
+ */
+export async function moveOrder(db: D1Database, input: { firm?: string; subOrderId?: string; to?: string }) {
+  const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
+  const sets: Record<string, string> = {
+    new: "stock = NULL, stock_at = NULL, label_at = NULL, packed_at = NULL",
+    hold: "stock = 'none', stock_at = ?3, label_at = NULL, packed_at = NULL",
+    stock: "stock = 'in', stock_at = COALESCE(stock_at, ?3), label_at = NULL, packed_at = NULL",
+    label: "stock = 'in', stock_at = COALESCE(stock_at, ?3), label_at = COALESCE(label_at, ?3), packed_at = NULL",
+    pack: "stock = 'in', stock_at = COALESCE(stock_at, ?3), label_at = COALESCE(label_at, ?3), packed_at = COALESCE(packed_at, ?3)",
+  };
+  const to = input.to ?? "";
+  if (!sets[to]) throw new UserError("Move an order to New, On hold, Stock, Label or Packed.");
+  if (!["new", "hold", "stock", "label", "pack"].includes(stage)) throw new UserError("This order is no longer open, so it cannot be moved.");
+  if (stage === to) return { stage };
+  const at = new Date().toISOString();
+  const set = sets[to]!;
+  await db.batch([
+    db.prepare("INSERT INTO order_steps (firm, sub_order_id) VALUES (?, ?) ON CONFLICT (firm, sub_order_id) DO NOTHING").bind(firm, subOrderId),
+    db.prepare(`UPDATE order_steps SET ${set} WHERE firm = ?1 AND sub_order_id = ?2`).bind(firm, subOrderId, ...(set.includes("?3") ? [at] : [])),
+    logEvent(db, firm, subOrderId, "moved_" + to, "manual", at),
+  ]);
+  return { stage: to };
+}
+
+/** Steps an order back one stage: Pack -> Label -> Stock -> New. Logged. */
+export async function undoStep(db: D1Database, input: { firm?: string; subOrderId?: string }) {
+  const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
+  const undo: Record<string, [string, string]> = {
+    pack: ["packed_at = NULL", "undo_pack"],
+    label: ["label_at = NULL", "undo_label"],
+    stock: ["stock = NULL, stock_at = NULL", "undo_stock"],
+    hold: ["stock = NULL, stock_at = NULL", "undo_stock"],
+  };
+  const u = undo[stage];
+  if (!u) throw new UserError("There is nothing to undo on this order.");
+  const at = new Date().toISOString();
+  await db.batch([
+    db.prepare(`UPDATE order_steps SET ${u[0]} WHERE firm = ? AND sub_order_id = ?`).bind(firm, subOrderId),
+    logEvent(db, firm, subOrderId, u[1], "button", at),
+  ]);
+  return { stage: ({ pack: "label", label: "stock", stock: "new", hold: "new" } as const)[stage as "pack"] };
+}
+
+/** A packed order that was cancelled has been taken out of the pickup pile. */
+export async function pulledFromPile(db: D1Database, input: { firm?: string; subOrderId?: string }) {
+  const { firm, subOrderId } = input;
+  if (!firm || !subOrderId) throw new UserError("Say which order.");
+  const at = new Date().toISOString();
+  await db.batch([
+    db.prepare("UPDATE order_steps SET pulled_at = ? WHERE firm = ? AND sub_order_id = ?").bind(at, firm, subOrderId),
+    logEvent(db, firm, subOrderId, "pulled", "button", at),
+  ]);
+  return { ok: true };
 }
 
 /* ---------------- packing by scanning the courier label ---------------- */
@@ -46,14 +206,21 @@ export interface Scanned {
   awb: string | null;
   courier: string | null;
   dispatch_date: string | null;
-  mark: string | null;
-  marked_at: string | null;
+  stock?: string | null;
+  stock_at?: string | null;
+  label_at?: string | null;
+  packed_at?: string | null;
+  repeats?: number;
   image?: string | null;
   unlisted?: number;
+  label_downloaded?: number | null;
 }
 
-export type Outcome = "packed" | "already" | "cancelled" | "closed" | "unknown" | "choose";
-const OPEN = ["Pending", "Ready to Ship"];
+/**
+ * What a scan did. done: the step was taken. already: that step was done before (a repeat scan).
+ * nostock / onhold / nolabel: an earlier step is missing, so nothing moved.
+ */
+export type Outcome = "done" | "already" | "nostock" | "onhold" | "nolabel" | "cancelled" | "closed" | "unknown" | "choose";
 
 /**
  * The texts a scan may stand for. A label's square code can hold several
@@ -65,15 +232,25 @@ export function scanCandidates(code: string): string[] {
   return [...new Set([whole, ...parts])].filter((c) => c.length >= 8 && c.length <= 40).slice(0, 12);
 }
 
-/** What a scan means for the order lines it found, and which of them to mark packed. */
-export function judge(lines: Scanned[], byTracking: boolean): { outcome: Outcome; mark: Scanned[] } {
-  if (!lines.length) return { outcome: "unknown", mark: [] };
+/**
+ * What a scan on the Label or Pack screen means for the order lines it found, and which of them move.
+ * Label scan moves Stock -> Label only; Pack scan moves Label -> Pack only. Neither skips a stage.
+ */
+export function judge(lines: Scanned[], byTracking: boolean, step: Step): { outcome: Outcome; move: Scanned[]; repeat: Scanned[] } {
+  const none = { move: [], repeat: [] };
+  if (!lines.length) return { outcome: "unknown", ...none };
   const open = lines.filter((l) => OPEN.includes(l.status));
-  if (!open.length) return { outcome: lines.every((l) => l.status === "Cancelled") ? "cancelled" : "closed", mark: [] };
+  if (!open.length) return { outcome: lines.every((l) => l.status === "Cancelled") ? "cancelled" : "closed", ...none };
   // An order number can cover several parcels: only a tracking number says which one this is.
-  if (!byTracking && new Set(open.map((l) => l.awb ?? l.sub_order_id)).size > 1) return { outcome: "choose", mark: [] };
-  const todo = open.filter((l) => l.mark !== "packed");
-  return todo.length ? { outcome: "packed", mark: todo } : { outcome: "already", mark: [] };
+  if (!byTracking && new Set(open.map((l) => l.awb ?? l.sub_order_id)).size > 1) return { outcome: "choose", ...none };
+  const from: Stage = step === "label" ? "stock" : "label";
+  const done: Stage[] = step === "label" ? ["label", "pack"] : ["pack"];
+  const move = open.filter((l) => stageOf(l) === from);
+  const repeat = open.filter((l) => done.includes(stageOf(l)));
+  if (move.length) return { outcome: "done", move, repeat };
+  if (repeat.length) return { outcome: "already", move, repeat };
+  const stage = stageOf(open[0]!);
+  return { outcome: stage === "hold" ? "onhold" : stage === "new" ? "nostock" : "nolabel", ...none };
 }
 
 const SIZE_ENDING = /[-_ ](XS|S|M|L|XL|XXL|XXXL|[2-6]XL|3[68]|4[02468])$/i;
@@ -108,24 +285,25 @@ export function addPackAs(rows: object[]): void {
 }
 
 const FIND = `SELECT firm, platform, sub_order_id, sku, product, size, qty, status, awb, courier, dispatch_date,
-  ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at,
-  ${IMAGE_OF_ORDER} AS image, ${UNLISTED} AS unlisted FROM orders`;
+  ${STEP_COLUMNS}, ${markOfOrder("mark")} AS mark, ${markOfOrder("marked_at")} AS marked_at, ${IMAGE_OF_ORDER} AS image, ${UNLISTED} AS unlisted,
+  (SELECT l.downloaded FROM label_downloads l WHERE l.firm = orders.firm AND l.sub_order_id = orders.sub_order_id) AS label_downloaded
+  FROM orders`;
 
-/** Open orders, as the Orders tab lists them: how many are packed. */
-async function packingCounts(db: D1Database) {
-  const row = await db
-    .prepare(
-      `SELECT COUNT(*) AS total, SUM(${markOfOrder("mark")} IS 'packed') AS packed,
-         SUM(${markOfOrder("mark")} IN ('packed', 'instock')) AS instock
-       FROM orders WHERE status IN ('Pending', 'Ready to Ship')`,
-    )
-    .first<{ total: number; packed: number | null; instock: number | null }>();
-  const total = row?.total ?? 0, packed = row?.packed ?? 0, instock = row?.instock ?? 0;
-  // Packing implies stock; an order with no mark has no stock.
-  return { total, packed, nostock: total - instock, toPack: total - packed };
+/** Open orders by stage, for the figures on the Packing tab. */
+export async function stageCounts(db: D1Database) {
+  const { results } = await db
+    .prepare(`SELECT status, ${stepOf("stock")} AS stock, ${stepOf("label_at")} AS label_at, ${stepOf("packed_at")} AS packed_at
+       FROM orders WHERE status IN ('Pending', 'Ready to Ship')`)
+    .all<Steps>();
+  const counts = { total: results.length, new: 0, stock: 0, label: 0, pack: 0, hold: 0 };
+  for (const r of results) {
+    const st = stageOf(r);
+    if (st in counts) counts[st as "new"]++;
+  }
+  return counts;
 }
 
-export const packingSummary = async (db: D1Database) => ({ counts: await packingCounts(db) });
+export const packingSummary = async (db: D1Database) => ({ counts: await stageCounts(db) });
 
 /** The order lines a scanned or typed code stands for, in any status. */
 export async function findLabel(db: D1Database, input: { code?: string }) {
@@ -164,16 +342,57 @@ export async function findLabel(db: D1Database, input: { code?: string }) {
   return { code: candidates[0]!, orders: results, byTracking };
 }
 
-/** A scanned courier label: finds its order and marks it packed when that is safe. */
-export async function scanLabel(db: D1Database, input: { code?: string }) {
+/**
+ * A label scanned on the Label screen (step "label") or the Pack screen (step "pack").
+ * Moves the order one stage when that is the next step; a repeat scan is logged and moves nothing.
+ */
+export async function scanLabel(db: D1Database, input: { code?: string; step?: string }) {
+  const step: Step = input.step === "label" ? "label" : "pack";
   const { code, orders, byTracking } = await findLabel(db, input);
-  const { outcome, mark } = judge(orders, byTracking);
-  for (const l of mark) await markOrder(db, { firm: l.firm, subOrderId: l.sub_order_id, mark: "packed" });
+  const { outcome, move, repeat } = judge(orders, byTracking, step);
+  const at = new Date().toISOString();
+  const column = step === "label" ? "label_at" : "packed_at";
+  const statements = [
+    ...move.flatMap((l) => [
+      db
+        .prepare(`INSERT INTO order_steps (firm, sub_order_id, stock, stock_at, ${column}) VALUES (?, ?, 'in', ?, ?)
+          ON CONFLICT (firm, sub_order_id) DO UPDATE SET ${column} = excluded.${column}`)
+        .bind(l.firm, l.sub_order_id, at, at),
+      logEvent(db, l.firm, l.sub_order_id, step === "label" ? "label" : "packed", "scan", at),
+    ]),
+    ...repeat.map((l) => logEvent(db, l.firm, l.sub_order_id, step === "label" ? "repeat_label" : "repeat_pack", "scan", at)),
+    // A label scanned before its stock was checked goes to Needs a check on the board.
+    ...(REFUSED.includes(outcome) ? orders.filter((l) => OPEN.includes(l.status)) : []).map((l) =>
+      logEvent(db, l.firm, l.sub_order_id, "refused_" + step, "scan", at),
+    ),
+  ];
+  if (statements.length) await db.batch(statements);
+  for (const l of move) Object.assign(l, { [column]: at });
+  for (const l of repeat) l.repeats = (l.repeats ?? 0) + 1;
+  const withStage = addStages(orders);
   return {
     outcome,
+    step,
     code,
-    orders,
-    marked: mark.map((l) => ({ firm: l.firm, subOrderId: l.sub_order_id, before: l.mark })),
-    counts: await packingCounts(db),
+    orders: withStage,
+    moved: move.map((l) => ({ firm: l.firm, subOrderId: l.sub_order_id })),
+    counts: await stageCounts(db),
+    tally: await scanTally(db),
   };
+}
+
+const REFUSED: Outcome[] = ["nostock", "onhold", "nolabel"];
+
+/** Today's scans (India time): labels done, parcels packed, and scans that were refused or repeated. */
+export async function scanTally(db: D1Database, now = Date.now()) {
+  const since = new Date(Math.floor((now + 330 * 60_000) / 86_400_000) * 86_400_000 - 330 * 60_000).toISOString();
+  const row = await db
+    .prepare(
+      `SELECT SUM(event = 'label') AS label, SUM(event = 'packed') AS packed,
+         SUM(event IN ('refused_label', 'repeat_label')) AS labelRefused, SUM(event IN ('refused_pack', 'repeat_pack')) AS packRefused
+       FROM order_events WHERE source = 'scan' AND at >= ?`,
+    )
+    .bind(since)
+    .first<Record<string, number | null>>();
+  return { label: row?.label ?? 0, packed: row?.packed ?? 0, labelRefused: row?.labelRefused ?? 0, packRefused: row?.packRefused ?? 0 };
 }

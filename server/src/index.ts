@@ -1,5 +1,6 @@
 import { IMAGE_HOSTS, photoResponse } from "./images.js";
 import ADMIN_HTML from "./admin.html";
+import BOARD_HTML from "./board.html";
 import ZXING_JS from "./vendor/zxing.txt";
 import {
   getExtensionSettings,
@@ -36,7 +37,8 @@ import { platformOfUrl } from "./sites.js";
 import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
 import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
-import { findLabel, markOrder, packingSummary, scanLabel } from "./marks.js";
+import { addStages, findLabel, foundStock, markOrder, moveOrder, packingSummary, pulledFromPile, scanLabel, setStock, undoStep } from "./marks.js";
+import { boardSummary, orderHistory } from "./board.js";
 import { amazonNeedingTracking, saveLabelFlags } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
@@ -384,9 +386,20 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
   // Looks a label up without marking anything.
-  if (p === "/packing/find" && m === "POST") return json(await findLabel(env.DB, await body(req)));
+  if (p === "/packing/find" && m === "POST") {
+    const found = await findLabel(env.DB, await body(req));
+    return json({ ...found, orders: addStages(found.orders) });
+  }
   if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
   if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
+  // The order board: stages, In stock / No stock, Found stock, one step back, a cancelled parcel out of the pile, and history.
+  if (p === "/board" && m === "GET") return json(await boardSummary(env.DB));
+  if (p === "/orders/stock" && m === "PUT") return json(await setStock(env.DB, await body(req)));
+  if (p === "/orders/found" && m === "POST") return json(await foundStock(env.DB, await body(req)));
+  if (p === "/orders/move" && m === "POST") return json(await moveOrder(env.DB, await body(req)));
+  if (p === "/orders/undo" && m === "POST") return json(await undoStep(env.DB, await body(req)));
+  if (p === "/orders/pulled" && m === "POST") return json(await pulledFromPile(env.DB, await body(req)));
+  if (p === "/orders/history" && m === "GET") return json(await orderHistory(env.DB, url.searchParams.get("firm"), url.searchParams.get("id")));
   if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
   if (p === "/photo" && m === "GET") return photoResponse(url.searchParams.get("u"));
   const section = p.match(/^\/market\/(stock|payments|ads)$/);
@@ -512,8 +525,10 @@ export default {
     try {
       if (req.method === "OPTIONS") return new Response(null, { status: 204 });
       if (url.pathname === "/health") return json({ ok: true, service: "ecomm-sync", version: SERVER_VERSION });
-      if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/") {
-        return new Response(ADMIN_HTML, {
+      const page = url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/" ? ADMIN_HTML
+        : url.pathname === "/board" || url.pathname === "/board/" ? BOARD_HTML : null;
+      if (page) {
+        return new Response(page, {
           headers: {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
