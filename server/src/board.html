@@ -156,6 +156,7 @@
   .result.ok { background: #dcfce7; border-color: var(--go); }
   .result.bad { background: var(--red-soft); border-color: var(--red); }
   .result.warn { background: var(--amber-bg); border-color: var(--amber); }
+  .result .scan-photo { width: 96px; height: 96px; flex: none; object-fit: contain; border-radius: 12px; background: #fff; }
   .result .big { width: 88px; height: 88px; border-radius: 12px; background: #fff; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .result .big b { font-size: 32px; font-weight: 800; line-height: 1; }
   .result .big i { font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted); }
@@ -388,6 +389,13 @@
   function dayMonth(s) { return s ? s.slice(0, 6).replace("-", " ") : ""; }
   function sizeText(o) { return o.size ? (/free/i.test(o.size) ? "Free" : o.size) : "—"; }
   function sizeCm(o) { return SIZE_CHART[String(o.size || "").toUpperCase()] || ""; }
+  // Product photo at the start of a scan result. Falls back to the original link, then hides.
+  function scanPhoto(box, o) {
+    if (!o || !o.image) return;
+    var img = el("img", { class: "scan-photo", alt: o.product || o.sku || "", referrerpolicy: "no-referrer", src: sized(o.image, 240) });
+    img.onerror = function () { if (img.src !== o.image) img.src = o.image; else img.remove(); };
+    box.prepend(img);
+  }
   function sized(url, px) {
     var base = url.split("?")[0];
     if (url.indexOf("//images.meesho.com/") > 0) return base + "?width=" + px;
@@ -984,6 +992,7 @@
             o ? el("span", { class: "line2", text: [o.sku || o.product, o.sleeve, o.qty > 1 ? "Qty " + o.qty : null].filter(Boolean).join(" · ") }) : el("span", { class: "line2", text: r.code }),
             o ? el("span", { class: "line3", text: [o.partner, o.firm, o.platform, o.sub_order_id].filter(Boolean).join(" · ") }) : null])
         );
+        scanPhoto(res, o);
         logged.unshift({ at: new Date().toISOString(), kind: t[0], text: (o ? (o.sku || o.sub_order_id) : r.code) + ": " + t[1] });
         logged = logged.slice(0, 50);
         renderLog();
@@ -1011,6 +1020,7 @@
         o ? el("span", { class: "line3", text: [o.partner, o.firm, o.platform, o.sub_order_id, o.status].filter(Boolean).join(" \u00b7 ") }) : null,
         o ? el("button", { class: "btn small", type: "button", style: "align-self:flex-start;margin-top:4px", text: "Details and history", onclick: function () { openSheet(o); } }) : null])
     );
+    scanPhoto(res, o);
     logged.unshift({ at: new Date().toISOString(), kind: o ? "ok" : "bad", text: (o ? (o.sku || o.sub_order_id) : r.code) + ": " + title });
     logged = logged.slice(0, 50);
     renderLog();
