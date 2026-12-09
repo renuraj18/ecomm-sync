@@ -1052,8 +1052,15 @@
     showView(["orders", "scan", "todo"].indexOf(first) >= 0 ? first : "orders");
     try { await load(); } catch (e) { toast(e.message, true); }
   }
-  // Fresh figures every 2 minutes while the page is open and not scanning.
-  setInterval(function () { if (token && !document.hidden && !camera) load().catch(function () {}); }, 120000);
+  // Fresh figures every 45 seconds, and when the tab comes back into view. Skipped while the camera
+  // runs, an order is being dragged, a dialog is open, or the search box is being typed in, so nothing resets under the user.
+  function autoRefresh() {
+    if (!token || document.hidden || camera) return;
+    if (document.querySelector(".card.dragging, dialog[open]") || document.activeElement === $("#search")) return;
+    load().catch(function () {});
+  }
+  setInterval(autoRefresh, 45000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) autoRefresh(); });
   start();
 })();
 </script>

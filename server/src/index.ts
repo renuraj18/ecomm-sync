@@ -485,7 +485,10 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     return row ? json(row) : fail(404, "No such capture.");
   }
   if (p === "/reextract" && m === "POST") {
-    const { results } = await env.DB.prepare("SELECT id, firm, page_url, api_url, created_at, body FROM captures ORDER BY id").all<{
+    // Paged: a D1 result is limited to 50 MB, so send ?after=<last id>&limit=<n> until done is true.
+    const after = Math.max(0, Math.floor(Number(url.searchParams.get("after")) || 0));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 50)));
+    const { results } = await env.DB.prepare("SELECT id, firm, page_url, api_url, created_at, body FROM captures WHERE id > ?1 ORDER BY id LIMIT ?2").bind(after, limit).all<{
       api_url: string;
       created_at: string;
       id: number;
@@ -504,7 +507,8 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       await applyPrices(env.DB, c.firm, prices);
       await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, c.id).run();
     }
-    return json({ captures: results.length, ordersChanged: changed });
+    const lastId = results.length ? results[results.length - 1]!.id : after;
+    return json({ captures: results.length, ordersChanged: changed, lastId, done: results.length < limit });
   }
   if (p === "/orders" && m === "GET") {
     const firm = url.searchParams.get("firm");
