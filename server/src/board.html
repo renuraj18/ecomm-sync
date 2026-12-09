@@ -267,6 +267,7 @@
         <p class="empty" id="search-note" hidden></p>
         <div class="desk-only" id="desk-boxes" style="display:flex;flex-direction:column;gap:12px"></div>
         <div class="board" id="board"></div>
+        <div class="desk-only" id="desk-bottom" style="display:flex;flex-direction:column;gap:12px"></div>
         <div class="cards phone-only" id="phone-list"></div>
       </div>
     </section>
@@ -415,8 +416,13 @@
   function sizeBox(o) {
     var kids = [];
     if (o.image) {
-      var img = el("img", { alt: "", loading: "lazy", referrerpolicy: "no-referrer", src: sized(o.image, 128) });
-      img.onerror = function () { img.remove(); box.classList.remove("photo"); box.replaceChildren(el("b", { text: sizeText(o) }), el("i", { text: sizeCm(o) })); };
+      var img = el("img", { alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+      // The small size first, then the link as the site gave it; only if both fail, the size alone.
+      img.onerror = function () {
+        img.onerror = function () { img.remove(); box.replaceChildren(el("b", { text: sizeText(o) }), sizeCm(o) ? el("i", { text: sizeCm(o) }) : null); };
+        img.src = o.image;
+      };
+      img.src = sized(o.image, 128);
       kids = [img, el("span", { text: sizeText(o) })];
     } else kids = [el("b", { text: sizeText(o) }), sizeCm(o) ? el("i", { text: sizeCm(o) }) : null];
     var box = el("div", { class: "size" }, kids);
@@ -715,7 +721,9 @@
     $("#search-note").hidden = !q;
     if (q) $("#search-note").textContent = hits.length ? hits.length + " found: " + hits.map(function (o) { return o.sub_order_id + " is in " + STAGE_NAME[o.stage]; }).slice(0, 3).join(", ") : "No open order or today's dispatch matches. It may be older or not synced yet.";
     if (matchMedia("(min-width: 900px)").matches) {
-      $("#desk-boxes").replaceChildren.apply($("#desk-boxes"), [checksBox(false), view.labels ? labelsBox() : null, holdBox()].filter(Boolean));
+      $("#desk-boxes").replaceChildren.apply($("#desk-boxes"), [view.labels ? labelsBox() : null, holdBox()].filter(Boolean));
+      // Needs a check sits below the columns.
+      $("#desk-bottom").replaceChildren.apply($("#desk-bottom"), [checksBox(false)].filter(Boolean));
       renderBoard();
     } else {
       var list = q ? byDue(hits) : byDue(inStage(view.stage));
