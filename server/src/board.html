@@ -766,6 +766,7 @@
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     if (name !== "scan" && camera && camera.video.id === "scan-video") stopCamera();
     if (name !== "orders" && camera && camera.video.id === "search-video") stopCamera();
+    if (name === "orders") focusSearch();
     window.scrollTo(0, 0);
   }
   $all("nav.views button").forEach(function (b) { b.addEventListener("click", function () { showView(b.dataset.view); }); });
@@ -773,6 +774,14 @@
   $all("[data-go]").forEach(function (b) { b.addEventListener("click", function () { showView(b.dataset.go); }); });
   $("#labels-toggle").addEventListener("click", function () { view.labels = !view.labels; render(); });
   $("#search").addEventListener("input", function () { render(); });
+  // A barcode scanner types the code and presses Enter. The box is focused on the orders view (desktop, where a keyboard is used),
+  // and selected after each Enter, so the next scan replaces the last code instead of adding to it.
+  function focusSearch() {
+    if (view.name !== "orders" || !matchMedia("(pointer: fine)").matches || document.querySelector("dialog[open]")) return;
+    $("#search").focus({ preventScroll: true });
+  }
+  $("#search").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); $("#search").select(); } });
+  $("#sheet").addEventListener("close", focusSearch);
   $("#refresh").addEventListener("click", function (ev) { act(ev.currentTarget, load); });
   var wide = matchMedia("(min-width: 900px)");
   (wide.addEventListener ? wide.addEventListener.bind(wide, "change") : wide.addListener.bind(wide))(function () { render(); });
