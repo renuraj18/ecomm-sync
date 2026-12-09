@@ -529,7 +529,7 @@
         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
       <div class="kpis" id="ret-kpis"></div>
       <section class="box">
-        <div class="boxhead"><div><h3>Returns coming this week</h3><p class="hint" id="ret-upcoming-note"></p></div>
+        <div class="boxhead"><div><h3>Returns coming back</h3><p class="hint" id="ret-upcoming-note"></p></div>
           <div class="legend"><span><i class="cust"></i>Customer</span><span><i class="returned"></i>Courier (RTO)</span><span><i class="unknown"></i>Not said</span></div></div>
         <div class="upbars" id="ret-upcoming"></div>
       </section>
@@ -1822,18 +1822,20 @@
   function upcomingChart(bars, inTransit) {
     var count = function (b) { return b.customer + b.rto + b.other; };
     var top = Math.max.apply(null, bars.map(count)) || 1;
-    var week = bars.slice(1, 8).reduce(function (n, b) { return n + count(b); }, 0);
-    var dated = bars.reduce(function (n, b) { return n + count(b); }, 0);
+    // Bars: Late, the next 7 days (today first), 8 weeks, then Later. The server sends the chart's short labels.
+    var days = bars.slice(1, 8), weeks = bars.slice(8, bars.length - 1), later = bars[bars.length - 1];
+    var sum = function (list) { return list.reduce(function (n, b) { return n + count(b); }, 0); };
+    var dated = sum(bars);
     var undated = Math.max(0, inTransit - dated);
-    $("#ret-upcoming-note").textContent = week + " expected in the next 7 days \u00b7 " + inTransit + " on the way in all" +
+    $("#ret-upcoming-note").textContent = sum(days) + " in the next 7 days \u00b7 " + sum(weeks) + " in the 8 weeks after \u00b7 " + sum([later]) + " later \u00b7 " + inTransit + " on the way in all" +
       (undated ? " \u00b7 " + undated + " have no expected date" : "") + ". Dates are the seller site's own estimate.";
-    $("#ret-upcoming").replaceChildren.apply($("#ret-upcoming"), bars.map(function (b, i) {
-      var label = i === 0 || i === 8 ? b.label : i === 1 ? "Today" : b.label.slice(0, 6).replace("-", " ");
+    $("#ret-upcoming").style.gridTemplateColumns = "repeat(" + bars.length + ", minmax(44px, 1fr))";
+    $("#ret-upcoming").replaceChildren.apply($("#ret-upcoming"), bars.map(function (b) {
       var parts = [["unknown", b.other], ["returned", b.rto], ["cust", b.customer]].filter(function (p) { return p[1]; })
         .map(function (p) { return el("i", { class: p[0], style: "height:" + Math.max(3, Math.round(p[1] / top * 105)) + "px" }); });
-      return el("div", { title: b.customer + " customer, " + b.rto + " courier, " + b.other + " not said" }, [
+      return el("div", { title: b.label + ": " + b.customer + " customer, " + b.rto + " courier, " + b.other + " not said" }, [
         el("div", { class: "plot" }, [el("span", { text: String(count(b)) })].concat(parts.length ? parts : [el("i", { class: "none" })])),
-        el("small", { text: label })
+        el("small", { text: b.short })
       ]);
     }));
   }

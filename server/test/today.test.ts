@@ -24,9 +24,19 @@ describe("upcoming returns", () => {
       [row("29-Nov-2026"), row("30-Nov-2026", "Customer return"), row("06-Dec-2026", "Courier return (RTO)"), row("07-Dec-2026")],
       "30-Nov-2026",
     );
-    expect(bars.map((b) => b.customer + b.rto + b.other)).toEqual([1, 1, 0, 0, 0, 0, 0, 1, 1]);
-    expect(bars[1]).toMatchObject({ label: "30-Nov-2026", customer: 1 });
+    // Late, today and the 6 days after, then 8 weekly bars, then later.
+    expect(bars).toHaveLength(17);
+    expect(bars.map((b) => b.customer + b.rto + b.other)).toEqual([1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(bars[1]).toMatchObject({ label: "30-Nov-2026", short: "Today", customer: 1 });
     expect(bars[7]).toMatchObject({ label: "06-Dec-2026", rto: 1 });
+    expect(bars[8]).toMatchObject({ short: "07 Dec", label: "07-Dec-2026 to 13-Dec-2026" });
+  });
+
+  it("keeps returns more than a month out in the 8 weekly bars", () => {
+    const row = (date: string) => ({ date, return_type: "Customer return" });
+    const bars = upcomingReturns([row("20-Jan-2027"), row("15-Mar-2027")], "30-Nov-2026");
+    expect(bars[14]).toMatchObject({ short: "18 Jan", customer: 1 }); // 20 Jan is in the week starting 18 Jan
+    expect(bars[16]).toMatchObject({ short: "Later", customer: 1 }); // 15 Mar is past the 8 weeks
   });
 });
 

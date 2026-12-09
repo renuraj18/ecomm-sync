@@ -345,22 +345,34 @@ export interface ExpectedReturn {
   return_type: string | null;
 }
 
-/** Returning parcels by expected day: overdue ones, each of the next 7 days, and anything after. */
+/**
+ * Returning parcels by expected day: overdue ones; each of the next 7 days (today first); then
+ * 8 weeks in 7-day bars, covering Meesho's returns that come back more than a month out; then anything later.
+ * Each bar has a `short` label for the chart.
+ */
 export function upcomingReturns(rows: ExpectedReturn[], today: string) {
   const now = dayNumber(today)!;
-  const bar = (label: string, inside: (day: number) => boolean) => {
+  const short = (ms: number) => formatSheetDate(ms).slice(0, 6).replace("-", " ");
+  const bar = (label: string, short: string, inside: (day: number) => boolean) => {
     const hit = rows.filter((r) => {
       const day = dayNumber(r.date);
       return day !== null && inside(day);
     });
     const customer = hit.filter((r) => r.return_type?.startsWith("Customer return")).length;
     const rto = hit.filter((r) => r.return_type?.startsWith("Courier return")).length;
-    return { label, customer, rto, other: hit.length - customer - rto };
+    return { label, short, customer, rto, other: hit.length - customer - rto };
   };
+  const WEEKS = 8;
+  const weeks = Array.from({ length: WEEKS }, (_, k) => {
+    const from = now + 7 + 7 * k;
+    return bar(`${formatSheetDate(from * 86_400_000)} to ${formatSheetDate((from + 6) * 86_400_000)}`, short(from * 86_400_000), (d) => d >= from && d <= from + 6);
+  });
+  const last = now + 7 + 7 * WEEKS - 1;
   return [
-    bar("Late", (d) => d < now),
-    ...[0, 1, 2, 3, 4, 5, 6].map((i) => bar(formatSheetDate((now + i) * 86_400_000), (d) => d === now + i)),
-    bar("Later", (d) => d > now + 6),
+    bar("Late", "Late", (d) => d < now),
+    ...[0, 1, 2, 3, 4, 5, 6].map((i) => bar(formatSheetDate((now + i) * 86_400_000), i === 0 ? "Today" : short((now + i) * 86_400_000), (d) => d === now + i)),
+    ...weeks,
+    bar("Later", "Later", (d) => d > last),
   ];
 }
 
