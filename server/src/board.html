@@ -237,6 +237,7 @@
     <a class="iconbtn" href="/admin" aria-label="Back to admin" title="Back to admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
     <div class="grow">
       <h1 id="title">Orders</h1>
+      <div class="sub"><a href="/daily">Daily orders</a></div>
       <div class="sub" id="subtitle">Loading…</div>
     </div>
     <nav class="views" aria-label="Screens">
@@ -257,7 +258,6 @@
             <input id="search" type="search" placeholder="Search or scan order ID, SKU, tracking no." autocomplete="off" spellcheck="false">
             <button class="iconbtn" type="button" id="search-cam" aria-label="Scan a label to find its order" title="Scan a label to find its order"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button>
           </label>
-          <button class="btn desk-only" type="button" id="labels-toggle" aria-expanded="true">Labels to print <span class="pill" id="labels-count">0</span></button>
           <button class="btn ink desk-only" type="button" data-go="scan">Open scan station</button>
         </div>
         <video id="search-video" class="cam" muted playsinline hidden></video>
@@ -315,7 +315,7 @@
   var token = null;
   try { token = sessionStorage.getItem(KEY); } catch (e) {}
   var data = null;
-  var view = { name: "orders", stage: "new", filter: "all", firm: "", partner: "", labels: true, picking: false, picked: new Set(), showAll: {} };
+  var view = { name: "orders", stage: "new", filter: "all", firm: "", partner: "", picking: false, picked: new Set(), showAll: {} };
   // The scan station opens on Find order, which only looks orders up; staff pick a desk to move orders.
   var desk = "find";
 
@@ -682,46 +682,12 @@
       showAllButton("hold", list.length, limit)
     ]);
   }
-  function printGroups() {
-    var list = data.orders.filter(function (o) { return o.toPrint; }).filter(passes);
-    var groups = {};
-    list.forEach(function (o) { var k = o.firm + " · " + o.platform; (groups[k] = groups[k] || []).push(o); });
-    return { list: list, groups: Object.keys(groups).sort().map(function (k) { return { name: k, list: groups[k] }; }) };
-  }
-  function labelsBox() {
-    var p = printGroups(), limit = twoRows(), left = limit;
-    var ids = function (list) { return list.map(function (o) { return o.sub_order_id; }).join("\n"); };
-    return el("section", { class: "box" }, [
-      el("div", { class: "head" }, [
-        el("div", null, [el("h2", { text: "Labels to print · " + p.list.length }), el("p", { text: "Only orders in Stock. Download just these on the site, so no label is printed for an item you don't have." })]),
-        p.list.length ? el("button", { class: "btn ink small", type: "button", text: "Copy all order IDs", onclick: function () { copy(ids(p.list)).then(function (ok) { toast(ok ? p.list.length + " order IDs copied." : "Could not copy. Long-press an ID instead.", !ok); }); } }) : null
-      ]),
-      p.list.length ? null : el("p", { class: "empty", text: "Nothing to print. Mark orders In stock first." })
-    ].concat(p.groups.map(function (g) {
-      // Two rows in all, across the groups, unless Show all is pressed.
-      var room = view.showAll.labels ? g.list.length : Math.max(0, left);
-      left -= g.list.length;
-      if (!room) return null;
-      var first = g.list[0];
-      return el("div", { class: "group" }, [
-        el("h3", null, [el("span", { text: g.name + " · " + g.list.length }), el("span", { style: "display:flex;gap:6px" }, [
-          el("button", { class: "btn small", type: "button", text: "Copy IDs", onclick: function () { copy(ids(g.list)).then(function (ok) { toast(ok ? g.list.length + " order IDs copied." : "Could not copy.", !ok); }); } }),
-          el("a", { class: "btn small", href: sellerPage(first, "Ready to Ship"), target: "_blank", rel: "noopener noreferrer", text: "Open " + first.platform })
-        ])]),
-        el("div", { class: "grid" }, g.list.slice(0, room).map(function (o) {
-          return el("div", { class: "printrow" }, [el("span", { class: "s", text: sizeText(o) }), el("span", { class: "t" }, [el("b", { text: o.sku || o.product || "No SKU" }), el("span", { text: o.sub_order_id + " · " + o.partner })]), duePill(o)]);
-        }))
-      ]);
-    }), [showAllButton("labels", p.list.length, limit)]).filter(Boolean));
-  }
   function render() {
     if (!data) return;
     var open = data.counts["new"] + data.counts.stock + data.counts.label + data.counts.pack + data.counts.hold;
     $("#subtitle").textContent = open + " open · updated " + time(data.at);
-    var todo = data.counts.check + data.counts.toPrint + data.counts.pull;
+    var todo = data.counts.check + data.counts.pull;
     $("#todo-badge").hidden = !todo; $("#todo-badge").textContent = todo;
-    $("#labels-count").textContent = data.counts.toPrint;
-    $("#labels-toggle").setAttribute("aria-expanded", String(view.labels));
     renderChips();
     var q = $("#search").value.trim();
     // A search shows every stage it matches in, so the order is found whatever its stage.
@@ -729,7 +695,7 @@
     $("#search-note").hidden = !q;
     if (q) $("#search-note").textContent = hits.length ? hits.length + " found: " + hits.map(function (o) { return o.sub_order_id + " is in " + STAGE_NAME[o.stage]; }).slice(0, 3).join(", ") : "No open order or today's dispatch matches. It may be older or not synced yet.";
     if (matchMedia("(min-width: 900px)").matches) {
-      $("#desk-boxes").replaceChildren.apply($("#desk-boxes"), [view.labels ? labelsBox() : null, holdBox()].filter(Boolean));
+      $("#desk-boxes").replaceChildren.apply($("#desk-boxes"), [holdBox()].filter(Boolean));
       // Needs a check sits below the columns.
       $("#desk-bottom").replaceChildren.apply($("#desk-bottom"), [checksBox(false)].filter(Boolean));
       renderBoard();
@@ -748,12 +714,11 @@
   function renderTodo() {
     var pulls = byDue(data.orders.filter(function (o) { return o.pull; }));
     var parts = [
-      el("div", null, [el("h2", { style: "margin:0;font-size:20px", text: "To do" }), el("p", { style: "margin:2px 0 0;color:var(--muted);font-size:14px", text: "Fix these first, then print labels." })]),
+      el("div", null, [el("h2", { style: "margin:0;font-size:20px", text: "To do" }), el("p", { style: "margin:2px 0 0;color:var(--muted);font-size:14px", text: "Fix these first." })]),
       pulls.length ? el("section", { class: "box red" }, [el("h2", { text: "Pull from the pickup pile · " + pulls.length }), el("p", { text: "Cancelled after packing. Take these parcels out before the courier comes." }), el("div", { class: "cards" }, pulls.map(card))]) : null,
-      checksBox(true),
-      labelsBox()
+      checksBox(true)
     ];
-    if (!pulls.length && !data.counts.check && !data.counts.toPrint) parts.splice(1, 0, el("p", { class: "empty", text: "All clear. Nothing to check and no labels waiting." }));
+    if (!pulls.length && !data.counts.check) parts.splice(1, 0, el("p", { class: "empty", text: "All clear. Nothing to check." }));
     $("#todo").replaceChildren.apply($("#todo"), parts.filter(Boolean));
   }
 
@@ -772,7 +737,6 @@
   $all("nav.views button").forEach(function (b) { b.addEventListener("click", function () { showView(b.dataset.view); }); });
   window.addEventListener("hashchange", function () { var h = location.hash.slice(1); if (["orders", "scan", "todo"].indexOf(h) >= 0 && h !== view.name) showView(h); });
   $all("[data-go]").forEach(function (b) { b.addEventListener("click", function () { showView(b.dataset.go); }); });
-  $("#labels-toggle").addEventListener("click", function () { view.labels = !view.labels; render(); });
   $("#search").addEventListener("input", function () { render(); });
   // A barcode scanner types the code and presses Enter. The box is focused on the orders view (desktop, where a keyboard is used),
   // and selected after each Enter, so the next scan replaces the last code instead of adding to it.

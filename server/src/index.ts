@@ -1,6 +1,7 @@
 import { IMAGE_HOSTS, photoResponse } from "./images.js";
 import ADMIN_HTML from "./admin.html";
 import BOARD_HTML from "./board.html";
+import DAILY_HTML from "./daily.html";
 import ZXING_JS from "./vendor/zxing.txt";
 import {
   getExtensionSettings,
@@ -39,6 +40,7 @@ import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
 import { addStages, findLabel, foundStock, markOrder, moveOrder, packingSummary, pulledFromPile, scanLabel, setStock, undoStep } from "./marks.js";
 import { boardSummary, orderHistory } from "./board.js";
+import { dailyOrders } from "./daily.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
@@ -402,6 +404,9 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/orders/pulled" && m === "POST") return json(await pulledFromPile(env.DB, await body(req)));
   if (p === "/orders/history" && m === "GET") return json(await orderHistory(env.DB, url.searchParams.get("firm"), url.searchParams.get("id")));
   if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
+  if (p === "/daily" && m === "GET") {
+    return json(await dailyOrders(env.DB, { from: url.searchParams.get("from"), to: url.searchParams.get("to") }));
+  }
   if (p === "/photo" && m === "GET") return photoResponse(url.searchParams.get("u"));
   const section = p.match(/^\/market\/(stock|payments|ads)$/);
   if (section && m === "GET") {
@@ -532,7 +537,8 @@ export default {
       if (req.method === "OPTIONS") return new Response(null, { status: 204 });
       if (url.pathname === "/health") return json({ ok: true, service: "ecomm-sync", version: SERVER_VERSION });
       const page = url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/" ? ADMIN_HTML
-        : url.pathname === "/board" || url.pathname === "/board/" ? BOARD_HTML : null;
+        : url.pathname === "/board" || url.pathname === "/board/" ? BOARD_HTML
+        : url.pathname === "/daily" || url.pathname === "/daily/" ? DAILY_HTML : null;
       if (page) {
         return new Response(page, {
           headers: {

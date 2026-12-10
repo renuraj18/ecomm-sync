@@ -165,3 +165,19 @@ describe("composeNotes", () => {
     expect(composeNotes(o)).toBe("Valmo AWB VL1; Ad order; Breaching Soon");
   });
 });
+
+describe("a cancelled order stays cancelled", () => {
+  // Shipped and Cancelled share a rank, so a stale Shipped read used to undo a cancel: counts flipped during a sync.
+  it("ignores a Shipped or Pending read of a cancelled order", () => {
+    let o = mergeOrder(emptyOrder("F", "C_1"), { subOrderId: "C_1", status: "Ready to Ship" }).row;
+    o = mergeOrder(o, { subOrderId: "C_1", status: "Cancelled" }).row;
+    expect(mergeOrder(o, { subOrderId: "C_1", status: "Shipped" }).row.status).toBe("Cancelled");
+    expect(mergeOrder(o, { subOrderId: "C_1", status: "Pending" }).row.status).toBe("Cancelled");
+    expect(mergeOrder(o, { subOrderId: "C_1", status: "Shipped" }).changed).toBe(false);
+  });
+
+  it("still lets a shipped order be cancelled later", () => {
+    const shipped = mergeOrder(emptyOrder("F", "C_2"), { subOrderId: "C_2", status: "Shipped" }).row;
+    expect(mergeOrder(shipped, { subOrderId: "C_2", status: "Cancelled" }).row.status).toBe("Cancelled");
+  });
+});

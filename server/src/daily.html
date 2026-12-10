@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Daily orders · Ecomm Sync</title>
+<script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<style>
+  :root {
+    --bg: #faf8f4; --panel: #ffffff; --fg: #101214; --muted: #595e63; --line: #e3e1dd; --side: #f7f5f1;
+    --accent: #00915a; --accent-fg: #ffffff; --ok: #007a52; --ok-bg: #d9f5e9; --warn: #a14f00; --warn-bg: #ffefd4;
+    --bad: #c70036; --bad-bg: #ffe4ea; --code: #f0eeeb; --info: #0069a8; --info-bg: #e0f2fe; --hero: #0d3b2c;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #08090b; --panel: #101214; --fg: #ffffff; --muted: #ffffff; --line: #24272a; --side: #0b0d10;
+      --accent: #00be83; --accent-fg: #030c07; --ok: #3ee0a8; --ok-bg: #0b2a1f; --warn: #ffb938; --warn-bg: #2c1f08;
+      --bad: #ff6b8a; --bad-bg: #32101a; --code: #1c2023; --info: #4cc4fa; --info-bg: #0a2331; --hero: #0d2a21;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+      --bg: #08090b; --panel: #101214; --fg: #ffffff; --muted: #ffffff; --line: #24272a; --side: #0b0d10;
+      --accent: #00be83; --accent-fg: #030c07; --ok: #3ee0a8; --ok-bg: #0b2a1f; --warn: #ffb938; --warn-bg: #2c1f08;
+      --bad: #ff6b8a; --bad-bg: #32101a; --code: #1c2023; --info: #4cc4fa; --info-bg: #0a2331; --hero: #0d2a21;
+      color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)); }
+  .bar { display: flex; align-items: center; gap: 16px; padding-block: 12px; flex-wrap: wrap; }
+  .bar h1 { font-size: 17px; margin: 0; }
+  nav { display: flex; gap: 4px; overflow-x: auto; }
+  nav a { display: flex; align-items: center; gap: 10px; flex: none; padding: 10px 12px; color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
+  nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+  nav a:hover { color: var(--fg); }
+  nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  nav [data-link="admin"] svg { color: light-dark(#4f39f6, #8b93ff); }
+  nav [data-link="board"] svg { color: light-dark(#e17100, #ffa94d); }
+  nav [data-link="daily"] svg { color: light-dark(#009966, #34d399); }
+  .tools { display: flex; gap: 8px; margin-left: auto; }
+  .iconbtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; }
+  .iconbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #theme[data-to="dark"] .to-light, #theme[data-to="light"] .to-dark { display: none; }
+  main { padding-block: 20px 48px; display: grid; gap: 16px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
+  section.card h2 { font-size: 17px; margin: 0 0 4px; }
+  .hint { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); min-width: 0; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  .btn.secondary { background: transparent; color: var(--accent); }
+  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .period { font-weight: 600; font-size: 15px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat .s { color: var(--muted); font-size: 13px; }
+  .stat.bad { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+  .stat.bad .v { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  tr.group { cursor: pointer; }
+  tr.group:hover td { background: var(--code); }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--fg); }
+  tr.sub td { background: var(--code); font-size: 13px; color: var(--muted); }
+  td.master { font-weight: 600; white-space: nowrap; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-left: 6px; }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.muted { background: var(--code); color: var(--muted); }
+  .note { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+  .err { color: var(--bad); background: var(--bad-bg); padding: 8px 12px; border-radius: 8px; margin: 0 0 12px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
+  #login { max-width: 380px; margin: 12vh auto 0; }
+  @media (max-width: 640px) { th.hide-sm, td.hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<div id="login" class="wrap" hidden>
+  <section class="card">
+    <h2>Ecomm Sync</h2>
+    <p class="hint">Enter the admin password (the <code>ADMIN_TOKEN</code> secret set on the server).</p>
+    <form id="login-form" class="row">
+      <label>Admin password <input id="login-token" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Open</button>
+    </form>
+  </section>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="wrap">
+      <div class="bar">
+        <h1>Ecomm Sync</h1>
+        <div class="tools">
+          <button class="btn secondary iconbtn" id="theme" type="button">
+            <svg class="to-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+            <svg class="to-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>
+          </button>
+          <button class="btn secondary iconbtn" id="logout" type="button" aria-label="Lock" title="Lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+        </div>
+      </div>
+      <nav aria-label="Screens">
+        <a href="/admin" data-link="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>Admin</a>
+        <a href="/board" data-link="board"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg>Order board</a>
+        <a href="/daily" data-link="daily" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Daily orders</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <main>
+      <section class="card">
+        <h2>Daily orders</h2>
+        <p class="hint">Orders grouped by master SKU, counted on the day they were placed (India time).</p>
+        <div class="controls">
+          <div class="row" role="group" aria-label="Period">
+            <button type="button" class="btn secondary small" id="mode-day" aria-pressed="true">Day</button>
+            <button type="button" class="btn secondary small" id="mode-week" aria-pressed="false">Week</button>
+            <button type="button" class="btn secondary small" id="mode-month" aria-pressed="false">Month</button>
+            <button type="button" class="btn secondary small" id="mode-range" aria-pressed="false">Date range</button>
+          </div>
+          <div id="day-controls" class="row">
+            <button type="button" class="btn secondary small" id="prev" aria-label="Previous day">&larr;</button>
+            <input type="date" id="day" aria-label="Day">
+            <button type="button" class="btn secondary small" id="next" aria-label="Next day">&rarr;</button>
+            <button type="button" class="btn secondary small" id="today">Today</button>
+          </div>
+          <div id="range-controls" class="row" hidden>
+            <input type="date" id="from" aria-label="From">
+            <span class="hint" style="margin:0">to</span>
+            <input type="date" id="to" aria-label="To">
+            <button type="button" class="btn small" id="apply">Show</button>
+          </div>
+        </div>
+        <p class="period" id="period" style="margin:14px 0 0">Loading…</p>
+      </section>
+
+      <div id="error" class="err" hidden></div>
+
+      <section class="grid" id="cards" hidden></section>
+
+      <section class="card" id="table-card" hidden>
+        <div id="empty" class="empty" hidden>No orders in this period.</div>
+        <table id="table" hidden>
+          <thead>
+            <tr>
+              <th>Master SKU</th><th>Product</th><th class="num">Orders</th><th class="num hide-sm">Qty</th><th class="num">Value</th><th class="num">Returned same day</th><th class="num">Cancelled</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Click a row to see its seller SKUs.</p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "sds-admin-token";
+  var token = null;
+  try { token = sessionStorage.getItem(KEY); } catch (e) {}
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var mode = "day";
+  var open = {};
+  var lastData = null;
+
+  function $(s) { return document.querySelector(s); }
+  function el(tag, props, text) {
+    var n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) { n.setAttribute(k, props[k]); });
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function money(n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 }); }
+  function num(n) { return Number(n || 0).toLocaleString("en-IN"); }
+
+  // Sheet date (10-Dec-2026) ↔ input value (2026-12-10).
+  function toIso(sheet) {
+    var m = String(sheet || "").match(/^(\d{2})-([A-Za-z]{3})-(\d{4})$/);
+    if (!m) return "";
+    var month = MONTHS.indexOf(m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase()) + 1;
+    return m[3] + "-" + String(month).padStart(2, "0") + "-" + m[1];
+  }
+  function shiftIso(iso, days) {
+    var d = new Date(iso + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  async function api(path) {
+    var res = await fetch("/admin/api" + path, { headers: { authorization: "Bearer " + token } });
+    var out = await res.json().catch(function () { return {}; });
+    if (res.status === 401) { lock(); throw new Error(out.error || "Wrong admin password."); }
+    if (!res.ok) throw new Error(out.error || "Request failed (" + res.status + ").");
+    return out;
+  }
+
+  function lock() {
+    token = null; try { sessionStorage.removeItem(KEY); } catch (e) {}
+    $("#app").hidden = true; $("#login").hidden = false; $("#login-token").focus();
+  }
+  $("#logout").addEventListener("click", lock);
+
+  $("#login-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    token = $("#login-token").value.trim();
+    try { sessionStorage.setItem(KEY, token); } catch (e) {}
+    start();
+  });
+
+  // Light or dark, the same setting the admin page uses.
+  var root = document.documentElement;
+  function isDark() { return root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
+  function themeLabel() {
+    var button = $("#theme"), to = isDark() ? "light" : "dark", name = "Switch to " + to + " mode";
+    button.dataset.to = to; button.title = name; button.setAttribute("aria-label", name);
+  }
+  $("#theme").addEventListener("click", function () {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+    themeLabel();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeLabel);
+  themeLabel();
+
+  function setMode(next) {
+    mode = next;
+    ["day", "week", "month", "range"].forEach(function (m) {
+      $("#mode-" + m).setAttribute("aria-pressed", String(next === m));
+    });
+    $("#day-controls").hidden = next === "range";
+    $("#range-controls").hidden = next !== "range";
+  }
+
+  // The date the day, week and month views are built from.
+  var anchor = "";
+  function dayFromInput() { return $("#day").value; }
+
+  // Day: that date. Week: Monday to Sunday around it. Month: the 1st to the last day.
+  function periodOf(m, iso) {
+    var d = new Date(iso + "T00:00:00Z");
+    if (m === "week") {
+      var from = shiftIso(iso, -((d.getUTCDay() + 6) % 7));
+      return { from: from, to: shiftIso(from, 6) };
+    }
+    if (m === "month") {
+      var first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+      var last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+      return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
+    }
+    return { from: iso, to: iso };
+  }
+
+  // Moves the anchor one day, week or month, depending on the mode.
+  function stepAnchor(n) {
+    if (mode === "week") return shiftIso(anchor, 7 * n);
+    if (mode === "month") {
+      var d = new Date(anchor + "T00:00:00Z");
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10);
+    }
+    return shiftIso(anchor, n);
+  }
+
+  // Shows the period of the anchor date in the current mode.
+  function showAnchor() {
+    if (!anchor) anchor = new Date().toISOString().slice(0, 10);
+    $("#day").value = anchor;
+    var p = periodOf(mode, anchor);
+    load(p.from, p.to);
+  }
+
+  function choose(m) {
+    setMode(m);
+    if (m === "range") {
+      var d = anchor || dayFromInput() || new Date().toISOString().slice(0, 10);
+      $("#from").value = d; $("#to").value = d;
+      load(d, d);
+      return;
+    }
+    anchor = dayFromInput() || anchor;
+    showAnchor();
+  }
+
+  // Loads one day (from = to) or a range; an empty from means today.
+  async function load(from, to) {
+    $("#error").hidden = true;
+    $("#period").textContent = "Loading…";
+    var qs = "/daily?from=" + encodeURIComponent(from || "") + "&to=" + encodeURIComponent(to || from || "");
+    var data;
+    try { data = await api(qs); } catch (e) { showError(e.message); return; }
+    render(data);
+  }
+
+  function showError(msg) {
+    var box = $("#error"); box.textContent = msg; box.hidden = false;
+  }
+
+  function stat(value, label, tone) {
+    var box = el("div", { "class": "stat" + (tone ? " " + tone : "") });
+    box.appendChild(el("div", { "class": "k" }, label));
+    box.appendChild(el("div", { "class": "v" }, value));
+    return box;
+  }
+
+  function render(data) {
+    lastData = data;
+    var fromIso = toIso(data.from), toIsoDate = toIso(data.to);
+    if (mode === "range") { $("#from").value = fromIso; $("#to").value = toIsoDate; }
+    else {
+      if (!anchor) anchor = fromIso;
+      $("#day").value = anchor;
+    }
+    $("#period").textContent = data.from === data.to ? data.from : data.from + " to " + data.to;
+
+    var t = data.totals;
+    var cards = $("#cards"); cards.textContent = ""; cards.hidden = false;
+    cards.appendChild(stat(num(t.orders), "Orders"));
+    cards.appendChild(stat(num(t.qty), "Qty"));
+    cards.appendChild(stat(money(t.value), "Value"));
+    cards.appendChild(stat(num(t.returned), "Returned same day"));
+    cards.appendChild(stat(num(t.cancelled), "Cancelled"));
+    cards.appendChild(stat(num(t.unmapped), "Not mapped", t.unmapped > 0 ? "bad" : ""));
+
+    $("#table-card").hidden = false;
+    var body = $("#rows"); body.textContent = "";
+    var table = $("#table");
+    if (!data.groups.length) { table.hidden = true; $("#empty").hidden = false; return; }
+    $("#empty").hidden = true; table.hidden = false;
+
+    data.groups.forEach(function (g) {
+      var key = g.master || ("unmapped|" + g.skus.map(function (s) { return s.platform + "|" + s.firm + "|" + s.sku; }).join(";"));
+      var nameCell = el("td", null, g.master ? g.name + (g.variety ? " · " + g.variety : "") : g.name);
+      if (g.colour) nameCell.appendChild(el("span", { "class": "hint", "style": "margin:0 0 0 6px" }, g.colour));
+      if (!g.master) nameCell.appendChild(el("span", { "class": "pill warn" }, "Not mapped"));
+      var tr = el("tr", { "class": "group", "tabindex": "0" });
+      tr.appendChild(el("td", { "class": "master" }, g.master || "—"));
+      tr.appendChild(nameCell);
+      tr.appendChild(el("td", { "class": "num" }, num(g.orders)));
+      tr.appendChild(el("td", { "class": "num hide-sm" }, num(g.qty)));
+      tr.appendChild(el("td", { "class": "num" }, money(g.value) + (g.unpriced ? " *" : "")));
+      tr.appendChild(el("td", { "class": "num" }, num(g.returned)));
+      tr.appendChild(el("td", { "class": "num" }, num(g.cancelled)));
+      var toggle = function () { open[key] = !open[key]; render(lastData); };
+      tr.addEventListener("click", toggle);
+      tr.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+      body.appendChild(tr);
+
+      if (open[key]) {
+        g.skus.forEach(function (s) {
+          var sub = el("tr", { "class": "sub" });
+          sub.appendChild(el("td", null, s.sku));
+          sub.appendChild(el("td", null, s.platform + " · " + s.firm));
+          sub.appendChild(el("td", { "class": "num" }, num(s.orders)));
+          sub.appendChild(el("td", { "class": "num hide-sm" }, ""));
+          sub.appendChild(el("td", { "class": "num" }, ""));
+          sub.appendChild(el("td", { "class": "num" }, num(s.returned)));
+          sub.appendChild(el("td", { "class": "num" }, num(s.cancelled)));
+          body.appendChild(sub);
+        });
+      }
+    });
+
+    var total = el("tr", { "class": "total" });
+    total.appendChild(el("td", null, "Total"));
+    total.appendChild(el("td", null, num(data.groups.length) + " master SKUs"));
+    total.appendChild(el("td", { "class": "num" }, num(t.orders)));
+    total.appendChild(el("td", { "class": "num hide-sm" }, num(t.qty)));
+    total.appendChild(el("td", { "class": "num" }, money(t.value) + (t.unpriced ? " *" : "")));
+    total.appendChild(el("td", { "class": "num" }, num(t.returned)));
+    total.appendChild(el("td", { "class": "num" }, num(t.cancelled)));
+    body.appendChild(total);
+    if (t.unpriced) {
+      var note = el("tr", { "class": "sub" });
+      note.appendChild(el("td", { "colspan": "7" }, "* " + num(t.unpriced) + " order lines have no price, so the value leaves them out."));
+      body.appendChild(note);
+    }
+  }
+
+  $("#mode-day").addEventListener("click", function () { choose("day"); });
+  $("#mode-week").addEventListener("click", function () { choose("week"); });
+  $("#mode-month").addEventListener("click", function () { choose("month"); });
+  $("#mode-range").addEventListener("click", function () { choose("range"); });
+  $("#day").addEventListener("change", function () {
+    if (!$("#day").value) return;
+    anchor = $("#day").value;
+    if (mode !== "range") showAnchor();
+  });
+  $("#prev").addEventListener("click", function () { anchor = stepAnchor(-1); showAnchor(); });
+  $("#next").addEventListener("click", function () { anchor = stepAnchor(1); showAnchor(); });
+  $("#today").addEventListener("click", async function () {
+    // The server's today (India time), so the day, week or month shown is today's.
+    try { var data = await api("/daily"); anchor = toIso(data.from); } catch (e) { showError(e.message); return; }
+    showAnchor();
+  });
+  $("#apply").addEventListener("click", function () {
+    var from = $("#from").value, to = $("#to").value;
+    if (!from || !to) { showError("Pick both dates."); return; }
+    load(from, to);
+  });
+
+  async function start() {
+    if (!token) { $("#app").hidden = true; $("#login").hidden = false; $("#login-token").focus(); return; }
+    $("#login").hidden = true; $("#app").hidden = false;
+    setMode("day");
+    try { await load(""); } catch (e) { showError(e.message); }
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>
