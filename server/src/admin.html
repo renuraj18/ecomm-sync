@@ -1901,7 +1901,7 @@
         var raised = !claim && (x.raised_at ? "Raised " + whenIst(x.raised_at) : x.raised_date ? "Raised " + x.raised_date.replace(/-/g, " ") : null);
         // Returns also show the SKU, size and charge, and the day they came back or are expected back.
         var charge = x.courier_return_charge == null && x.customer_return_charge == null ? null : (x.courier_return_charge || 0) + (x.customer_return_charge || 0);
-        var detail = !claim && [x.sku, x.size, charge == null ? null : "Charge " + money(charge)].filter(Boolean).join(" \u00b7 ");
+        var detail = !claim && [x.sku, x.size, charge == null ? null : "Courier charge " + money(charge)].filter(Boolean).join(" \u00b7 ");
         var back = !claim && (x.received_date ? "Came back " + x.received_date.replace(/-/g, " ").slice(0, 6)
           : x.status === "Returned" ? "Came back" : x.expected_date ? "Expected back " + x.expected_date.replace(/-/g, " ").slice(0, 6) : null);
         var extra = (detail ? [el("div", { class: "sub", text: detail })] : []).concat(back ? [el("div", { class: "sub back", text: back })] : [])
