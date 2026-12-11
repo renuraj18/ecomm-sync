@@ -62,8 +62,12 @@ const RETURN_STATUS: Record<string, string> = {
   "intransit": "Return in transit",
   "out-for-delivery": "Return in transit",
   "outfordelivery": "Return in transit",
+  "ofd-reverse": "Return in transit",
   delivered: "Returned",
+  "completed-delivered": "Returned",
   lost: "Return lost",
+  "completed-lost": "Return lost",
+  "reverse-disposed": "Return disposed",
   "no-return-no-charge": "Return cancelled (no charge)",
   noreturnnocharge: "Return cancelled (no charge)",
   disposed: "Return disposed",
@@ -326,7 +330,9 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     const reason = str(pick(f, KEYS.returnReason));
     const type = str(pick(f, KEYS.returnType));
     const isCourierReturn = /rto|courier/i.test(type ?? "") || (!reason || /^n\/?a$/i.test(reason)) && !fee;
-    patch.status = RETURN_STATUS[page.tab] ?? "Return in transit";
+    const shipment = str(pick(f, KEYS.deliveryStatus));
+    // A tab this list doesn't know still says when the parcel reached the seller.
+    patch.status = RETURN_STATUS[page.tab] ?? (/^delivered$/i.test(shipment ?? "") ? "Returned" : "Return in transit");
     const raised = normalizeDate(pick(f, ["createddateiso", "createddate"]));
     if (raised) patch.returnDate = raised;
     const expected = normalizeDate(pick(f, ["expecteddeliverydateiso", "expecteddeliverydate"]));
@@ -338,7 +344,7 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
       if (isCourierReturn) patch.courierReturnCharge = fee;
       else patch.customerReturnCharge = fee;
     }
-    patch.deliveryStatus = str(pick(f, KEYS.deliveryStatus)) ?? (page.tab === "delivered" ? "Delivered" : "In transit");
+    patch.deliveryStatus = shipment ?? (patch.status === "Returned" ? "Delivered" : "In transit");
   } else if (page.kind === "claims") {
     const word = (rawStatus ?? "").toLowerCase();
     const label = /approv|accept|resolved|paid|settled/.test(word)

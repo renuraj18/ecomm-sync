@@ -964,7 +964,7 @@
    */
   var MEESHO_LIST = {
     "Pending": "orders/pending", "Ready to Ship": "orders/ready-to-ship", "Shipped": "orders/shipped", "Cancelled": "orders/cancelled",
-    "Return requested": "returns/returnTracking-in-transit", "Return in transit": "returns/returnTracking-in-transit"
+    "Return requested": "returns/returnTracking-intransit", "Return in transit": "returns/returnTracking-intransit"
   };
   function sellerPage(o) {
     if (o.platform === "Amazon") {
@@ -974,7 +974,7 @@
     if (o.platform === "Flipkart") return "https://seller.flipkart.com/index.html#dashboard/active-orders";
     var firm = state && state.firms.find(function (f) { return f.name === o.firm; });
     if (!firm || !firm.storeId) return "https://supplier.meesho.com/";
-    var list = MEESHO_LIST[o.status] || (/^(Return|Claim)/.test(o.status || "") ? "returns/returnTracking-delivered" : "orders/shipped");
+    var list = MEESHO_LIST[o.status] || (/^(Return|Claim)/.test(o.status || "") ? "returns/returnTracking-completed_delivered" : "orders/shipped");
     return "https://supplier.meesho.com/panel/v3/new/fulfillment/" + encodeURIComponent(firm.storeId) + "/" + list;
   }
   // Copies the order ID for the seller site's search. Amazon has no search to paste into, so it is not copied.

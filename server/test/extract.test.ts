@@ -124,6 +124,18 @@ describe("extract", () => {
     });
   });
 
+  it("reads Meesho's real return tabs (completed_delivered, intransit, completed_lost)", () => {
+    const item = { sub_order_num: "D4_1", type: "RTO", shipment_status: "Delivered", delivered_date_iso: "2026-12-11T16:27:47+0530" };
+    expect(extract({ data: [item] }, `${PANEL}/returns/returnTracking-completed_delivered`).patches[0]).toMatchObject({ status: "Returned", deliveryStatus: "Delivered" });
+    expect(extract({ data: [{ sub_order_num: "E5_1", shipment_status: "In Transit" }] }, `${PANEL}/returns/returnTracking-intransit`).patches[0]).toMatchObject({ status: "Return in transit" });
+    expect(extract({ data: [{ sub_order_num: "F6_1" }] }, `${PANEL}/returns/returnTracking-completed_lost`).patches[0]).toMatchObject({ status: "Return lost" });
+  });
+
+  it("marks a return delivered on an unknown tab as Returned", () => {
+    const body = { data: [{ sub_order_num: "G7_1", shipment_status: "Delivered" }] };
+    expect(extract(body, `${PANEL}/returns/returnTracking-something_new`).patches[0]).toMatchObject({ status: "Returned" });
+  });
+
   it("reads claims", () => {
     const body = { tickets: [{ sub_order_id: "C3_1", ticket_id: "7938", status: "APPROVED", approved_amount: 860.4 }] };
     expect(extract(body, `${PANEL}/claims`).patches[0]).toMatchObject({

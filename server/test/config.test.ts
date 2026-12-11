@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_EXTENSION, defaultRecentFor, validateExtensionSettings } from "../src/config.js";
+import { DEFAULT_EXTENSION, defaultRecentFor, fixReturnTabPath, validateExtensionSettings } from "../src/config.js";
 
 describe("recent-sync settings", () => {
   it("guesses a setting for pages saved before it existed", () => {
@@ -35,5 +35,22 @@ describe("recent-sync settings", () => {
     expect(() => validateExtensionSettings({ ...base, fullSyncEveryHours: -1, pages: DEFAULT_EXTENSION.pages })).toThrow(
       /Full sync interval/,
     );
+  });
+});
+
+describe("Meesho return tab addresses", () => {
+  it("corrects the old addresses that load no returns", () => {
+    const base = "/panel/v3/new/fulfillment/{store}/returns/returnTracking-";
+    expect(fixReturnTabPath(base + "in-transit")).toBe(base + "intransit");
+    expect(fixReturnTabPath(base + "out-for-delivery")).toBe(base + "ofd_reverse");
+    expect(fixReturnTabPath(base + "delivered")).toBe(base + "completed_delivered");
+    expect(fixReturnTabPath(base + "lost")).toBe(base + "completed_lost");
+    expect(fixReturnTabPath(base + "completed_delivered")).toBe(base + "completed_delivered");
+    expect(fixReturnTabPath("/panel/v3/new/fulfillment/{store}/orders/pending")).toBe("/panel/v3/new/fulfillment/{store}/orders/pending");
+  });
+
+  it("uses the real addresses by default", () => {
+    const paths = DEFAULT_EXTENSION.pages.map((p) => p.path).filter((p) => p.includes("returnTracking-"));
+    expect(paths.every((p) => fixReturnTabPath(p) === p)).toBe(true);
   });
 });

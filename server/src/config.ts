@@ -75,10 +75,10 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
     { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship", recent: "all" },
     { label: "Shipped", path: "/panel/v3/new/fulfillment/{store}/orders/shipped", recent: "top" },
     { label: "Cancelled", path: "/panel/v3/new/fulfillment/{store}/orders/cancelled", recent: "top" },
-    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit", recent: "skip" },
-    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery", recent: "skip" },
-    { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered", recent: "skip" },
-    { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost", recent: "skip" },
+    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-intransit", recent: "skip" },
+    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-ofd_reverse", recent: "skip" },
+    { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-completed_delivered", recent: "skip" },
+    { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-completed_lost", recent: "skip" },
     { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "skip" },
     // Stock, payment and ads figures (src/meesho-facts.ts).
     { label: "Inventory", path: "/panel/v3/new/services/{store}/inventory", recent: "skip" },
@@ -130,6 +130,23 @@ export async function getSheetWrites(db: D1Database): Promise<boolean> {
   return (await getSetting<boolean>(db, "sheet_writes")) === true;
 }
 
+/**
+ * Meesho's return tabs as they were first (wrongly) saved, and their real addresses. The old
+ * addresses open a page that loads no returns, so a saved setting that still has one is corrected.
+ */
+const MEESHO_RETURN_TABS: Record<string, string> = {
+  "in-transit": "intransit",
+  "out-for-delivery": "ofd_reverse",
+  delivered: "completed_delivered",
+  lost: "completed_lost",
+};
+
+export function fixReturnTabPath(path: string): string {
+  return path.replace(/(\/returns\/returnTracking-)([a-z-]+)(?=$|[?#])/, (all, head: string, tab: string) =>
+    MEESHO_RETURN_TABS[tab] ? head + MEESHO_RETURN_TABS[tab] : all,
+  );
+}
+
 export async function getExtensionSettings(db: D1Database): Promise<ExtensionSettings> {
   const saved = await getSetting<Partial<ExtensionSettings>>(db, "extension");
   const merged = { ...DEFAULT_EXTENSION, ...(saved ?? {}) };
@@ -137,6 +154,7 @@ export async function getExtensionSettings(db: D1Database): Promise<ExtensionSet
     ...merged,
     pages: merged.pages.map((p) => ({
       ...p,
+      path: fixReturnTabPath(p.path),
       recent: RECENT_MODES.includes(p.recent) ? p.recent : defaultRecentFor(p.path),
     })),
   };
