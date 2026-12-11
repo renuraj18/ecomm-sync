@@ -306,6 +306,7 @@
   /* Top master SKUs: the SKUs under each master sit beneath it, indented. */
   #rep-masters .masterrow td { font-weight: 600; border-top: 1px solid var(--line, #e5e5e5); }
   #rep-masters .subrow td:first-child { padding-left: 22px; }
+  .packsec { cursor: pointer; }
   /* Orders by firm: a full-width card each, with large figures. */
   .ov2 .firms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ov2 .firm h3 { font-size: 22px; }
@@ -1442,6 +1443,15 @@
     var packed = list.filter(function (o) { return o.mark === "packed"; }).length;
     return packCounts(packed, list.length - packed);
   }
+  // Packed and unpacked sections of a tile's list, with the value packed; each opens the Orders tab on that stage and mark.
+  function packSection(list, stage) {
+    var packed = list.filter(function (o) { return o.mark === "packed"; });
+    var openMark = function (mark) { return function (ev) { ev.stopPropagation(); openOrders(stage, "", "", mark); }; };
+    return el("span", { class: "packsection" }, [
+      el("span", { class: "pill ok packsec", role: "button", tabindex: "0", title: "Show the packed orders", text: "Packed " + packed.length + (packed.length ? " · " + money(sumValue(packed)) : ""), onclick: openMark("packed") }),
+      el("span", { class: "pill bad packsec", role: "button", tabindex: "0", title: "Show the unpacked orders", text: "Not packed " + (list.length - packed.length), onclick: openMark("unpacked") })
+    ]);
+  }
   function kpi(label, count, value, note, kind, target, extra, badge) {
     return el("button", { class: "kpi " + kind, type: "button", "data-target": target, onclick: function () { goTo(target); } }, [
       el("strong", { text: label }), el("b", { text: String(count) }),
@@ -1597,7 +1607,7 @@
       kpi("Overdue", overdue.list.length, overdue.value, overdue.note, overdue.list.length ? "bad" : "", "orders:overdue:", null, packedIn(overdue.list)),
       kpi("Breaching today", dueToday.list.length, dueToday.value, dueToday.note, dueToday.list.length ? "warn" : "", "orders:all:today", null, packedIn(dueToday.list)),
       kpi("Pending", total("pending"), total("pendingValue"), note("Waiting to be accepted", total("pendingUnpriced")), "warn", "orders:all:pending", null, packedIn(r.pending)),
-      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "orders:today:", partnerCounts(todayPickup.list), packedIn(todayPickup.list)),
+      kpi("Today pickup", todayPickup.list.length, todayPickup.value, note(late ? "Includes " + late + " overdue" : "Due today", todayPickup.unpriced), "ok", "orders:today:", partnerCounts(todayPickup.list), packSection(todayPickup.list, "today")),
       kpi("Upcoming pickups", upcoming.list.length, upcoming.value, note("Due after today", upcoming.unpriced), "ok", "orders:all:upcoming", partnerCounts(upcoming.list), packedIn(upcoming.list)),
       kpi("New orders today", total("today"), total("todayValue"), note("All firms", total("todayUnpriced")), "", "orders:new:", null, el("span", { class: "newbadges" }, [
         packCounts(r.packed.today, Math.max(0, total("today") - r.packed.today)),
