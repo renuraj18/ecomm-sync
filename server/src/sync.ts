@@ -3,6 +3,7 @@ import { dirtyOrders, markSynced, releaseLock, takeLock } from "./db.js";
 import { formatSheetDate } from "./dates.js";
 import { appendRows, getAccessToken, readTab, writeCells } from "./google.js";
 import { COLUMNS, buildSheetPlan } from "./sheet-plan.js";
+import { setUpSheet } from "./sheet-setup.js";
 import { SITES, sheetTabFor } from "./sites.js";
 import type { Env } from "./types.js";
 
@@ -22,6 +23,22 @@ async function sheetIdOrThrow(env: Env): Promise<string> {
   const id = await getSheetId(env.DB);
   if (!id) throw new Error("No Google Sheet is set. Add it on the admin page.");
   return id;
+}
+
+/** Adds missing tabs. A failure is returned, so tabs that do exist are still written. */
+async function setUpSheetIfPossible(env: Env): Promise<string | null> {
+  try {
+    await prepareSheet(env);
+    return null;
+  } catch (err) {
+    return `Setting up the sheet: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+/** Adds the firm tabs and dashboard tabs the sheet doesn't have yet. Returns their names. */
+export async function prepareSheet(env: Env): Promise<string[]> {
+  const sheetId = await sheetIdOrThrow(env);
+  return setUpSheet(env, await getAccessToken(env.GOOGLE_SERVICE_ACCOUNT_JSON), sheetId);
 }
 
 /** Writes a firm's changed orders to its tabs, one per platform. */
@@ -48,9 +65,12 @@ export async function syncFirm(env: Env, firmName: string, trigger = "manual"): 
     .bind(firm.name, trigger, new Date().toISOString())
     .first<{ id: number }>();
   try {
+    // Before reading what changed: a tab added here needs all its orders.
+    const setupFailure = await setUpSheetIfPossible(env);
     const orders = await dirtyOrders(env.DB, firm.name);
     if (orders.length === 0) {
-      await finishRun(env, run?.id, 0, 0, null);
+      await finishRun(env, run?.id, 0, 0, setupFailure);
+      if (setupFailure) throw new SheetTabError(setupFailure);
       return { firm: firm.name, ordersPending: 0, cellsUpdated: 0, rowsAppended: 0 };
     }
     const sheetId = await sheetIdOrThrow(env);
@@ -58,7 +78,7 @@ export async function syncFirm(env: Env, firmName: string, trigger = "manual"): 
     let cells = 0;
     let rows = 0;
     const missing = new Set<string>();
-    const failures: string[] = [];
+    const failures: string[] = setupFailure ? [setupFailure] : [];
     // One platform's missing or broken tab doesn't hold back the others.
     for (const { platform } of SITES) {
       const mine = orders.filter((o) => o.platform === platform);

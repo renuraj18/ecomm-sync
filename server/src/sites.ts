@@ -6,7 +6,11 @@ export const SITES: { platform: Platform; origin: string }[] = [
   { platform: "Amazon", origin: "https://sellercentral.amazon.in/" },
 ];
 
-export const platformOfUrl = (url: string): Platform | null => SITES.find((s) => url.startsWith(s.origin))?.platform ?? null;
+/** Amazon's ads are on a site of their own; it holds figures only, no orders. */
+export const AMAZON_ADS = "https://advertising.amazon.in/";
+
+export const platformOfUrl = (url: string): Platform | null =>
+  url.startsWith(AMAZON_ADS) ? "Amazon" : (SITES.find((s) => url.startsWith(s.origin))?.platform ?? null);
 
 /**
  * The sheet tab a firm's orders from one platform go to. Meesho uses the tab set

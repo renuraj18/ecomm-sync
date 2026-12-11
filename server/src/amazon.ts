@@ -1,4 +1,5 @@
-import { normalizeDate } from "./dates.js";
+import { normalizeDate, normalizeTime } from "./dates.js";
+import { imageUrl } from "./images.js";
 import type { OrderPatch } from "./types.js";
 
 /**
@@ -16,6 +17,15 @@ const joined = (values: (string | null)[]) => [...new Set(values.filter(Boolean)
 /** "PendingRefund" -> "Pending Refund" */
 const words = (v: string | null) => v?.replace(/([a-z])([A-Z])/g, "$1 $2") ?? null;
 const ORDER_ID = /^\d{3}-\d{7}-\d{7}$/;
+const placed = (value: unknown) => {
+  const orderTime = normalizeTime(value);
+  return orderTime ? { orderTime } : {};
+};
+/** The first item's photo stands for the order. */
+const photo = (items: Obj[], key: string) => {
+  const image = items.map((i) => imageUrl(i[key])).find(Boolean);
+  return image ? { image } : {};
+};
 
 /** Amazon's order status as the status the rest of the system uses. */
 export function amazonStatus(value: string | null): string | null {
@@ -44,8 +54,10 @@ function orderPatch(o: Obj): OrderPatch | null {
     qty: qty || null,
     price: price || null,
     orderDate: normalizeDate(o.orderDate),
+    ...placed(o.orderDate),
     dispatchDate: normalizeDate(o.latestShipDate), // ship-by date
     status: amazonStatus(str(o.orderFulfillmentStatus)),
+    ...photo(items, "imageUrl"),
   };
 }
 
@@ -64,17 +76,32 @@ function returnPatch(r: Obj): OrderPatch | null {
     product: joined(items.map((i) => str(obj(i.product).value))),
     qty: items.reduce((n, i) => n + num(i.returnQuantity), 0) || null,
     orderDate: normalizeDate(r.orderDate),
+    ...placed(r.orderDate),
     status: r.closeDate ? "Returned" : "Return requested",
+    returnDate: normalizeDate(r.returnRequestDate),
     returnType: `Customer return${reason ? ` (${reason})` : ""}`,
     deliveryStatus: words(state),
     courier: str(label.carrierName),
     awb: str(obj(label.carrierTrackingId).value),
+    ...photo(items, "productImageLink"),
   };
+}
+
+/**
+ * The order page (orders-api/order/<id>): its tracking number, which the label
+ * scan matches. The list does not carry it.
+ */
+function detailPatch(order: Obj): OrderPatch | null {
+  const id = str(order.amazonOrderId);
+  if (!id || !ORDER_ID.test(id)) return null;
+  const awb = str(list(order.packages)[0]?.TrackingId);
+  return awb ? { platform: "Amazon", subOrderId: id, awb } : null;
 }
 
 export function extractAmazon(body: unknown): OrderPatch[] {
   const root = obj(body);
-  return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch)].filter(
+  const detail = root.order ? [detailPatch(obj(root.order))] : [];
+  return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch), ...detail].filter(
     (p): p is OrderPatch => p !== null,
   );
 }

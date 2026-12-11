@@ -19,10 +19,25 @@ async function setState(patch) {
 async function serverFetch(path, init = {}) {
   const { server, key } = await getState();
   if (!server || !key) throw new Error("This browser is not paired. Open the extension settings to pair it.");
-  const res = await fetch(server + path, {
-    ...init,
-    headers: { authorization: `Bearer ${key}`, ...(init.body ? { "content-type": "application/json" } : {}) },
-  });
+  // A dropped connection (the server restarting, say) is tried again, but only
+  // for requests that are safe to repeat: reads, and captures, which the server
+  // takes only once.
+  const tries = !init.method || path === "/api/capture" ? 4 : 1;
+  let res;
+  for (let n = 1; !res; n++) {
+    try {
+      res = await fetch(server + path, {
+        ...init,
+        headers: { authorization: `Bearer ${key}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+      });
+    } catch (e) {
+      if (n >= tries) {
+        const size = init.body ? `, ${Math.ceil(init.body.length / 1024)} KB` : "";
+        throw new Error(`Couldn't reach the server (${init.method || "GET"} ${path}${size}): ${e.message}`);
+      }
+      await sleep(n * 3000);
+    }
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     // Keep the key (the server may have been reset or be the wrong one); say so and offer to pair again.
@@ -150,7 +165,13 @@ async function addCapture(c) {
   // Meesho's ready list is sent every time, changed or not: it comes in parts, and the
   // server needs them all together to tell which orders have been picked up.
   const readyList = c.pageUrl.includes("/orders/ready-to-ship") && c.apiUrl.includes("/api/fulfillment/orders");
-  if (seen.has(h) && !readyList) return;
+  // Stock, payment and ads figures too: each reading says what is current now.
+  const figures =
+    /\/api\/(services\/catalogManagement\/fetch(?!V2Search)|payouts\/payments\/|ads\/campaigns\/)/.test(c.apiUrl) || // Meesho
+    /\/napi\/(listing\/listingsCountForStates|sfx\/getAllStates|payments\/fetch)|\/fed-ads\/api|\/myinventory\/gql|\/payments\/api\/|\/retrieveReport/.test(c.apiUrl);
+  // Flipkart's order lists too: the server tells from them which open orders it has stopped listing.
+  const orderList = c.pageUrl.includes("seller.flipkart.com/index.html#dashboard/my-orders") && c.text.includes('"filteredShipmentGroups"');
+  if (seen.has(h) && !readyList && !figures && !orderList) return;
   seen.add(h);
   if (seen.size > 2000) seen.clear();
   queue.push({ pageUrl: c.pageUrl, apiUrl: c.apiUrl, text: c.text });
@@ -338,6 +359,31 @@ async function setBadge(text, color) {
   if (color) await chrome.action.setBadgeBackgroundColor({ color });
 }
 
+/* ---------- asking Meesho directly ---------- */
+
+// The order lists the panel loads from one address, told apart by these values.
+const ORDER_LISTS = { pending: 1, "ready-to-ship": 3, shipped: 4, cancelled: 5 };
+const ORDERS_API = "/api/fulfillment/orders";
+const SEARCH_API = "/api/services/catalogManagement/fetchV2SearchResults";
+
+function orderListOf(path) {
+  const type = (path.match(/\/orders\/([a-z-]+)\/?$/) || [])[1];
+  return type && Object.hasOwn(ORDER_LISTS, type) ? { type, status: ORDER_LISTS[type] } : null;
+}
+
+/** Has the sync tab repeat one of its page's own reads. Never throws, except for Stop. */
+async function repeatInTab(tabId, request) {
+  const answer = chrome.tabs.sendMessage(tabId, { type: "repeat", ...request }).catch((e) => ({ ok: false, error: e.message }));
+  const result = await Promise.race([answer, wait(120_000).then(() => null, () => null)]);
+  checkStop();
+  return result || { ok: false, error: "no answer from the page" };
+}
+
+/** The same account check as for page addresses, on the store the request was made for. */
+function checkStore(seen, expected, firm) {
+  if (seen) checkAccount(`${PANEL}/panel/v3/new/fulfillment/${encodeURIComponent(seen)}/`, expected, firm);
+}
+
 /* ---------- the sync tab ---------- */
 
 // Pictures, video and fonts are not needed to read data: blocking them in the
@@ -376,6 +422,35 @@ function takeCapture(msg, tabId) {
   else if (reading.held.length < 60) reading.held.push(msg);
 }
 
+/**
+ * Amazon's order page holds the tracking number a label carries, and the order list does not.
+ * Asks the open Amazon page for the page of each open order that has no tracking number yet.
+ * The answers are kept like any other read; a refusal stops the rest.
+ */
+async function readAmazonTracking(tabId, pagesDone) {
+  let ids = [];
+  try {
+    ({ ids } = await serverFetch("/api/amazon/needs-tracking"));
+  } catch (e) {
+    console.warn(`Amazon tracking numbers: ${e.message}`);
+    return;
+  }
+  let got = 0;
+  for (const id of ids) {
+    checkStop();
+    const r = await repeatInTab(tabId, { path: "/orders-api/order", patch: { id }, waitMs: 12_000 });
+    if (!r.ok) {
+      console.warn(`Amazon order ${id}: ${r.error}`);
+      if (r.refused) break;
+      continue;
+    }
+    await addCapture({ pageUrl: `https://sellercentral.amazon.in/orders-v3/order/${id}`, apiUrl: r.urls[0], text: r.texts[0] });
+    got++;
+    await wait(1000);
+  }
+  if (ids.length) pagesDone.push(`Amazon: tracking numbers (${got} of ${ids.length})`);
+}
+
 /** Reads the first screen of a platform's pages for this kind of sync, in a tab of its own that is closed afterwards. */
 async function readPlatform(platform, config, pagesDone, mode) {
   const pages = mode === "full" ? platform.pages : platform.pages.filter((p) => p.recent);
@@ -385,20 +460,50 @@ async function readPlatform(platform, config, pagesDone, mode) {
   reading = { origin: platform.origin, tabId, confirmed: false, held: [] };
   const missed = [];
   let read = 0;
+  let direct = Boolean(platform.api); // off once the site turns a request down
+  /** Asks for a page's list from the page already open. False: read the page instead. */
+  async function askFor(page) {
+    if (!direct || !page.list || !reading.confirmed) return false;
+    await setProgress({ phase: "Asking for the list…" });
+    const r = await repeatInTab(tabId, { path: platform.api, patch: page.list, waitMs: platform.prime ? 4000 : 12_000 });
+    if (!r.ok) {
+      console.warn(`${platform.name} ${page.label}: opening the page instead (${r.error}).`);
+      if (r.refused) direct = false;
+      return false;
+    }
+    for (const [i, text] of r.texts.entries()) await addCapture({ pageUrl: platform.origin + page.path, apiUrl: r.urls[i], text });
+    pagesDone.push(`${platform.name}: ${page.label}`);
+    read++;
+    await wait(1000);
+    return true;
+  }
   try {
     for (const [i, page] of pages.entries()) {
       checkStop();
       await setProgress({ step: i + 1, total: pages.length, page: `${platform.name}: ${page.label}`, phase: "Opening page…" });
-      await chrome.tabs.update(tabId, { url: platform.origin + page.path });
+      if (await askFor(page)) continue;
+      const origin = page.origin || platform.origin;
+      // On another site nothing is kept until that site, too, shows this firm's account.
+      if (page.origin) Object.assign(reading, { origin, confirmed: false, held: [] });
+      await chrome.tabs.update(tabId, { url: origin + page.path });
       await waitForLoad(tabId, 15_000);
-      await wait(seconds * 1000);
+      await wait((page.seconds || seconds) * 1000);
       const tab = await chrome.tabs.get(tabId);
       if (tab.url && platform.choosing?.(tab.url)) {
         throw new Error(
           `${platform.name} is asking which account to use. Open Seller Central in this Chrome profile, choose "${account}" (India), then sync again.`,
         );
       }
-      if (!tab.url || !platform.signedIn(tab.url)) {
+      if (page.origin) {
+        const shown = tab.url?.startsWith(origin + "/") && (await chrome.tabs.sendMessage(tabId, { type: "shows", text: account }).catch(() => null));
+        if (!shown || !shown.found) {
+          reading.held = [];
+          missed.push(page.label);
+          continue;
+        }
+        reading.confirmed = true;
+        for (const held of reading.held.splice(0)) await addCapture(held);
+      } else if (!tab.url || !platform.signedIn(tab.url)) {
         throw new Error(`${platform.name} is not signed in in this Chrome profile. Sign in and sync again.`);
       }
       if (!reading.confirmed) {
@@ -410,6 +515,12 @@ async function readPlatform(platform, config, pagesDone, mode) {
         }
         reading.confirmed = true;
         for (const held of reading.held.splice(0)) await addCapture(held);
+        if (direct && platform.prime) {
+          await chrome.tabs.sendMessage(tabId, { type: "view", label: platform.prime }).catch(() => {});
+          await wait(3000);
+        }
+        // The first list is asked for too, now the account is known: all of it, not one screen.
+        if (await askFor(page)) continue;
       }
       let opened = true;
       for (const label of page.clicks || []) {
@@ -429,6 +540,7 @@ async function readPlatform(platform, config, pagesDone, mode) {
       await wait(1500); // a pause between pages keeps the computer responsive
     }
     await wait(2000);
+    if (platform.id === "amazon" && direct) await readAmazonTracking(tabId, pagesDone);
   } finally {
     reading = null;
     await closeSyncTab(tabId);
@@ -501,10 +613,33 @@ async function runSync(trigger, requestedMode = "recent") {
         .map((p) => ({ ...p, how: mode === "full" ? "all" : p.recent || "top" }))
         .filter((p) => p.how !== "skip");
       let total = pages.length;
+      let direct = true; // off for the rest of this sync once Meesho turns a request down
       for (const [i, page] of pages.entries()) {
         checkStop();
         await setProgress({ step: i + 1, total, page: page.label, phase: "Opening page…" });
         const url = PANEL + page.path.replace("{store}", encodeURIComponent(storeId));
+        // Order lists are asked for from the page already open (the first one is opened
+        // for that). If that doesn't work, the list's page is read as before.
+        const list = direct ? orderListOf(page.path) : null;
+        if (list) {
+          if (tabId === null) {
+            tabId = await openSyncTab();
+            await chrome.tabs.update(tabId, { url });
+            await waitForLoad(tabId, 30_000);
+            checkStop();
+          }
+          await setProgress({ phase: "Asking Meesho for the list…" });
+          const r = await repeatInTab(tabId, { path: ORDERS_API, patch: list, all: page.how === "all", waitMs: 12_000 });
+          if (r.ok) {
+            checkStore(r.store, storeId, config.firm);
+            for (const text of r.texts) await addCapture({ pageUrl: url, apiUrl: PANEL + ORDERS_API, text });
+            pagesDone.push(page.label);
+            await wait(1000);
+            continue;
+          }
+          console.warn(`${page.label}: opening the page instead (${r.error}).`);
+          if (r.refused) direct = false;
+        }
         pageCalls = [];
         if (tabId === null) tabId = await openSyncTab();
         await chrome.tabs.update(tabId, { url });
@@ -575,17 +710,27 @@ async function runSync(trigger, requestedMode = "recent") {
         const url =
           PANEL +
           config.priceSearchPath.replace("{store}", encodeURIComponent(storeId)).replace("{sku}", encodeURIComponent(sku));
-        if (tabId === null) tabId = await openSyncTab();
-        await chrome.tabs.update(tabId, { url });
-        syncTabId = tabId;
-        await waitForLoad(tabId, 30_000);
-        await wait((config.priceWaitSeconds || 5) * 1000);
+        // The first search is opened as a page; the rest repeat the request it made.
+        let r = null;
+        if (direct && tabId !== null) {
+          r = await repeatInTab(tabId, { path: SEARCH_API, patch: { query: sku } });
+          if (r.refused) direct = false;
+        }
+        if (r && r.ok) {
+          await addCapture({ pageUrl: url, apiUrl: PANEL + SEARCH_API, text: r.texts[0] });
+          await wait(1000);
+        } else {
+          if (tabId === null) tabId = await openSyncTab();
+          await chrome.tabs.update(tabId, { url });
+          syncTabId = tabId;
+          await waitForLoad(tabId, 30_000);
+          await wait((config.priceWaitSeconds || 5) * 1000);
+        }
         looked.push(sku);
+        // Noted one at a time, so a stopped or failed sync doesn't search it again.
+        await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: [sku] }) }).catch(() => {});
       }
-      if (looked.length) {
-        await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: looked }) }).catch(() => {});
-        pagesDone.push(`${looked.length} price lookups`);
-      }
+      if (looked.length) pagesDone.push(`${looked.length} price lookups`);
 
       await setProgress({ phase: "Sending data to the server…" });
       await wait(3000); // let the last responses arrive
@@ -694,8 +839,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return false;
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "auto-sync") runSync("schedule", "auto");
+/** Quiet hours in IST, as set on the admin page. The window may run past midnight. */
+function inQuietHours(nowMs, from, to) {
+  if (from == null || to == null || from === to) return false;
+  const hour = new Date(nowMs + 330 * 60_000).getUTCHours();
+  return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+}
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === "auto-sync") {
+    const { config } = await getState();
+    if (config && inQuietHours(Date.now(), config.quietFromHour, config.quietToHour)) return;
+    runSync("schedule", "auto");
+  }
   if (alarm.name === "check-in") checkIn();
 });
 

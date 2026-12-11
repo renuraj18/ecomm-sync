@@ -1,4 +1,8 @@
+import { IMAGE_HOSTS, photoResponse } from "./images.js";
 import ADMIN_HTML from "./admin.html";
+import BOARD_HTML from "./board.html";
+import DAILY_HTML from "./daily.html";
+import ZXING_JS from "./vendor/zxing.txt";
 import {
   getExtensionSettings,
   getFirm,
@@ -21,14 +25,26 @@ import {
   type Device,
 } from "./db.js";
 import { findProblems } from "./alerts.js";
+import { listedOrders, saveListed } from "./listed.js";
+import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
+import type { ClaimRow } from "./today.js";
 import { UserError } from "./errors.js";
+import { formatSheetDate } from "./dates.js";
 import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
 import { COMMANDS, cleanReport, listBrowsers, queueCommand, recordCheckIn, type CommandType } from "./remote.js";
-import { syncAll, syncFirm, testSheet } from "./sync.js";
+import { prepareSheet, syncAll, syncFirm, testSheet } from "./sync.js";
 import { platformOfUrl } from "./sites.js";
 import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
-import { todaySummary } from "./today.js";
+import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
+import { ordersReport } from "./reports.js";
+import { addStages, findLabel, foundStock, markOrder, moveOrder, packingSummary, pulledFromPile, scanLabel, setStock, undoStep } from "./marks.js";
+import { boardSummary, orderHistory } from "./board.js";
+import { dailyOrders } from "./daily.js";
+import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
+import {
+  deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
+} from "./sku-master.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
 
@@ -37,6 +53,12 @@ const MAX_BODY_CHARS = 1_500_000;
 const KEEP_CAPTURES_DAYS = 21;
 /** Flipkart and Amazon responses are large and read on arrival, so they are kept briefly. */
 const KEEP_OTHER_CAPTURES_DAYS = 3;
+/** Sheet syncs add a few hundred history rows a day; each firm's latest is kept however old. */
+const KEEP_SYNC_RUNS_DAYS = 3;
+/** One index lookup per firm, however long the history is. */
+const LATEST_RUN_IDS = "SELECT (SELECT MAX(r.id) FROM sync_runs r WHERE r.firm = f.name) FROM firms f";
+/** The scheduled run in this UTC hour also removes old captures and sync history. */
+const CLEANUP_HOUR_UTC = 21;
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -68,22 +90,28 @@ async function body<T>(req: Request): Promise<T> {
 
 /* ---------------- extension API ---------------- */
 
+/** Prices are looked up only for orders placed in this many days, today included. */
+const PRICE_LOOKUP_DAYS = 3;
+
 /**
- * SKUs of this firm's new orders (never written to the sheet yet) that have no
- * price, open orders first, leaving out ones searched recently. Orders
- * already in the sheet keep the price the sheet has; only their status changes.
+ * SKUs of this firm's recent open orders (Pending or Ready to Ship, not written
+ * to the sheet yet) that have no price, Pending first, leaving out ones searched
+ * recently. Shipped, cancelled, returned and older orders are left alone, and
+ * orders already in the sheet keep the price the sheet has.
  */
 async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const { priceLookupsPerSync, priceRetryHours } = await getExtensionSettings(env.DB);
   if (priceLookupsPerSync === 0) return [];
   const since = new Date(Date.now() - priceRetryHours * 3_600_000).toISOString();
+  const days = Array.from({ length: PRICE_LOOKUP_DAYS }, (_, i) => formatSheetDate(Date.now() - i * 86_400_000));
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
      WHERE o.firm = ?1 AND o.platform = 'Meesho' AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
+       AND o.status IN ('Pending', 'Ready to Ship') AND o.order_date IN (SELECT value FROM json_each(?4))
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
-    .bind(firm, since, priceLookupsPerSync)
+    .bind(firm, since, priceLookupsPerSync, JSON.stringify(days))
     .all<{ sku: string }>();
   return results.map((r) => r.sku);
 }
@@ -113,13 +141,16 @@ async function extensionConfig(env: Env, device: Pick<Device, "firm" | "label">)
 
 /** Every browser, the totals and whatever needs attention. Independent queries run together. */
 async function browsersOverview(env: Env) {
-  const [firms, settings, seen, sheetRuns] = await Promise.all([
+  const [firms, settings, seen, sheetRuns, claims] = await Promise.all([
     listFirms(env.DB),
     getExtensionSettings(env.DB),
     env.DB.prepare("SELECT firm, platform, at FROM data_seen").all<{ firm: string; platform: string; at: string }>(),
     env.DB.prepare(
-      "SELECT firm, started_at, error FROM sync_runs WHERE id IN (SELECT MAX(id) FROM sync_runs GROUP BY firm)",
+      `SELECT firm, started_at, error FROM sync_runs WHERE id IN (${LATEST_RUN_IDS})`,
     ).all<{ firm: string; started_at: string; error: string | null }>(),
+    env.DB.prepare(
+      "SELECT firm, ticket, status, can_reopen, reopen_till FROM order_claims WHERE status = 'Rejected' AND can_reopen = 1",
+    ).all<Pick<ClaimRow, "firm" | "ticket" | "status" | "can_reopen" | "reopen_till">>(),
   ]);
   const versions = new Map(
     await Promise.all(
@@ -130,11 +161,14 @@ async function browsersOverview(env: Env) {
   const problems = findProblems({
     now: Date.now(),
     autoSyncMinutes: settings.autoSyncMinutes,
+    quietFromHour: settings.quietFromHour,
+    quietToHour: settings.quietToHour,
     latestExtensionVersion: EXTENSION_VERSION,
     browsers: browsers.devices,
     firms,
     seen: seen.results,
     sheetRuns: sheetRuns.results,
+    claims: claims.results,
   });
   return { ...browsers, problems };
 }
@@ -160,20 +194,30 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
   const sources = [
     "https://supplier.meesho.com/",
     ...(firm?.flipkartAccount ? ["https://seller.flipkart.com/"] : []),
-    ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/"] : []),
+    ...(firm?.amazonAccount ? ["https://sellercentral.amazon.in/", "https://advertising.amazon.in/"] : []),
   ];
   const received = new Set<string>(); // sites this request brought data from
   const ready: ReadyPart[] = [];
+  const listed = new Set<string>();
+  let wholeList = false;
   for (const c of captures) {
     if (typeof c.text !== "string" || typeof c.pageUrl !== "string") continue;
     if (!sources.some((s) => (c.pageUrl as string).startsWith(s)) || c.text.length > MAX_BODY_CHARS) continue;
     received.add(platformOfUrl(c.pageUrl)!);
     const apiUrl = typeof c.apiUrl === "string" ? c.apiUrl : "";
     // Looked at even when already stored: an unchanged part still belongs to the list.
+    let readyListPart = false;
     if (mayBeReadyList(c.pageUrl, apiUrl)) {
       const part = readyPart(parseJsonSafe(c.text), c.pageUrl, apiUrl);
       if (part) ready.push(part);
+      readyListPart = part !== null;
     }
+    const orderList = c.pageUrl.startsWith("https://seller.flipkart.com/") ? listedOrders(parseJsonSafe(c.text), c.pageUrl) : null;
+    orderList?.open.forEach((id) => listed.add(id));
+    wholeList ||= orderList?.wholeList ?? false;
+    // Saved even when the response is already stored: unchanged figures are still current.
+    const facts = readFacts(apiUrl, c.pageUrl, parseJsonSafe(c.text));
+    await saveFacts(env.DB, device.firm, facts, new Date().toISOString());
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,
@@ -184,6 +228,10 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     });
     if (id === null) {
       duplicates++;
+      // An unchanged ready-list part is still applied: an order on it that was taken for
+      // picked up (marked Shipped) in between goes back to Ready to Ship.
+      const parsed = readyListPart ? parseJsonSafe(c.text) : null;
+      if (parsed !== null) ordersChanged += await applyPatches(env.DB, device.firm, extract(parsed, c.pageUrl).patches);
       continue;
     }
     stored++;
@@ -192,9 +240,12 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     const { patches, prices } = extract(parsed, c.pageUrl);
     ordersSeen += patches.length;
     ordersChanged += await applyPatches(env.DB, device.firm, patches);
+    await saveLabelFlags(env.DB, device.firm, patches, new Date().toISOString());
+    await savePackets(env.DB, device.firm, patches, new Date().toISOString());
     await applyPrices(env.DB, device.firm, prices);
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
   }
+  await saveListed(env.DB, device.firm, listed, wholeList, new Date().toISOString());
   // After every patch, so orders on the list are already marked as on it.
   for (const [platform, ids] of completeLists(ready)) {
     ordersChanged += await markLeftReady(env.DB, device.firm, platform, ids);
@@ -290,6 +341,9 @@ async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Res
   if (url.pathname === "/api/capture" && req.method === "POST") return handleCapture(req, env, device);
   if (url.pathname === "/api/sync" && req.method === "POST") return json(await syncFirm(env, device.firm, "extension"));
   if (url.pathname === "/api/status" && req.method === "GET") return json(await firmStatus(env, device.firm));
+  if (url.pathname === "/api/amazon/needs-tracking" && req.method === "GET") {
+    return json({ ids: await amazonNeedingTracking(env.DB, device.firm) });
+  }
   return fail(404, "Not found.");
 }
 
@@ -335,7 +389,43 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       status,
     });
   }
-  if (p === "/today" && m === "GET") return json(await todaySummary(env.DB));
+  // One endpoint per admin tab, so a tab reads only what it shows.
+  if (p === "/today" && m === "GET") return json(await overviewSummary(env.DB));
+  if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
+  if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
+  if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
+  // Looks a label up without marking anything.
+  if (p === "/packing/find" && m === "POST") {
+    const found = await findLabel(env.DB, await body(req));
+    return json({ ...found, orders: addStages(found.orders) });
+  }
+  if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
+  if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
+  // The order board: stages, In stock / No stock, Found stock, one step back, a cancelled parcel out of the pile, and history.
+  if (p === "/board" && m === "GET") return json(await boardSummary(env.DB));
+  if (p === "/orders/stock" && m === "PUT") return json(await setStock(env.DB, await body(req)));
+  if (p === "/orders/found" && m === "POST") return json(await foundStock(env.DB, await body(req)));
+  if (p === "/orders/move" && m === "POST") return json(await moveOrder(env.DB, await body(req)));
+  if (p === "/orders/undo" && m === "POST") return json(await undoStep(env.DB, await body(req)));
+  if (p === "/orders/pulled" && m === "POST") return json(await pulledFromPile(env.DB, await body(req)));
+  if (p === "/orders/history" && m === "GET") return json(await orderHistory(env.DB, url.searchParams.get("firm"), url.searchParams.get("id")));
+  if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
+  if (p === "/daily" && m === "GET") {
+    return json(await dailyOrders(env.DB, { from: url.searchParams.get("from"), to: url.searchParams.get("to") }));
+  }
+  if (p === "/photo" && m === "GET") return photoResponse(url.searchParams.get("u"));
+  const section = p.match(/^\/market\/(stock|payments|ads)$/);
+  if (section && m === "GET") {
+    return json(await marketSection(env.DB, section[1] as Section, { includePaused: url.searchParams.get("paused") === "1" }));
+  }
+  if (p === "/skus" && m === "GET") return json(await skuOverview(env.DB));
+  if (p === "/skus/import" && m === "POST") return json(await importMaster(env.DB, await body(req)));
+  if (p === "/skus/map" && m === "PUT") return json(await mapSkus(env.DB, await body(req)));
+  if (p === "/skus/master" && m === "POST") return json(await saveMaster(env.DB, await body(req)));
+  if (p === "/skus/master" && m === "DELETE") return json(await deleteMaster(env.DB, await body(req)));
+  if (p === "/skus/product" && m === "POST") return json(await saveProduct(env.DB, await body(req)));
+  if (p === "/skus/product" && m === "DELETE") return json(await deleteProduct(env.DB, await body(req)));
+  if (p === "/skus/price" && m === "PUT") return json(await setPrice(env.DB, await body(req)));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
     const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
@@ -345,8 +435,15 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     return json({ queued });
   }
   if (p === "/settings" && m === "PUT") {
-    await saveSettings(env.DB, await body(req));
-    return json({ ok: true });
+    const input = await body<Parameters<typeof saveSettings>[1]>(req);
+    await saveSettings(env.DB, input);
+    if (input.sheetId === undefined) return json({ ok: true });
+    // A new sheet gets its tabs and dashboard right away. The link stays saved if that fails.
+    try {
+      return json({ ok: true, added: await prepareSheet(env) });
+    } catch (err) {
+      return json({ ok: true, setupError: err instanceof Error ? err.message : String(err) });
+    }
   }
   if (p === "/firms" && m === "POST") return json(await saveFirm(env.DB, await body(req)));
   const firmDel = p.match(/^\/firms\/(.+)$/);
@@ -399,7 +496,12 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     return row ? json(row) : fail(404, "No such capture.");
   }
   if (p === "/reextract" && m === "POST") {
-    const { results } = await env.DB.prepare("SELECT id, firm, page_url, body FROM captures ORDER BY id").all<{
+    // Paged: a D1 result is limited to 50 MB, so send ?after=<last id>&limit=<n> until done is true.
+    const after = Math.max(0, Math.floor(Number(url.searchParams.get("after")) || 0));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 50)));
+    const { results } = await env.DB.prepare("SELECT id, firm, page_url, api_url, created_at, body FROM captures WHERE id > ?1 ORDER BY id LIMIT ?2").bind(after, limit).all<{
+      api_url: string;
+      created_at: string;
       id: number;
       firm: string;
       page_url: string;
@@ -410,16 +512,19 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       const parsed = parseJsonSafe(c.body);
       if (parsed === null) continue;
       const { patches, prices } = extract(parsed, c.page_url);
+      await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);
+      await savePackets(env.DB, c.firm, patches, c.created_at);
       await applyPrices(env.DB, c.firm, prices);
       await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, c.id).run();
     }
-    return json({ captures: results.length, ordersChanged: changed });
+    const lastId = results.length ? results[results.length - 1]!.id : after;
+    return json({ captures: results.length, ordersChanged: changed, lastId, done: results.length < limit });
   }
   if (p === "/orders" && m === "GET") {
     const firm = url.searchParams.get("firm");
     const { results } = await env.DB.prepare(
-      `SELECT platform, firm, sub_order_id, sku, product, size, price, status, dispatch_date, courier, dirty, updated_at
+      `SELECT platform, firm, sub_order_id, sku, ${MASTER_OF_ORDER} AS master, product, size, price, status, dispatch_date, courier, dirty, updated_at
        FROM orders WHERE (?1 IS NULL OR firm = ?1) ORDER BY updated_at DESC LIMIT 200`,
     )
       .bind(firm)
@@ -437,16 +542,25 @@ export default {
     try {
       if (req.method === "OPTIONS") return new Response(null, { status: 204 });
       if (url.pathname === "/health") return json({ ok: true, service: "ecomm-sync", version: SERVER_VERSION });
-      if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/") {
-        return new Response(ADMIN_HTML, {
+      const page = url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/" ? ADMIN_HTML
+        : url.pathname === "/board" || url.pathname === "/board/" ? BOARD_HTML
+        : url.pathname === "/daily" || url.pathname === "/daily/" ? DAILY_HTML : null;
+      if (page) {
+        return new Response(page, {
           headers: {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
             "content-security-policy":
-              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+              `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: ${IMAGE_HOSTS.map((h) => `https://${h}`).join(" ")}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
             "x-content-type-options": "nosniff",
             "referrer-policy": "no-referrer",
           },
+        });
+      }
+      // The barcode reader for browsers without their own; loaded only when the camera is used.
+      if (url.pathname === "/zxing.js") {
+        return new Response(ZXING_JS, {
+          headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" },
         });
       }
       if (url.pathname.startsWith("/admin/api/")) return await handleAdminApi(req, env, url);
@@ -459,11 +573,14 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
         const results = await syncAll(env, "schedule");
         for (const r of results) if ("error" in r) console.error(`Sheet sync failed for ${r.firm}: ${r.error}`);
+        // Old captures and sync history are removed once a day (the 21:00 UTC run, 2:30 AM India time), not every 15 minutes.
+        const at = new Date(event.scheduledTime);
+        if (at.getUTCHours() !== CLEANUP_HOUR_UTC || at.getUTCMinutes() >= 15) return;
         const cutoff = new Date(Date.now() - KEEP_CAPTURES_DAYS * 86_400_000).toISOString();
         const otherCutoff = new Date(Date.now() - KEEP_OTHER_CAPTURES_DAYS * 86_400_000).toISOString();
         await env.DB.prepare(
@@ -471,6 +588,9 @@ export default {
              OR (created_at < ?2 AND page_url NOT LIKE 'https://supplier.meesho.com/%')`,
         )
           .bind(cutoff, otherCutoff)
+          .run();
+        await env.DB.prepare(`DELETE FROM sync_runs WHERE started_at < ? AND id NOT IN (${LATEST_RUN_IDS})`)
+          .bind(new Date(Date.now() - KEEP_SYNC_RUNS_DAYS * 86_400_000).toISOString())
           .run();
       })(),
     );

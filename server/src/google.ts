@@ -160,3 +160,41 @@ export async function appendRows(token: string, sheetId: string, tab: string, ro
     { method: "POST", body: JSON.stringify({ values: rows }) },
   );
 }
+
+export async function listTabs(token: string, sheetId: string): Promise<{ sheetId: number; title: string }[]> {
+  const data = await call<{ sheets?: { properties: { sheetId: number; title: string } }[] }>(
+    token,
+    `${API}/${sheetId}?fields=sheets.properties(sheetId,title)`,
+  );
+  return (data.sheets ?? []).map((s) => s.properties);
+}
+
+const batchUpdate = (token: string, sheetId: string, requests: unknown[]) =>
+  call(token, `${API}/${sheetId}:batchUpdate`, { method: "POST", body: JSON.stringify({ requests }) });
+
+/** Adds a tab with a bold, frozen header row, in one step. */
+export async function addTab(token: string, sheetId: string, title: string, headers: string[]): Promise<void> {
+  const id = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 1;
+  await batchUpdate(token, sheetId, [
+    { addSheet: { properties: { sheetId: id, title, gridProperties: { rowCount: 1000, columnCount: headers.length, frozenRowCount: 1 } } } },
+    {
+      updateCells: {
+        start: { sheetId: id, rowIndex: 0, columnIndex: 0 },
+        rows: [{ values: headers.map((h) => ({ userEnteredValue: { stringValue: h }, userEnteredFormat: { textFormat: { bold: true } } })) }],
+        fields: "userEnteredValue,userEnteredFormat.textFormat.bold",
+      },
+    },
+  ]);
+}
+
+/** Copies a tab from one spreadsheet into another under the given name. */
+export async function copyTab(token: string, fromSheet: string, tabId: number, toSheet: string, title: string, index?: number): Promise<void> {
+  const copied = await call<{ sheetId: number }>(token, `${API}/${fromSheet}/sheets/${tabId}:copyTo`, {
+    method: "POST",
+    body: JSON.stringify({ destinationSpreadsheetId: toSheet }),
+  });
+  const at = index === undefined ? {} : { index };
+  await batchUpdate(token, toSheet, [
+    { updateSheetProperties: { properties: { sheetId: copied.sheetId, title, ...at }, fields: ["title", ...Object.keys(at)].join(",") } },
+  ]);
+}

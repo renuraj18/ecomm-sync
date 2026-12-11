@@ -1,4 +1,5 @@
-import { normalizeDate } from "./dates.js";
+import { normalizeDate, normalizeTime } from "./dates.js";
+import { imageUrl } from "./images.js";
 import type { OrderPatch } from "./types.js";
 
 /**
@@ -18,24 +19,31 @@ interface Line {
   id: string;
   status: string;
   deliveryStatus?: string;
+  returnDate?: string | null;
   sku: string | null;
   product: string | null;
   qty: number;
   price: number;
+  shipmentCode?: string | null;
   orderDate: string | null;
+  orderTime: string | null;
   dispatchDate: string | null;
   courier?: string | null;
   awb?: string | null;
+  image: string | null;
 }
 
 /** Where a shipment has got to, from what happened to it rather than the tab it was read on. */
-function shipmentState(s: Obj): { status: string; deliveryStatus?: string } {
+function shipmentState(s: Obj): { status: string; deliveryStatus?: string; returnDate?: string | null } {
   const done = str(s.completedStatus)?.toLowerCase();
   const history = obj(s.statusHistory);
   const items = list(s.shipmentOrderItems);
   if (done === "cancelled" || (items.length && items.every((i) => i.status === "cancelled"))) return { status: "Cancelled" };
   if (done === "returned" || history.returnCreatedTime) {
-    return { status: history.returnCompletedTime ? "Returned" : "Return in transit" };
+    return {
+      status: history.returnCompletedTime ? "Returned" : "Return in transit",
+      returnDate: normalizeDate(history.returnCreatedTime),
+    };
   }
   if (done === "delivered" || history.deliveredTime) return { status: "Shipped", deliveryStatus: "Delivered" };
   if (done === "shipped" || history.shippedTime || history.dispatchTime) return { status: "Shipped" };
@@ -59,9 +67,12 @@ function shipmentLines(s: Obj): Line[] {
       qty: specs.reduce((n, x) => n + num(x.quantity), 0),
       price: num(s.sellerPrice), // "Sold At"; Flipkart sends 0 once cancelled
       orderDate: normalizeDate(s.creationTime),
+      orderTime: normalizeTime(s.creationTime),
       dispatchDate: normalizeDate(s.dispatchByDate),
       courier: str(tracking.courierName),
       awb: str(tracking.trackingId),
+      shipmentCode: str(s.internalId),
+      image: products.map((p) => imageUrl(p.primaryImageUrl)).find(Boolean) ?? null,
     },
   ];
 }
@@ -78,7 +89,9 @@ function cancelledLine(i: Obj): Line[] {
       qty: num(i.quantity),
       price: num(i.totalPrice) * (num(i.quantity) || 1),
       orderDate: normalizeDate(i.orderDate),
+      orderTime: normalizeTime(i.orderDate),
       dispatchDate: null,
+      image: imageUrl(obj(i.productImages).image_url),
     },
   ];
 }
@@ -97,6 +110,7 @@ export function extractFlipkart(body: unknown): OrderPatch[] {
     const live = all.filter((l) => l.status !== "Cancelled");
     const used = live.length ? live : all;
     const first = used[0]!;
+    const image = used.map((l) => l.image).find(Boolean);
     const join = (values: (string | null)[]) => [...new Set(values.filter(Boolean))].join(", ") || null;
     return {
       platform: "Flipkart",
@@ -106,11 +120,15 @@ export function extractFlipkart(body: unknown): OrderPatch[] {
       qty: used.reduce((n, l) => n + l.qty, 0) || null,
       price: used.reduce((n, l) => n + l.price, 0) || null,
       orderDate: first.orderDate,
+      ...(first.orderTime ? { orderTime: first.orderTime } : {}),
       dispatchDate: first.dispatchDate,
       status: first.status,
       deliveryStatus: first.deliveryStatus ?? null,
+      ...(first.returnDate ? { returnDate: first.returnDate } : {}),
       courier: first.courier ?? null,
       awb: first.awb ?? null,
+      ...(first.shipmentCode ? { shipmentCode: first.shipmentCode } : {}),
+      ...(image ? { image } : {}),
     };
   });
 }

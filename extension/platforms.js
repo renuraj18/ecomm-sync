@@ -4,7 +4,15 @@
 // are in background.js.
 
 const RECENT_TABS = ["To Accept", "To Pack", "To Dispatch", "In Transit"];
-const ORDER_TABS = ["To Accept", "To Pack", "To Dispatch", "In Transit", "Pending Service", "Completed Orders"];
+// Each order tab and the name the site gives its list.
+const ORDER_TABS = {
+  "To Accept": "pendingToAccept",
+  "To Pack": "pendingToPack",
+  "To Dispatch": "pendingToDispatch",
+  "In Transit": "inTransit",
+  "Pending Service": "pendingService",
+  "Completed Orders": "completed",
+};
 // These tabs open filtered (To Dispatch shows only "Must Dispatch Today"), so
 // their "All (n)" filter is chosen first.
 const FILTERED_TABS = ["To Accept", "To Pack", "To Dispatch"];
@@ -17,12 +25,22 @@ export const PLATFORMS = [
     origin: "https://seller.flipkart.com",
     accountKey: "flipkartAccount",
     signedIn: (url) => url.startsWith("https://seller.flipkart.com/index.html#dashboard"),
-    // "clicks" are view tabs only; bridge.js refuses any other label.
+    // Order lists ("list") are asked for from the page already open, through the call the
+    // page itself makes. An empty tab makes no such call, so "prime" opens one with history.
+    // "clicks" (also the way back if asking fails) are view tabs only; bridge.js refuses any other label.
+    api: "/orchestrator/graphql",
+    prime: "Completed Orders",
     pages: [
-      ...ORDER_TABS.map((tab) => ({ label: tab, path: "/index.html#dashboard/my-orders", clicks: FILTERED_TABS.includes(tab) ? [tab, "All", "Order ID"] : [tab, "Order ID"], recent: RECENT_TABS.includes(tab) })),
+      ...Object.entries(ORDER_TABS).map(([tab, status]) => ({ label: tab, path: "/index.html#dashboard/my-orders", clicks: FILTERED_TABS.includes(tab) ? [tab, "All", "Order ID"] : [tab, "Order ID"], recent: RECENT_TABS.includes(tab), list: { status } })),
       { label: "Returns", path: "/index.html#dashboard/returnsV2?tab=all_returns&state=all" },
       ...CLAIM_TABS.map((tab) => ({ label: `Claims: ${tab}`, path: "/index.html#dashboard/payments/spf", clicks: [tab] })),
       { label: "Cancellations", path: "/index.html#dashboard/cancelled_orders", recent: true },
+      // Stock, payment and ads figures.
+      { label: "Listings", path: "/index.html#dashboard/listings-management" },
+      { label: "Inventory", path: "/index.html#dashboard/unifiedInventoryNew" },
+      { label: "Payments", path: "/index.html#dashboard/payments/account-summary" },
+      // The ads screen is slow to load, and is the last page read.
+      { label: "Ads", path: "/index.html#dashboard/ads/campaigns", seconds: 18 },
     ],
   },
   {
@@ -33,18 +51,30 @@ export const PLATFORMS = [
     // Amazon asks which account and marketplace to use before showing any page.
     choosing: (url) => url.includes("/account-switcher"),
     signedIn: (url) => url.startsWith("https://sellercentral.amazon.in/") && !/\/ap\/|signin/i.test(url),
-    // Addresses only: nothing is clicked on Amazon.
+    // Addresses only: nothing is clicked on Amazon. Order lists ("list") are asked for
+    // from the page already open, through the call the page itself makes.
+    api: "/orders-api/search",
     pages: [
       // Easy Ship only.
       ...["unshipped", "shipped", "canceled"].map((status) => ({
         label: `${status[0].toUpperCase()}${status.slice(1)} (Easy Ship)`,
         path: `/orders-v3/mfn/${status}/easyship?page=1&date-range=last-30`,
         recent: true,
+        list: { orderStatus: status },
       })),
-      { label: "Returns", path: "/manage/returns/mfn", recent: true },
+      { label: "Returns", path: "/manage/returns/mfn" },
       { label: "Claims", path: "/gp/chargebacks/home.html" },
+      // Stock and payment figures. Each listing filter's page gives that filter's count.
+      ...["Active", "Inactive", "SearchSuppressed", "OutOfStock"].map((filter) => ({
+        label: `Listings: ${filter}`,
+        path: `/myinventory/inventory?listingStatus=${filter}&pageSize=${filter === "OutOfStock" ? 50 : 20}`,
+      })),
+      { label: "Payments", path: "/payments/dashboard/index.html" },
+      // Amazon's ads site, signed in separately, so its account name is checked again. Its
+      // table loads as it is scrolled to, with whatever filters and dates are saved there.
+      { label: "Ads", origin: "https://advertising.amazon.in", path: "/campaign-manager/all-campaigns", seconds: 12 },
     ],
   },
 ];
 
-export const platformOf = (url) => PLATFORMS.find((p) => url.startsWith(p.origin + "/")) || null;
+export const platformOf = (url) => PLATFORMS.find((p) => [p.origin, ...p.pages.map((page) => page.origin)].some((origin) => origin && url.startsWith(origin + "/"))) || null;

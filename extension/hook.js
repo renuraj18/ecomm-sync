@@ -1,21 +1,22 @@
 // Runs inside the Meesho, Flipkart and Amazon seller pages (main world).
-// Copies the JSON the page loads for itself and hands it to bridge.js. It never sends requests of its
-// own and never clicks anything. Customer details are removed before the data
-// leaves the page.
+// Copies the JSON the page loads for itself and hands it to bridge.js. It never clicks anything.
+// A sync can also ask it to repeat the page's own order list requests (and Meesho's price
+// search), all of which only read, so every page doesn't have to be opened. Customer details
+// are removed before the data leaves the page.
 (() => {
   if (window.__sellerDeskHook) return;
   window.__sellerDeskHook = true;
 
   const MAX_CHARS = 1_400_000;
-  // Only responses that look like orders, returns, claims or inventory.
-  const RELEVANT = /sub_?order|suborder|awb|return|claim|ticket|sku|meesho_price|supplier_price/i;
+  // Only responses that look like orders, returns, claims, inventory, payout or ads figures.
+  const RELEVANT = /sub_?order|suborder|awb|return|claim|ticket|sku|meesho_price|supplier_price|all_stock|activation_pending|daywisePayments|netAmount|total_ads_cost|total_budget_utilized|campaign_id/i;
   // Keys whose values (and everything under them) are dropped.
-  const PII = /customer|buyer|recipient|consignee|receiver|address|phone|mobile|email|pincode|pin_code|zipcode|landmark|gstin|contact|bank|ifsc|(^|_)upi|(^|_)pan(_?no|_?number)?$|aadhaar|(^|_)otp($|_)|token|password|session|cookie/i;
+  const PII = /customer|buyer|recipient|consignee|receiver|address|phone|mobile|email|pincode|pin_code|zipcode|landmark|gstin|contact|bank|ifsc|(^|_)upi|(^|_)pan(_?no|_?number)?$|aadhaar|(^|_)otp($|_)|token|password|session|cookie|transaction|transfer_?id|neft|(^|_)utr|account_?(group_?id|holder|number|tail)|settlement_?group|global_?account|trace/i;
 
-  const site = location.hostname === "seller.flipkart.com" ? "flipkart" : location.hostname === "sellercentral.amazon.in" ? "amazon" : "meesho";
+  const site = location.hostname === "seller.flipkart.com" ? "flipkart" : /^(sellercentral|advertising)\.amazon\.in$/.test(location.hostname) ? "amazon" : "meesho";
   // Flipkart and Amazon name buyers in more ways: drop these too, on those sites only.
   const NAME_PII = /first_?name|last_?name|full_?name|user_?name|^name_?on|^city$|consumer|shipping_?to|ship_?to/i;
-  const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return/i;
+  const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return|listings_count|all_inventory|bifurcation_summary_list|campaignList|listingsV2|financialEventGroups|accountGroup|campaignName/i;
   // Calls on those sites that never hold orders.
   const NOISE = /\/trim\/|\/mons\/|weblab|\/homepage\/|account-switcher|\/i18n\/|\/prefs\/|manifest-v3|batch-events|getQuestionnaire|riddler|get-locations|snoopy|metrics|telemetry|\/events?\b|\/track\b|\/log(ging)?\b/i;
 
@@ -24,7 +25,7 @@
     try {
       const u = new URL(url, location.href);
       if (/\.(js|css|html?|png|jpe?g|gif|svg|webp|woff2?|ico|map)$/i.test(u.pathname) && site !== "amazon") return false;
-      if (site === "flipkart") return u.hostname === location.hostname && /^\/(napi|orchestrator)\//.test(u.pathname) && !NOISE.test(u.pathname);
+      if (site === "flipkart") return u.hostname === location.hostname && /^\/(napi|orchestrator|fed-ads)\//.test(u.pathname) && !NOISE.test(u.pathname);
       if (site === "amazon") return u.hostname === location.hostname && !NOISE.test(u.pathname) && !/\.(js|css|png|jpe?g|gif|svg|webp|woff2?|ico|map)$/i.test(u.pathname);
       return (u.hostname === "meesho.com" || u.hostname.endsWith(".meesho.com")) && !SKIP.test(u.pathname);
     } catch {
@@ -50,6 +51,8 @@
     const out = {};
     for (const [k, v] of Object.entries(node)) {
       if (PII.test(k) || (site !== "meesho" && NAME_PII.test(k))) continue;
+      // Flipkart's payment list puts a bank reference number where an amount would be.
+      if (site === "flipkart" && (k === "prepaid" || k === "postpaid") && /^\d{7,}$/.test(v)) continue;
       out[k] = redact(v, depth + 1);
     }
     return out;
@@ -94,13 +97,223 @@
     });
   }
 
+  /* ---------- repeating the page's own reads ---------- */
+
+  const ORDERS = "/api/fulfillment/orders";
+  const SEARCH = "/api/services/catalogManagement/fetchV2SearchResults";
+  const AMAZON_ORDERS = "/orders-api/search";
+  const AMAZON_LISTS = ["unshipped", "shipped", "canceled"];
+  // One order's page data: the tracking number a label carries. Asked for by id, never learned from a page.
+  const AMAZON_DETAIL = "/orders-api/order";
+  // Flipkart serves everything from one address: only this query on it is ever repeated.
+  const FK_API = "/orchestrator/graphql";
+  const FK_QUERY = "GetShipmentListByOrderId";
+  const FK_LISTS = ["pendingToAccept", "pendingToPack", "pendingToDispatch", "inTransit", "pendingService", "completed"];
+  // The only calls ever repeated on each site, and the only values that may be changed.
+  const REPEATABLE = {
+    meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"] },
+    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [] },
+    flipkart: { [FK_API]: ["status"] },
+  }[site];
+  const MAX_PAGES = 100;
+  const PAUSE_MS = 1000;
+  const templates = {}; // path -> the page's own last good request; never leaves the page
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function repeatablePath(url) {
+    try {
+      const u = new URL(url, location.href);
+      if (u.origin !== location.origin || !Object.hasOwn(REPEATABLE, u.pathname)) return null;
+      // Amazon uses this address for other lists too: only learn from an Easy Ship one.
+      if (site === "amazon" && !(u.searchParams.get("program") === "easyship" && AMAZON_LISTS.includes(u.searchParams.get("orderStatus")))) return null;
+      return u.pathname;
+    } catch {
+      return null;
+    }
+  }
+
+  function remember(path, request) {
+    try {
+      const { url, method, headers, body } = request;
+      if (site === "amazon") templates[path] = { url: new URL(url, location.href).href, method, headers, body };
+      else if (site === "flipkart") {
+        const sent = JSON.parse(body);
+        if (sent.operationName !== FK_QUERY || !/^\s*query\b/.test(sent.query) || !sent.variables.input.shipmentParams) return;
+        templates[path] = { headers, body: sent };
+      } else templates[path] = { headers, body: JSON.parse(body) };
+    } catch {
+      /* not something that can be repeated */
+    }
+  }
+
+  async function send(url, method, headers, body) {
+    const res = await origFetch.call(window, url, { method, headers, body, credentials: "include", signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return { error: `the site answered ${res.status}` };
+    const parsed = parseSafe(await res.text());
+    return parsed ? { parsed } : { error: "the site did not answer with data" };
+  }
+
+  /** Amazon pages by offset. A whole list in one answer is what tells the server which orders were picked up. */
+  async function repeatAmazon(own, orderStatus) {
+    if (!AMAZON_LISTS.includes(orderStatus)) return { ok: false, error: "not allowed" };
+    const url = new URL(own.url);
+    url.searchParams.set("orderStatus", orderStatus);
+    url.searchParams.set("limit", "100");
+    if (orderStatus === "shipped") url.searchParams.set("subtab", "handover-ready");
+    else url.searchParams.delete("subtab");
+    const texts = [];
+    const urls = [];
+    let got = 0;
+    for (let n = 0; n < MAX_PAGES; n++) {
+      if (n) await sleep(PAUSE_MS);
+      url.searchParams.set("offset", String(got));
+      const { parsed, error } = await send(url.href, own.method, own.headers, own.body);
+      if (error) return { ok: false, refused: true, error };
+      if (!Array.isArray(parsed.orders) || typeof parsed.total !== "number") return { ok: false, error: "the order list looks different" };
+      texts.push(JSON.stringify(redact(parsed, 0)));
+      urls.push(url.href);
+      got += parsed.orders.length;
+      if (got >= parsed.total) break;
+      if (!parsed.orders.length) return { ok: false, error: `the list stopped at ${got} of ${parsed.total}` };
+    }
+    return { ok: true, texts, urls };
+  }
+
+  /** A whole Flipkart order tab: the page's list query without its screen filters (courier, "today"). */
+  async function repeatFlipkart(own, status) {
+    if (!FK_LISTS.includes(status)) return { ok: false, error: "not allowed" };
+    const body = JSON.parse(JSON.stringify(own.body));
+    const input = body.variables.input;
+    input.status = status;
+    for (const key of Object.keys(input.shipmentParams)) {
+      if (key !== "seller_id" && key !== "location_id") input.shipmentParams[key] = null;
+    }
+    input.timestamp = new Date(Date.now() + 19_800_000).toISOString().replace("Z", "+05:30"); // now, in India
+    const texts = [];
+    const urls = [];
+    let got = 0;
+    for (let n = 0; n < MAX_PAGES; n++) {
+      if (n) await sleep(PAUSE_MS);
+      input.paginationInput = { pageNum: n + 1, pageSize: 100 };
+      const { parsed, error } = await send(FK_API, "POST", own.headers, JSON.stringify(body));
+      if (error) return { ok: false, refused: true, error };
+      const found = parsed.data && parsed.data.filteredShipmentGroups;
+      if (!found || !Array.isArray(found.shipmentGroups) || !found.pageInfo) return { ok: false, error: "the order list looks different" };
+      texts.push(JSON.stringify(redact(parsed, 0)));
+      urls.push(new URL(FK_API, location.href).href);
+      got += found.shipmentGroups.reduce((sum, g) => sum + ((g.shipments && g.shipments.length) || 0), 0);
+      if (!found.pageInfo.hasMore) {
+        const total = Number(found.pageInfo.total) || 0;
+        return got >= total ? { ok: true, texts, urls } : { ok: false, error: `the list stopped at ${got} of ${total}` };
+      }
+    }
+    return { ok: false, error: "the list did not end" };
+  }
+
+  /** One order's page data, asked for by its id with the headers of the page's own order list. */
+  async function repeatAmazonDetail(id, waitMs) {
+    if (!/^\d{3}-\d{7}-\d{7}$/.test(String(id))) return { ok: false, error: "not an order id" };
+    for (const end = Date.now() + (Number(waitMs) || 0); !templates[AMAZON_ORDERS] && Date.now() < end; ) await sleep(250);
+    const own = templates[AMAZON_ORDERS];
+    if (!own) return { ok: false, error: "the page has not made this request" };
+    const url = new URL(`${AMAZON_DETAIL}/${id}`, location.origin).href;
+    const { parsed, error } = await send(url, "GET", own.headers, undefined);
+    if (error) return { ok: false, refused: true, error };
+    return { ok: true, texts: [JSON.stringify(redact(parsed, 0))], urls: [url] };
+  }
+
+  /** Sends the remembered request with the changes asked for, following the order list's cursor when all of it is wanted. */
+  async function repeat({ path, patch, all, waitMs }) {
+    if (!Object.hasOwn(REPEATABLE, path)) return { ok: false, error: "not allowed" };
+    if (site === "amazon" && path === AMAZON_DETAIL) return repeatAmazonDetail(patch && patch.id, waitMs);
+    // The page may still be making its first request.
+    for (const end = Date.now() + (Number(waitMs) || 0); !templates[path] && Date.now() < end; ) await sleep(250);
+    const own = templates[path];
+    if (!own) return { ok: false, error: "the page has not made this request" };
+    if (site === "amazon") return repeatAmazon(own, patch && patch.orderStatus);
+    if (site === "flipkart") return repeatFlipkart(own, patch && patch.status);
+    const changes = {};
+    for (const key of REPEATABLE[path]) if (patch && patch[key] !== undefined) changes[key] = patch[key];
+    const texts = [];
+    let cursor = null;
+    let got = 0;
+    let total = 0; // only some responses give it; the others say 0
+    for (let n = 0; n < MAX_PAGES; n++) {
+      if (n) await sleep(PAUSE_MS);
+      const body = { ...own.body, ...changes, ...(path === ORDERS ? { cursor } : {}) };
+      const { parsed, error } = await send(path, "POST", own.headers, JSON.stringify(body));
+      if (error) return { ok: false, refused: true, error };
+      texts.push(JSON.stringify(redact(parsed, 0)));
+      if (path !== ORDERS) break;
+      const groups = parsed.data && parsed.data.groups;
+      if (!Array.isArray(groups) || typeof parsed.total_count !== "number") return { ok: false, error: "the order list looks different" };
+      got += groups.length;
+      total = Math.max(total, parsed.total_count);
+      if (!all || (total && got >= total)) break;
+      if (!groups.length || !parsed.cursor) {
+        if (got >= total) break;
+        return { ok: false, error: `the list stopped at ${got} of ${total}` };
+      }
+      cursor = parsed.cursor;
+    }
+    return { ok: true, texts, store: own.body.identifier || null };
+  }
+
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (ev.source !== window || ev.origin !== location.origin || !d || d.__sellerDesk !== "repeat") return;
+    repeat(d)
+      .catch((e) => ({ ok: false, error: String((e && e.message) || e) }))
+      .then((r) => window.postMessage({ ...r, __sellerDesk: "repeated", id: d.id }, location.origin));
+  });
+
+  // Flipkart's ads screen asks through a fetch that never passes the one wrapped below,
+  // so its answers are picked up where the page reads them.
+  // The same is done for the campaign report on Amazon's ads site.
+  const readAt = site === "flipkart" ? /^\/fed-ads\// : location.hostname === "advertising.amazon.in" ? /\/retrieveReport$/ : null;
+  if (readAt && typeof Response === "function") {
+    for (const method of ["json", "text"]) {
+      const read = Response.prototype[method];
+      Response.prototype[method] = function (...args) {
+        const result = read.apply(this, args);
+        try {
+          const url = this.url;
+          if (url && readAt.test(new URL(url, location.href).pathname)) {
+            // Attached first, so the data is copied before the page can change it.
+            result
+              .then((data) => handle(url, method === "text" ? data : JSON.stringify(data), { via: method, method: "POST", status: this.status, type: "application/json" }))
+              .catch(() => {});
+          }
+        } catch {
+          /* never break the page */
+        }
+        return result;
+      };
+    }
+  }
+
   const origFetch = window.fetch;
   window.fetch = async function (...args) {
+    // Flipkart's page can hand over a ready-made Request: its body must be copied before it is sent.
+    let sentBody = args[1] && args[1].body;
+    try {
+      if (!sentBody && site === "flipkart" && args[0] && typeof args[0].clone === "function" && repeatablePath(args[0].url)) {
+        sentBody = args[0].clone().text().catch(() => undefined);
+      }
+    } catch {
+      /* never break the page */
+    }
     const res = await origFetch.apply(this, args);
     try {
       const url = res.url || (args[0] && args[0].url) || String(args[0]);
       const type = res.headers.get("content-type") || "";
       const method = (args[1] && args[1].method) || (args[0] && args[0].method) || "GET";
+      // Meesho's panel uses XMLHttpRequest (below); Amazon and Flipkart also use fetch.
+      const path = site !== "meesho" && res.ok ? repeatablePath(url) : null;
+      if (path) {
+        const headers = Object.fromEntries(new Headers((args[1] && args[1].headers) || (args[0] && args[0].headers) || {}));
+        remember(path, { url, method, headers, body: await sentBody });
+      }
       const info = { via: "fetch", method: String(method).toUpperCase(), status: res.status, type: type.slice(0, 60) };
       if (wanted(url) && (type.includes("json") || type.includes("text"))) {
         res.clone().text().then((t) => handle(url, t, info)).catch(() => {});
@@ -118,10 +331,21 @@
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     this.__sdUrl = url;
     this.__sdMethod = method;
+    this.__sdHeaders = {};
     return origOpen.call(this, method, url, ...rest);
+  };
+  const origHeader = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+    if (this.__sdHeaders) this.__sdHeaders[name] = value;
+    return origHeader.call(this, name, value);
   };
   XMLHttpRequest.prototype.send = function (...args) {
     try {
+      const path = repeatablePath(this.__sdUrl);
+      if (path) {
+        const request = { url: this.__sdUrl, method: this.__sdMethod, headers: this.__sdHeaders, body: args[0] };
+        this.addEventListener("load", () => this.status === 200 && remember(path, request));
+      }
       this.addEventListener("load", () => {
         try {
           const url = this.responseURL || this.__sdUrl;

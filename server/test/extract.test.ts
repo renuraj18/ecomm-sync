@@ -90,6 +90,18 @@ describe("extract", () => {
     expect(patches[0]).toMatchObject({ status: "Shipped", courier: "Valmo", awb: "VL123", adOrder: true });
   });
 
+  it("reads Meesho's delivery partner from the grouping key", () => {
+    const group = (awb: string, key: string, n: number) => ({ awb, grouping_key: key, orders: [{ sub_orders: [{ sub_order_num: `36037803647754214${n}_1` }] }] });
+    const body = {
+      groups: [
+        group("VL0086318989475", "VL0086318989475_MEESHO_LOGISTICS_1_1", 1),
+        group("134096181914474", "134096181914474_XPRESS_BEES", 2),
+        group("1490844499868301", "1490844499868301_DELHIVERY_1_1", 3),
+      ],
+    };
+    expect(extract(body, `${PANEL}/orders/ready-to-ship`).patches.map((p) => p.courier)).toEqual(["Valmo", "Xpressbees", "Delhivery"]);
+  });
+
   it("marks breaching orders", () => {
     const body = { rows: [{ sub_order_num: "357217363061089932_1", sla_status: "Breaching Soon" }] };
     expect(extract(body, `${PANEL}/orders/pending`).patches[0]!.breaching).toBe(true);
@@ -148,6 +160,16 @@ describe("extract", () => {
     };
     expect(extract(body, `${PANEL}/orders/pending`).patches[0]!.orderDate).toBe("29-Nov-2026");
     expect(extract(body, `${PANEL}/claims`).patches[0]!.orderDate).toBeNull();
+  });
+
+  it("keeps a claim's reply as plain text with its reopen date", () => {
+    const body = { data: [{ sub_order_num: "345016650220249472_1", ticket_id: "77", ticket_status: "Rejected", issue: "Wrong return",
+      last_update: "<p>Dear Supplier,<br><br>Claim&nbsp;rejected.</p>", reopen_validity: "2026-12-12", reopen_valid: true,
+      created_date: "2026-12-03T10:00:00", modified_at: "2026-12-07T09:00:00" }] };
+    expect(extract(body, `${PANEL}/claims`).patches[0]!.claim).toEqual({
+      ticket: "77", status: "Rejected", issue: "Wrong return", reply: "Dear Supplier, Claim rejected.",
+      reopenTill: "12-Dec-2026", canReopen: true, updated: "2026-12-07T09:00:00",
+    });
   });
 
   it("reads Meesho's real claims list without taking the ticket date as the order date", () => {

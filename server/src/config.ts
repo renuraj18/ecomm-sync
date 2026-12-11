@@ -34,6 +34,10 @@ export interface ExtensionSettings {
   pages: PanelPage[];
   /** An automatic sync is a full sync when the last full one is older than this. 0 = automatic syncs are always recent. */
   fullSyncEveryHours: number;
+  /** Automatic syncs are skipped from this hour (IST, 0-23) until quietToHour. null = no quiet hours. */
+  quietFromHour: number | null;
+  /** Automatic syncs resume at this hour (IST, 0-23). The window may run past midnight. */
+  quietToHour: number | null;
   /** Seconds spent on a page read as "first screen only". */
   firstScreenSeconds: number;
   /** Most SKUs whose price is looked up in one sync. 0 turns price lookups off. */
@@ -60,6 +64,8 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
   pageWaitSeconds: 8,
   scrollPages: true,
   fullSyncEveryHours: 24,
+  quietFromHour: null,
+  quietToHour: null,
   firstScreenSeconds: 6,
   priceLookupsPerSync: 30,
   priceWaitSeconds: 5,
@@ -69,11 +75,18 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
     { label: "Ready to Ship", path: "/panel/v3/new/fulfillment/{store}/orders/ready-to-ship", recent: "all" },
     { label: "Shipped", path: "/panel/v3/new/fulfillment/{store}/orders/shipped", recent: "top" },
     { label: "Cancelled", path: "/panel/v3/new/fulfillment/{store}/orders/cancelled", recent: "top" },
-    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit", recent: "top" },
-    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery", recent: "top" },
+    { label: "Returns in transit", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-in-transit", recent: "skip" },
+    { label: "Returns out for delivery", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-out-for-delivery", recent: "skip" },
     { label: "Returns delivered", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-delivered", recent: "skip" },
     { label: "Returns lost", path: "/panel/v3/new/fulfillment/{store}/returns/returnTracking-lost", recent: "skip" },
-    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "top" },
+    { label: "Claims", path: "/panel/v3/new/fulfillment/{store}/claims", recent: "skip" },
+    // Stock, payment and ads figures (src/meesho-facts.ts).
+    { label: "Inventory", path: "/panel/v3/new/services/{store}/inventory", recent: "skip" },
+    { label: "Out of stock", path: "/panel/v3/new/services/{store}/inventory?tab=active&subtab=out_of_stock", recent: "skip" },
+    { label: "Payments", path: "/panel/v3/new/payouts/{store}/payments", recent: "skip" },
+    { label: "Upcoming payments", path: "/panel/v3/new/payouts/{store}/payments/due-payment", recent: "skip" },
+    { label: "Previous payments", path: "/panel/v3/new/payouts/{store}/payments/previous-payments", recent: "skip" },
+    { label: "Ads", path: "/panel/v3/new/ads/{store}/advertisement", recent: "skip" },
   ],
 };
 
@@ -81,7 +94,8 @@ export const DEFAULT_EXTENSION: ExtensionSettings = {
 export function defaultRecentFor(path: string): RecentMode {
   const p = path.toLowerCase();
   if (/pending|ready-to-ship|readytoship/.test(p)) return "all";
-  if (/delivered|lost|disposed/.test(p)) return "skip";
+  // Returns and claims are left for the full sync.
+  if (/return|claim|delivered|lost|disposed/.test(p)) return "skip";
   return "top";
 }
 
@@ -145,6 +159,28 @@ function wholeNumber(value: unknown, fallback: number, min: number, max: number,
   return n;
 }
 
+/** Both hours, or neither. Empty or null = no quiet hours. Equal hours are refused, since they would mean nothing. */
+export function validateQuietHours(from: unknown, to: unknown): { quietFromHour: number | null; quietToHour: number | null } {
+  const blank = (x: unknown) => x === null || x === undefined || x === "";
+  if (blank(from) && blank(to)) return { quietFromHour: null, quietToHour: null };
+  if (blank(from) || blank(to)) throw new UserError("Quiet hours need both a start and an end hour, or neither.");
+  const f = Number(from), t = Number(to);
+  if (!Number.isInteger(f) || !Number.isInteger(t) || f < 0 || f > 23 || t < 0 || t > 23) {
+    throw new UserError("Quiet hours must be whole hours from 0 to 23.");
+  }
+  if (f === t) throw new UserError("Quiet hours must start and end at different hours.");
+  return { quietFromHour: f, quietToHour: t };
+}
+
+/** True when the time is inside the quiet window (IST). A window such as 21 to 9 runs past midnight. */
+export function inQuietHours(nowMs: number, from: number | null | undefined, to: number | null | undefined): boolean {
+  if (from == null || to == null || from === to) return false;
+  const hour = new Date(nowMs + IST_OFFSET_MS).getUTCHours();
+  return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+}
+
+const IST_OFFSET_MS = 330 * 60_000;
+
 export function validateExtensionSettings(input: unknown): ExtensionSettings {
   const v = (input ?? {}) as Partial<ExtensionSettings>;
   const minutes = Number(v.autoSyncMinutes);
@@ -186,11 +222,13 @@ export function validateExtensionSettings(input: unknown): ExtensionSettings {
     throw new UserError("At least one page must be read in a recent sync.");
   }
   if (minutes !== 0 && minutes < 10) throw new UserError("Auto-sync can run at most every 10 minutes.");
+  const quiet = validateQuietHours(v.quietFromHour, v.quietToHour);
   return {
     autoSyncMinutes: minutes,
     pageWaitSeconds: wait,
     scrollPages: Boolean(v.scrollPages),
     fullSyncEveryHours: fullHours,
+    ...quiet,
     ...extra,
     pages,
   };

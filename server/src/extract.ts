@@ -1,4 +1,6 @@
-import { normalizeDate } from "./dates.js";
+import { AMAZON_ADS } from "./sites.js";
+import { imageUrl } from "./images.js";
+import { normalizeDate, normalizeTime } from "./dates.js";
 import { extractAmazon } from "./amazon.js";
 import { extractFlipkart } from "./flipkart.js";
 import type { OrderPatch, PricePatch } from "./types.js";
@@ -18,6 +20,8 @@ export type PageKind =
   | { kind: "claims" }
   | { kind: "inventory" }
   | { kind: "ticket" }
+  /** Payout pages: never read as order lines. */
+  | { kind: "payments" }
   | { kind: "other" };
 
 export function pageKindFromUrl(pageUrl: string): PageKind {
@@ -31,6 +35,7 @@ export function pageKindFromUrl(pageUrl: string): PageKind {
   // A support ticket's title is the issue and its status ("Closed") isn't the
   // claim decision; the claims list carries both properly, so tickets are skipped.
   if (/\/support\/ticket/.test(p)) return { kind: "ticket" };
+  if (/\/payouts\//.test(p)) return { kind: "payments" };
   const returnTab = p.match(/returntracking-([a-z_-]+)/);
   if (returnTab) return { kind: "returns", tab: returnTab[1]!.replace(/_/g, "-") };
   if (/\/returns?(\/|$)/.test(p)) return { kind: "returns", tab: "unknown" };
@@ -98,6 +103,7 @@ const KEYS = {
   subOrder: ["subordernum", "subordernumber", "suborderid", "suborderno", "subordercode", "suborder"],
   sku: ["suppliersku", "supplierskuid", "skuid", "sku", "productsku", "skucode", "sellersku"],
   product: ["productname", "producttitle", "catalogname", "productdisplayname", "name"],
+  image: ["image", "imageurl", "imageurls"],
   size: ["variation", "variationname", "size", "sizename", "productsize", "variant"],
   qty: ["quantity", "qty", "orderquantity", "itemquantity"],
   price: [
@@ -168,6 +174,8 @@ function flatten(obj: Record<string, unknown>, out: Fields = new Map(), depth = 
     // Meesho writes empty values as the text "None".
     if (typeof v === "string" && /^(none|null|undefined)$/i.test(v.trim())) continue;
     if (typeof v === "object") {
+      // Returns and claims give a list of photos: the first one stands for the product.
+      if (Array.isArray(v) && norm(k) === "imageurls" && typeof v[0] === "string" && !out.has("imageurls")) out.set("imageurls", v[0]);
       if (!Array.isArray(v) && depth < 3) nested.push(v as Record<string, unknown>);
       continue;
     }
@@ -184,6 +192,15 @@ function hasSubOrder(obj: Record<string, unknown>): boolean {
   );
 }
 
+/**
+ * Meesho's label flag can sit on the shipment group and on each sub-order. A label
+ * is downloaded only when every flag says so, so one "not downloaded" wins.
+ */
+function keepNotDownloaded(merged: Fields, ...parts: Fields[]): void {
+  const flags = parts.map((p) => p.get("labeldownloaded")).filter((v): v is boolean => typeof v === "boolean");
+  if (flags.length) merged.set("labeldownloaded", flags.every(Boolean));
+}
+
 /** Collects order-line objects, each with the scalar fields of the objects around it. */
 function collect(node: unknown, ctx: Fields, out: Fields[], depth = 0): void {
   if (depth > 12 || node === null || typeof node !== "object") return;
@@ -194,6 +211,7 @@ function collect(node: unknown, ctx: Fields, out: Fields[], depth = 0): void {
   const obj = node as Record<string, unknown>;
   const own = flatten(obj);
   const merged: Fields = new Map([...ctx, ...own]);
+  keepNotDownloaded(merged, ctx, own);
   if (hasSubOrder(obj)) out.push(merged);
   for (const v of Object.values(obj)) {
     if (v && typeof v === "object") collect(v, merged, out, depth + 1);
@@ -206,7 +224,10 @@ function dedupeById(lines: Fields[]): Fields[] {
   for (const f of lines) {
     const id = str(pick(f, KEYS.subOrder));
     if (!id) continue;
-    byId.set(id, new Map([...(byId.get(id) ?? []), ...f]));
+    const prev = byId.get(id) ?? new Map<string, Scalar>();
+    const merged: Fields = new Map([...prev, ...f]);
+    keepNotDownloaded(merged, prev, f);
+    byId.set(id, merged);
   }
   return [...byId.values()];
 }
@@ -234,15 +255,44 @@ const AMAZON = /^https:\/\/sellercentral\.amazon\.in\//;
 const FLIPKART = /^https:\/\/seller\.flipkart\.com\//;
 
 export function extract(body: unknown, pageUrl: string): Extracted {
+  if (pageUrl.startsWith(AMAZON_ADS)) return { patches: [], prices: [] }; // ad figures, no orders
   if (AMAZON.test(pageUrl)) return { patches: extractAmazon(body), prices: [] };
   if (FLIPKART.test(pageUrl)) return { patches: extractFlipkart(body), prices: [] };
   const page = pageKindFromUrl(pageUrl);
-  if (page.kind === "ticket") return { patches: [], prices: [] };
+  if (page.kind === "ticket" || page.kind === "payments") return { patches: [], prices: [] };
   const lines: Fields[] = [];
   collect(body, new Map(), lines);
   const patches = dedupeById(lines).map((f) => toPatch(f, page));
   const prices = page.kind === "inventory" ? extractPrices(body) : [];
   return { patches, prices };
+}
+
+// Meesho's own delivery service goes by Valmo on labels.
+const MEESHO_COURIERS: Record<string, string> = { MEESHO_LOGISTICS: "Valmo", XPRESS_BEES: "Xpressbees" };
+
+/** Meesho names the delivery partner only inside grouping_key: <AWB>_XPRESS_BEES, sometimes with numbers after. */
+function meeshoCourier(f: Fields): string | null {
+  const awb = str(pick(f, KEYS.awb));
+  const key = str(pick(f, ["groupingkey"]));
+  if (!awb || !key?.startsWith(`${awb}_`)) return null;
+  const code = key.slice(awb.length + 1).replace(/(_\d+)+$/, "").toUpperCase();
+  if (!/^[A-Z]+(_[A-Z]+)*$/.test(code)) return null;
+  return MEESHO_COURIERS[code] ?? code.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join(" ");
+}
+
+/** Meesho writes some replies as HTML. */
+function plainText(value: string | null): string | null {
+  if (!value) return null;
+  const text = value
+    .replace(/<br\s*\/?>|<\/(p|div|li)>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.slice(0, 700) || null;
 }
 
 function toPatch(f: Fields, page: PageKind): OrderPatch {
@@ -256,11 +306,17 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     // On claims and returns, "created" dates belong to the ticket or the return, not the order.
     orderDate: page.kind === "orders" || page.kind === "other" ? normalizeDate(pick(f, KEYS.orderDate)) : null,
     dispatchDate: normalizeDate(pick(f, KEYS.dispatch)),
-    courier: str(pick(f, KEYS.courier)),
+    courier: str(pick(f, KEYS.courier)) ?? meeshoCourier(f),
     awb: str(pick(f, KEYS.awb)),
     adOrder: adFlag(f),
+    labelDownloaded: typeof f.get("labeldownloaded") === "boolean" ? (f.get("labeldownloaded") as boolean) : null,
+    packetId: str(pick(f, ["packetid"])),
     breaching: anyText(f, /breach/i),
   };
+  const image = imageUrl(pick(f, KEYS.image));
+  if (image) patch.image = image;
+  const time = patch.orderDate ? normalizeTime(pick(f, KEYS.orderDate)) : null;
+  if (time) patch.orderTime = time;
   const rawStatus = str(pick(f, KEYS.status));
 
   if (page.kind === "orders") {
@@ -271,6 +327,10 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     const type = str(pick(f, KEYS.returnType));
     const isCourierReturn = /rto|courier/i.test(type ?? "") || (!reason || /^n\/?a$/i.test(reason)) && !fee;
     patch.status = RETURN_STATUS[page.tab] ?? "Return in transit";
+    const raised = normalizeDate(pick(f, ["createddateiso", "createddate"]));
+    if (raised) patch.returnDate = raised;
+    const expected = normalizeDate(pick(f, ["expecteddeliverydateiso", "expecteddeliverydate"]));
+    if (expected) patch.returnExpected = expected;
     patch.returnType = isCourierReturn
       ? "Courier return (RTO)"
       : `Customer return${reason ? ` (${reason})` : ""}`;
@@ -289,6 +349,16 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     const ticket = str(pick(f, KEYS.ticket));
     const amount = num(pick(f, KEYS.claimAmount));
     patch.status = `Claim ${label.toLowerCase()}`;
+    const canReopen = pick(f, ["reopenvalid"]);
+    patch.claim = {
+      ticket,
+      status: label,
+      issue: str(pick(f, ["issue"])),
+      reply: plainText(str(pick(f, ["lastupdate"]))),
+      reopenTill: normalizeDate(pick(f, ["reopenvalidity"])),
+      canReopen: canReopen === true || String(canReopen).toLowerCase() === "true",
+      updated: str(pick(f, ["modifiedat"])) ?? "",
+    };
     patch.claimRaised = "Yes";
     patch.claimDate = normalizeDate(pick(f, KEYS.claimDate));
     patch.claimStatus = [

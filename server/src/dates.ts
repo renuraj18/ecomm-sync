@@ -9,6 +9,25 @@ export function formatSheetDate(ms: number): string {
 }
 
 /**
+ * The clock time (HH:MM, India) in the same kinds of value. Null when the value
+ * holds only a day.
+ */
+export function normalizeTime(value: unknown): string | null {
+  const s = typeof value === "string" ? value.trim() : value;
+  const clock = (ms: number) => new Date(ms + IST_OFFSET_MS).toISOString().slice(11, 16);
+  if (typeof s === "number" || (typeof s === "string" && /^(\d{10}|\d{13})$/.test(s))) {
+    const n = Number(s);
+    return Number.isFinite(n) && n > 1e9 ? clock(n > 1e12 ? n : n * 1000) : null;
+  }
+  const iso = typeof s === "string" ? s.match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2})(?::[\d.]+)?(Z|[+-]\d{2}:?\d{2})?$/) : null;
+  if (!iso) return null;
+  // Without a time zone it is already India time.
+  if (!iso[2]) return iso[1]!;
+  const ms = Date.parse(s as string);
+  return Number.isNaN(ms) ? null : clock(ms);
+}
+
+/**
  * Turns whatever a panel response holds for a date (epoch seconds or ms,
  * ISO text, "27 Nov 2026", "27-Nov-2026", "27/11/2026") into 27-Nov-2026.
  * Returns null when it cannot tell.

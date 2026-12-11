@@ -1,22 +1,22 @@
 {
   "manifest_version": 3,
   "name": "Ecomm Sync",
-  "version": "0.4.2",
-  "description": "Sends your Meesho, Flipkart and Amazon seller orders, returns and claims to your Ecomm Sync server.",
+  "version": "0.8.3",
+  "description": "Sends your Meesho, Flipkart and Amazon seller orders, returns, claims, stock, payment and ad figures to your Ecomm Sync server.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],
-  "host_permissions": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*"],
+  "host_permissions": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*", "https://advertising.amazon.in/*"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
     {
-      "matches": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*"],
+      "matches": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*", "https://advertising.amazon.in/*"],
       "js": ["hook.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*"],
+      "matches": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*", "https://advertising.amazon.in/*"],
       "js": ["bridge.js"],
       "run_at": "document_start"
     }

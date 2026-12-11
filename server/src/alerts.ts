@@ -1,4 +1,7 @@
 /** What needs attention, shown at the top of the admin Overview. */
+import { inQuietHours } from "./config.js";
+import { formatSheetDate } from "./dates.js";
+import { reopenDays, type ClaimRow } from "./today.js";
 
 export interface Problem {
   level: "bad" | "warn";
@@ -10,6 +13,8 @@ export interface Problem {
 export interface AlertInput {
   now: number;
   autoSyncMinutes: number;
+  quietFromHour?: number | null;
+  quietToHour?: number | null;
   latestExtensionVersion: string;
   browsers: {
     firm: string;
@@ -26,6 +31,8 @@ export interface AlertInput {
   seen: { firm: string; platform: string; at: string }[];
   /** The latest sheet write of each firm. */
   sheetRuns: { firm: string; started_at: string; error: string | null }[];
+  /** Rejected claims that Meesho says can be reopened. */
+  claims?: Pick<ClaimRow, "firm" | "ticket" | "status" | "can_reopen" | "reopen_till">[];
 }
 
 /** Data counts as old after three missed automatic syncs, and never sooner than this. */
@@ -48,7 +55,8 @@ export function findProblems(i: AlertInput): Problem[] {
     }
   }
 
-  if (i.autoSyncMinutes > 0) {
+  // Automatic syncs are paused in quiet hours, so old data is expected then.
+  if (i.autoSyncMinutes > 0 && !inQuietHours(i.now, i.quietFromHour, i.quietToHour)) {
     const limit = Math.max(MIN_STALE_MINUTES, i.autoSyncMinutes * 3) * 60_000;
     for (const f of i.firms.filter((x) => x.active)) {
       const sites = ["Meesho", ...(f.flipkartAccount ? ["Flipkart"] : []), ...(f.amazonAccount ? ["Amazon"] : [])];
@@ -62,6 +70,13 @@ export function findProblems(i: AlertInput): Problem[] {
 
   for (const r of i.sheetRuns) {
     if (r.error && active.has(r.firm)) add("bad", `${r.firm}: the last sheet write failed. ${r.error}`, r.started_at);
+  }
+  const today = formatSheetDate(i.now);
+  for (const c of i.claims ?? []) {
+    const left = reopenDays(c, today);
+    if (left === null) continue;
+    const when = left === 0 ? "today is the last day" : `by ${c.reopen_till} (${left} day${left === 1 ? "" : "s"} left)`;
+    add(left <= 2 ? "bad" : "warn", `${c.firm}: claim ${c.ticket ?? ""} was rejected. Reopen it on Meesho: ${when}.`);
   }
   return out.sort((a, b) => Number(a.level === "warn") - Number(b.level === "warn"));
 }

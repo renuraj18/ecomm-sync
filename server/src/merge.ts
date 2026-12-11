@@ -71,7 +71,9 @@ export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRo
   }
   if (patch.status) {
     const rank = statusRank(patch.status);
-    if (rank >= row.statusRank && patch.status !== row.status) {
+    // A cancelled order stays cancelled: an older Shipped or Pending read (same rank as Cancelled) must not undo it.
+    const undoesCancel = row.status === "Cancelled" && patch.status !== "Cancelled";
+    if (!undoesCancel && rank >= row.statusRank && patch.status !== row.status) {
       row.status = patch.status;
       row.statusRank = rank;
       changed = true;
