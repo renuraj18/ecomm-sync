@@ -3,8 +3,11 @@ import { completeLists, readyPart } from "../src/ready-list.js";
 
 const MEESHO = "https://supplier.meesho.com/panel/v3/new/fulfillment/a/orders/ready-to-ship";
 const API = "https://supplier.meesho.com/api/fulfillment/orders";
-const meesho = (total: number, ...ids: string[]) =>
-  readyPart({ total_count: total, data: { groups: [{ orders: ids.map((sub_order_num) => ({ sub_order_num })) }] } }, MEESHO, API)!;
+const cursor = (filter: unknown) => btoa(JSON.stringify({ filter, search_after_param: [] }));
+const NO_FILTER = { sku: null, sub_order_num: null, dispatch_date: null, label_downloaded: null };
+const list = (total: number, ids: string[], filter: unknown = null) =>
+  readyPart({ total_count: total, cursor: cursor(filter), data: { groups: [{ orders: ids.map((sub_order_num) => ({ sub_order_num })) }] } }, MEESHO, API);
+const meesho = (total: number, ...ids: string[]) => list(total, ids)!;
 
 const AMAZON = "https://sellercentral.amazon.in/orders-v3/mfn/shipped/easyship?page=1";
 const search = (query: string) => `https://sellercentral.amazon.in/orders-api/search?limit=15&${query}`;
@@ -22,6 +25,17 @@ describe("ready list", () => {
     expect(completeLists([meesho(0)]).size).toBe(0);
     // Two snapshots that disagree on the size.
     expect(completeLists([meesho(1, "100000_1"), meesho(2, "100000_1", "200000_1")]).size).toBe(0);
+  });
+
+  it("takes only Meesho's whole tab, never a filtered view or a search", () => {
+    expect(completeLists([list(2, ["100000_1", "200000_1"], NO_FILTER)!]).get("Meesho")).toEqual(["100000_1", "200000_1"]);
+    // Filtered to today's dispatches, or searched for one order: not the whole list.
+    expect(list(1, ["100000_1"], { ...NO_FILTER, dispatch_date: { min: "2026-12-11", max: "2026-12-11" } })).toBeNull();
+    expect(list(1, ["100000_1"], { ...NO_FILTER, sub_order_num: "100000_1" })).toBeNull();
+    expect(list(1, ["100000_1"], { ...NO_FILTER, label_downloaded: true })).toBeNull();
+    // No cursor, or one that can't be read: not trusted.
+    expect(readyPart({ total_count: 1, data: { groups: [{ orders: [{ sub_order_num: "100000_1" }] }] } }, MEESHO, API)).toBeNull();
+    expect(readyPart({ total_count: 1, cursor: "not base64 json", data: { groups: [] } }, MEESHO, API)).toBeNull();
   });
 
   it("reads Meesho only from the ready-to-ship list", () => {

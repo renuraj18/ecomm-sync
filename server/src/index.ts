@@ -206,9 +206,11 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     received.add(platformOfUrl(c.pageUrl)!);
     const apiUrl = typeof c.apiUrl === "string" ? c.apiUrl : "";
     // Looked at even when already stored: an unchanged part still belongs to the list.
+    let readyListPart = false;
     if (mayBeReadyList(c.pageUrl, apiUrl)) {
       const part = readyPart(parseJsonSafe(c.text), c.pageUrl, apiUrl);
       if (part) ready.push(part);
+      readyListPart = part !== null;
     }
     const orderList = c.pageUrl.startsWith("https://seller.flipkart.com/") ? listedOrders(parseJsonSafe(c.text), c.pageUrl) : null;
     orderList?.open.forEach((id) => listed.add(id));
@@ -226,6 +228,10 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     });
     if (id === null) {
       duplicates++;
+      // An unchanged ready-list part is still applied: an order on it that was taken for
+      // picked up (marked Shipped) in between goes back to Ready to Ship.
+      const parsed = readyListPart ? parseJsonSafe(c.text) : null;
+      if (parsed !== null) ordersChanged += await applyPatches(env.DB, device.firm, extract(parsed, c.pageUrl).patches);
       continue;
     }
     stored++;
