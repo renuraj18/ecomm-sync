@@ -464,7 +464,9 @@
     if (o.stage === "stock") n = o.platform === "Meesho" && o.label_downloaded === 0 ? ["Label not downloaded on Meesho", "bad"] : ["In stock " + dayTime(o.stock_at), ""];
     if (o.stage === "hold") n = ["No stock since " + dayTime(o.stock_at), "bad"];
     if (o.stage === "label") n = ["Label scanned " + dayTime(o.label_at), ""];
-    if (o.stage === "pack") n = ["Packed " + dayTime(o.packed_at) + (o.repeats ? " · scanned again " + o.repeats + "×" : ""), "ok"];
+    if (o.stage === "pack") n = o.platform === "Meesho" && o.meesho_packet === 0
+      ? ["Packed here " + dayTime(o.packed_at) + " · not scanned on Meesho", "bad"]
+      : ["Packed " + dayTime(o.packed_at) + (o.repeats ? " · scanned again " + o.repeats + "×" : ""), "ok"];
     if (o.stage === "dispatched") n = ["Picked up " + dayTime(o.shipped_at), ""];
     return n ? el("span", { class: "note " + n[1], text: n[0] }) : null;
   }
@@ -789,8 +791,8 @@
         el("div", { class: "stagebar", "aria-label": "Stage: " + STAGE_NAME[x.stage] }, ["New", "Stock", "Label", "Packed", "Dispatched"].map(function (n, i) {
           return el("span", { class: i < at ? "done" : i === at ? "now" : "", text: n });
         })),
-        el("p", { style: "margin:0;font-size:14px" }, [document.createTextNode("Now in "), el("b", { text: STAGE_NAME[x.stage] }), document.createTextNode(x.check ? ". " + x.check + "." : x.stage === "label" ? ". Next: pack it and scan the label at the packing table." : x.stage === "stock" ? ". Next: print the label and scan it at the label desk." : x.stage === "new" ? ". Next: check the shelf." : ".")]),
-        canMove(x) ? el("div", { class: "moveto" }, [el("span", { text: "Move to" })].concat(["new", "hold", "stock", "label", "pack"].filter(function (t) { return t !== x.stage; }).map(function (t) {
+        el("p", { style: "margin:0;font-size:14px" }, [document.createTextNode("Now in "), el("b", { text: STAGE_NAME[x.stage] }), document.createTextNode(x.check ? ". " + x.check + "." : x.stage === "label" ? (x.platform === "Meesho" ? ". Next: pack it and scan the packet on the Meesho portal." : ". Next: pack it and scan the label at the packing table.") : x.stage === "stock" ? ". Next: print the label and scan it at the label desk." : x.stage === "new" ? ". Next: check the shelf." : ".")]),
+        canMove(x) ? el("div", { class: "moveto" }, [el("span", { text: "Move to" })].concat(["new", "hold", "stock", "label", "pack"].filter(function (t) { return t !== x.stage && !(t === "pack" && x.platform === "Meesho"); }).map(function (t) {
           return el("button", { class: "btn small", type: "button", text: STAGE_NAME[t], onclick: function (ev) {
             var b = ev.currentTarget;
             if (b.dataset.sure !== "1") { $all(".moveto button", body).forEach(function (o) { o.dataset.sure = ""; o.textContent = STAGE_NAME[o.dataset.to]; o.classList.remove("ink"); }); b.dataset.sure = "1"; b.textContent = "Tap again: " + STAGE_NAME[t]; b.classList.add("ink"); return; }
@@ -905,7 +907,7 @@
   /* ---------- scan station ---------- */
   var DESK = {
     label: { hint: "Scan each label after printing", done: "Label done. Take it to the packing table" },
-    pack: { hint: "Scan the label while packing", done: "Packed. Put it in the {partner} pile" },
+    pack: { hint: "Scan the label while packing. Meesho: scan the packet on the Meesho portal", done: "Packed. Put it in the {partner} pile" },
     // Find order: looks an order up by its label, order ID or tracking number. Nothing moves.
     find: { hint: "Scan a label to see its order. Nothing changes" }
   };
@@ -913,6 +915,7 @@
     "new": "Check the shelf, then press In stock or No stock", stock: "Print the label and scan it at the label desk", label: "Pack it and scan the label at the packing table",
     pack: "Packed. It is in the pickup pile", hold: "On hold: no stock", dispatched: "Already handed to the courier", cancelled: "Cancelled. Do not pack", closed: "Not waiting to ship"
   };
+  function nextOf(o) { return o.stage === "label" && o.platform === "Meesho" ? "Pack it and scan the packet on the Meesho portal" : NEXT[o.stage]; }
   function setDesk(name) {
     desk = name;
     try { localStorage.setItem("board-desk", name); } catch (e) {}
@@ -942,6 +945,7 @@
       case "cancelled": return ["bad", "Cancelled. Do not pack. Put it aside"];
       case "closed": return ["bad", "Not waiting to ship (" + (o ? o.status : "closed") + "). Do not pack"];
       case "choose": return ["warn", "This order has more than one parcel. Scan the tracking barcode instead"];
+      case "portal": return ["warn", "Meesho order: scan the packet on the Meesho portal. It moves to Packed after the next sync"];
       default: return ["bad", "Label not found. Sync orders, or type the tracking number"];
     }
   }
@@ -983,7 +987,7 @@
     res.hidden = false;
     var check = o && (o.stage === "new" || o.stage === "hold") && o.label_downloaded === 1;
     var title = !o ? "No order found for " + r.code : check ? "Needs a check: label downloaded but stock not confirmed. Keep it in the hold tray"
-      : "In " + STAGE_NAME[o.stage] + ". " + NEXT[o.stage] + (r.orders.length > 1 ? " (" + r.orders.length + " parcels)" : "");
+      : "In " + STAGE_NAME[o.stage] + ". " + nextOf(o) + (r.orders.length > 1 ? " (" + r.orders.length + " parcels)" : "");
     res.className = "result " + (!o || check ? "bad" : "info");
     if (o) o.partner = o.courier || (o.platform === "Amazon" ? "Amazon" : "");
     res.replaceChildren(

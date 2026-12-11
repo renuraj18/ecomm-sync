@@ -18,10 +18,13 @@ const LABEL_DOWNLOADED = `(SELECT l.downloaded FROM label_downloads l WHERE l.fi
 // The newest refused label scan since stock was last set, if any.
 const REFUSED_AT = `(SELECT MAX(e.at) FROM order_events e WHERE e.firm = orders.firm AND e.sub_order_id = orders.sub_order_id AND e.event IN ('refused_label', 'refused_pack')
   AND e.at > COALESCE((SELECT s.stock_at FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id), ''))`;
+// Whether Meesho gave the parcel a packet id (it was scanned as packed on Meesho's portal). Meesho's only kept codes are packet ids.
+const MEESHO_PACKET = `(CASE WHEN orders.platform = 'Meesho' THEN EXISTS (SELECT 1 FROM order_codes c WHERE c.firm = orders.firm AND c.sub_order_id = orders.sub_order_id) END)`;
 
 const COLUMNS = `firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, awb, order_date, dispatch_date, shipped_at, breaching,
   ${UNLISTED} AS unlisted, ${IMAGE_OF_ORDER} AS image, ${LABEL_DOWNLOADED} AS label_downloaded, ${REFUSED_AT} AS refused_at, ${STEP_COLUMNS},
-  (SELECT s.pulled_at FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id) AS pulled_at`;
+  (SELECT s.pulled_at FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id) AS pulled_at,
+  ${MEESHO_PACKET} AS meesho_packet`;
 
 export interface BoardRow {
   firm: string;

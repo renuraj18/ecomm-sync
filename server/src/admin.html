@@ -1508,8 +1508,12 @@
   }
   function packingButtons(o) {
     var packed = o.mark === "packed", inStock = packed || o.mark === "instock";
+    // Meesho parcels are packed by scanning the packet on Meesho's portal; the sync then marks them packed here.
+    var meeshoUnpacked = o.platform === "Meesho" && !packed;
     return [
-      markButton(o, packed ? "instock" : "packed", packed ? "Packed" : "Unpacked", packed ? "green" : "red", packed ? "Marked as unpacked." : "Marked as packed."),
+      meeshoUnpacked
+        ? el("span", { class: "btn small red", title: "Scan the packet on the Meesho portal. It shows Packed here after the next sync.", text: "Pack on Meesho" })
+        : markButton(o, packed ? "instock" : "packed", packed ? "Packed" : "Unpacked", packed ? "green" : "red", packed ? "Marked as unpacked." : "Marked as packed."),
       markButton(o, inStock ? "nostock" : "instock", inStock ? "In Stock" : "No Stock", inStock ? "green" : "red", inStock ? "Marked as no stock." : "Marked as in stock.")
     ];
   }
@@ -1906,7 +1910,8 @@
   var OUTCOMES = {
     done: ["Packed \u2014 ready for pickup", "ok"], already: ["Already packed \u2014 do not pack again", "bad"], cancelled: ["Cancelled \u2014 do not pack", "bad"],
     nostock: ["Stock not checked \u2014 do not pack", "bad"], onhold: ["No stock \u2014 do not pack", "bad"], nolabel: ["Label not scanned at the label desk \u2014 scan it there first", "bad"],
-    closed: ["Not waiting to ship", "bad"], unknown: ["Label not found", "bad"], choose: ["Scan the tracking barcode", "warn"]
+    closed: ["Not waiting to ship", "bad"], unknown: ["Label not found", "bad"], choose: ["Scan the tracking barcode", "warn"],
+    portal: ["Meesho order \u2014 scan the packet on the Meesho portal. It moves to Packed after the next sync", "warn"]
   };
   var audio;
   function beep(kind) {

@@ -66,8 +66,9 @@ export async function markOrder(db: D1Database, input: { firm?: string; subOrder
   const mark = input.mark || null;
   if (!firm || !subOrderId) throw new UserError("Say which order to mark.");
   if (mark !== null && !["packed", "instock", "nostock"].includes(mark)) throw new UserError("Mark an order as packed, in stock or no stock.");
-  const row = await db.prepare("SELECT status FROM orders WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId).first<{ status: string | null }>();
+  const row = await db.prepare("SELECT status, platform FROM orders WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId).first<{ status: string | null; platform: string | null }>();
   if (!row) throw new UserError("That order is not here any more. Refresh the page.");
+  if (mark === "packed" && row.platform === "Meesho") throw new UserError(MEESHO_PACKS_ON_PORTAL);
   if (mark === null && row.status === "Cancelled") return pulledFromPile(db, { firm, subOrderId }).then(() => ({ mark }));
   const at = new Date().toISOString();
   const upsert = (set: string, ...values: unknown[]) => [
@@ -89,11 +90,11 @@ const logEvent = (db: D1Database, firm: string, subOrderId: string, event: strin
 async function readOrder(db: D1Database, firm?: string, subOrderId?: string) {
   if (!firm || !subOrderId) throw new UserError("Say which order.");
   const row = await db
-    .prepare(`SELECT status, ${stepOf("stock")} AS stock, ${stepOf("label_at")} AS label_at, ${stepOf("packed_at")} AS packed_at FROM orders WHERE firm = ? AND sub_order_id = ?`)
+    .prepare(`SELECT status, platform, ${stepOf("stock")} AS stock, ${stepOf("label_at")} AS label_at, ${stepOf("packed_at")} AS packed_at FROM orders WHERE firm = ? AND sub_order_id = ?`)
     .bind(firm, subOrderId)
-    .first<Steps>();
+    .first<Steps & { platform: string | null }>();
   if (!row) throw new UserError("That order is not here any more. Refresh the page.");
-  return { firm, subOrderId, stage: stageOf(row) };
+  return { firm, subOrderId, stage: stageOf(row), platform: row.platform };
 }
 
 /** In stock or No stock: only before the label is scanned. */
@@ -138,7 +139,7 @@ export async function foundStock(db: D1Database, input: { firm?: string; subOrde
  * Stock, Label or Packed. Times already set are kept; later steps are cleared. Logged as a manual move.
  */
 export async function moveOrder(db: D1Database, input: { firm?: string; subOrderId?: string; to?: string }) {
-  const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
+  const { firm, subOrderId, stage, platform } = await readOrder(db, input.firm, input.subOrderId);
   const sets: Record<string, string> = {
     new: "stock = NULL, stock_at = NULL, label_at = NULL, packed_at = NULL",
     hold: "stock = 'none', stock_at = ?3, label_at = NULL, packed_at = NULL",
@@ -150,6 +151,7 @@ export async function moveOrder(db: D1Database, input: { firm?: string; subOrder
   if (!sets[to]) throw new UserError("Move an order to New, On hold, Stock, Label or Packed.");
   if (!["new", "hold", "stock", "label", "pack"].includes(stage)) throw new UserError("This order is no longer open, so it cannot be moved.");
   if (stage === to) return { stage };
+  if (to === "pack" && platform === "Meesho") throw new UserError(MEESHO_PACKS_ON_PORTAL);
   const at = new Date().toISOString();
   const set = sets[to]!;
   await db.batch([
@@ -220,7 +222,10 @@ export interface Scanned {
  * What a scan did. done: the step was taken. already: that step was done before (a repeat scan).
  * nostock / onhold / nolabel: an earlier step is missing, so nothing moved.
  */
-export type Outcome = "done" | "already" | "nostock" | "onhold" | "nolabel" | "cancelled" | "closed" | "unknown" | "choose";
+export type Outcome = "done" | "already" | "nostock" | "onhold" | "nolabel" | "cancelled" | "closed" | "unknown" | "choose" | "portal";
+
+/** Meesho parcels are packed by scanning their packet on Meesho's own portal; the sync then moves them to Packed. */
+export const MEESHO_PACKS_ON_PORTAL = "Meesho orders are packed by scanning the packet on the Meesho portal. It moves to Packed after the next sync.";
 
 /**
  * The texts a scan may stand for. A label's square code can hold several
@@ -245,9 +250,12 @@ export function judge(lines: Scanned[], byTracking: boolean, step: Step): { outc
   if (!byTracking && new Set(open.map((l) => l.awb ?? l.sub_order_id)).size > 1) return { outcome: "choose", ...none };
   const from: Stage = step === "label" ? "stock" : "label";
   const done: Stage[] = step === "label" ? ["label", "pack"] : ["pack"];
-  const move = open.filter((l) => stageOf(l) === from);
+  const ready = open.filter((l) => stageOf(l) === from);
+  // A Meesho parcel is never packed here: Meesho's packet scan does that.
+  const move = step === "pack" ? ready.filter((l) => l.platform !== "Meesho") : ready;
   const repeat = open.filter((l) => done.includes(stageOf(l)));
   if (move.length) return { outcome: "done", move, repeat };
+  if (ready.length) return { outcome: "portal", move, repeat };
   if (repeat.length) return { outcome: "already", move, repeat };
   const stage = stageOf(open[0]!);
   return { outcome: stage === "hold" ? "onhold" : stage === "new" ? "nostock" : "nolabel", ...none };

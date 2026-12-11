@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { judge, scanCandidates, sizeOf, sleeveOf, stageOf, type Scanned } from "../src/marks.js";
 
 const line = (extra: Partial<Scanned> = {}): Scanned => ({
-  firm: "A", platform: "Meesho", sub_order_id: "111111111111_1", sku: "K", product: null, size: null, qty: 1,
+  firm: "A", platform: "Flipkart", sub_order_id: "111111111111_1", sku: "K", product: null, size: null, qty: 1,
   status: "Ready to Ship", awb: "VL0001", courier: null, dispatch_date: null, ...extra,
 });
 const inStock = { stock: "in" };
@@ -46,6 +46,15 @@ describe("scanning a label", () => {
     expect(judge([line(packed)], true, "pack")).toMatchObject({ outcome: "already", move: [], repeat: [{ awb: "VL0001" }] });
     expect(judge([line(inStock)], true, "pack")).toMatchObject({ outcome: "nolabel", move: [] });
     expect(judge([line()], true, "pack")).toMatchObject({ outcome: "nostock", move: [] });
+  });
+
+  it("never packs a Meesho parcel: Meesho's packet scan on its portal does that", () => {
+    const meesho = { platform: "Meesho" };
+    expect(judge([line({ ...meesho, ...labelled })], true, "pack")).toMatchObject({ outcome: "portal", move: [] });
+    expect(judge([line({ ...meesho, ...packed })], true, "pack")).toMatchObject({ outcome: "already", move: [] });
+    expect(judge([line({ ...meesho, ...inStock })], true, "pack")).toMatchObject({ outcome: "nolabel", move: [] });
+    // The label desk still works for Meesho.
+    expect(judge([line({ ...meesho, ...inStock })], true, "label")).toMatchObject({ outcome: "done", move: [{ awb: "VL0001" }] });
   });
 
   it("never moves cancelled or shipped orders", () => {
