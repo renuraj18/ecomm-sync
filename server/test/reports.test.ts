@@ -27,6 +27,20 @@ describe("order reports", () => {
     expect(r.masters).toMatchObject([{ name: "KOL", orders: 5 }]);
     expect(r.undated).toBe(3);
   });
+
+  it("lists the SKUs under each master with price per piece, returns and what is left after them", () => {
+    const sku = (s: string, extra: Partial<Group>) => group("06-Dec-2026", 0, { master: "KOL", sku: s, ...extra });
+    const groups = [
+      // 4 pieces at ₹100 sold, one order of 2 pieces returned with ₹30 of return charges.
+      sku("RED", { orders: 3, qty: 4, value: 400, returnedValue: 200, charges: 30, returned: 1 }),
+      sku("BLUE", { orders: 2, qty: 2, value: 200, cancelled: 1 }),
+    ];
+    const [m] = buildReport(groups, "month", n("06-Dec-2026"), null).masters;
+    expect(m).toMatchObject({ name: "KOL", pieces: 6, perPiece: 100, returnedValue: 200, charges: 30, money: 370 });
+    // Most money first: BLUE keeps ₹200; RED keeps ₹170 after its returns and charges.
+    expect(m!.skus.map((s) => s.sku)).toEqual(["BLUE", "RED"]);
+    expect(m!.skus[1]).toMatchObject({ sku: "RED", money: 170, perPiece: 100 });
+  });
 });
 
 describe("best-selling listings", () => {

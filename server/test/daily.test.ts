@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateKey, groupDaily, type DailyRow } from "../src/daily.js";
+import { comingBackDays, dateKey, groupDaily, type DailyRow } from "../src/daily.js";
 
 const row = (extra: Partial<DailyRow> = {}): DailyRow => ({
   platform: "Meesho", firm: "Shanthi Boutique", sub_order_id: "1", sku: "KOL-WINE-M", product: "Kolam saree",
@@ -18,6 +18,19 @@ describe("daily orders", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ master: "KOL-WINE", name: "Kolam saree", variety: "Cotton", colour: "Wine", orders: 2, cancelled: 1, qty: 3, value: 1500 });
     expect(totals).toMatchObject({ orders: 2, cancelled: 1, qty: 3, value: 1500, unmapped: 0 });
+  });
+
+  it("gives each master SKU and seller SKU its price per piece, returned value, return charges and net money", () => {
+    const rows = [
+      row({ sub_order_id: "1", qty: 2, value: 1000 }),
+      row({ sub_order_id: "2", value: 500, status: "Returned", return_date: "11-Dec-2026", is_return: 1, charges: 60 }),
+      row({ sub_order_id: "3", value: 300, status: "Returned", return_date: "10-Dec-2026", is_return: 1, charges: 20 }),
+    ];
+    const { groups, totals } = groupDaily(rows, masters);
+    // Same-day return: left out of value, but its charge is still a cost.
+    expect(groups[0]).toMatchObject({ orders: 2, qty: 3, value: 1500, returnedValue: 500, charges: 80, money: 920, perPiece: 500 });
+    expect(groups[0]!.skus[0]).toMatchObject({ sku: "KOL-WINE-M", value: 1500, returnedValue: 500, charges: 80, money: 920, perPiece: 500 });
+    expect(totals).toMatchObject({ charges: 80, money: 920 });
   });
 
   it("lists orders returned on the day they were placed and subtracts them", () => {
@@ -41,7 +54,9 @@ describe("daily orders", () => {
     const { groups, totals } = groupDaily(rows, masters);
     expect(groups.map((g) => g.master)).toEqual(["KOL-WINE", null]);
     expect(groups[1]).toMatchObject({ name: "New listing", orders: 2, unpriced: 1, value: 200 });
-    expect(groups[1]!.skus).toEqual([{ platform: "Meesho", firm: "Shanthi Boutique", sku: "NEW-SKU", orders: 2, cancelled: 0, returned: 0 }]);
+    expect(groups[1]!.skus).toEqual([
+      expect.objectContaining({ platform: "Meesho", firm: "Shanthi Boutique", sku: "NEW-SKU", orders: 2, cancelled: 0, returned: 0 }),
+    ]);
     expect(totals).toMatchObject({ orders: 3, unmapped: 2, unpriced: 1, value: 700 });
   });
 
@@ -71,7 +86,7 @@ describe("daily orders", () => {
   it("gives an empty result for a day with no orders", () => {
     expect(groupDaily([], masters)).toEqual({
       groups: [],
-      totals: { orders: 0, cancelled: 0, returned: 0, qty: 0, value: 0, unpriced: 0, unmapped: 0 },
+      totals: { orders: 0, cancelled: 0, returned: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
     });
   });
 
@@ -80,5 +95,31 @@ describe("daily orders", () => {
     expect(dateKey("01-jan-2027")).toBe("20270101");
     expect(dateKey("09-Dec-2026") < dateKey("10-Dec-2026")).toBe(true);
     expect(() => dateKey("2026-12-10")).toThrow();
+  });
+});
+
+describe("returns coming back", () => {
+  it("lists every day of the period, zero where nothing is due, split by who sent the return", () => {
+    const days = comingBackDays(
+      [
+        { date: "10-Dec-2026", return_type: "Customer return" },
+        { date: "10-Dec-2026", return_type: "Courier return (RTO)" },
+        { date: "10-Dec-2026", return_type: null },
+        { date: "12-Dec-2026", return_type: "Customer return" },
+      ],
+      "09-Dec-2026",
+      "12-Dec-2026",
+    );
+    expect(days).toEqual([
+      { date: "09-Dec-2026", short: "09 Dec", customer: 0, rto: 0, other: 0, total: 0 },
+      { date: "10-Dec-2026", short: "10 Dec", customer: 1, rto: 1, other: 1, total: 3 },
+      { date: "11-Dec-2026", short: "11 Dec", customer: 0, rto: 0, other: 0, total: 0 },
+      { date: "12-Dec-2026", short: "12 Dec", customer: 1, rto: 0, other: 0, total: 1 },
+    ]);
+  });
+
+  it("walks across a month end", () => {
+    const days = comingBackDays([], "30-Nov-2026", "02-Dec-2026");
+    expect(days.map((d) => d.date)).toEqual(["30-Nov-2026", "01-Dec-2026", "02-Dec-2026"]);
   });
 });

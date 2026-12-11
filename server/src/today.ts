@@ -76,7 +76,7 @@ const RETURN_KINDS = {
   customer: IS_CUSTOMER,
   other: `${IS_RETURN} AND NOT ${IS_RTO} AND NOT ${IS_CUSTOMER}`,
 };
-const IN_TRANSIT = "status IN ('Return in transit', 'Return requested')";
+export const IN_TRANSIT = "status IN ('Return in transit', 'Return requested')";
 
 function latestReturns(db: D1Database, where: string) {
   return db

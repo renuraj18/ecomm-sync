@@ -27,6 +27,9 @@ export interface Group {
   returned: number;
   qty: number;
   value: number | null;
+  /** Value of the returned orders (not cancelled), and the courier and customer return charges on them. */
+  returnedValue?: number | null;
+  charges?: number | null;
   unpriced: number;
 }
 
@@ -51,7 +54,29 @@ function label(start: number, period: Period): string {
 function total(groups: Group[]) {
   const sum = (f: (g: Group) => number) => groups.reduce((n, g) => n + f(g), 0);
   const orders = sum((g) => g.orders), cancelled = sum((g) => g.cancelled), returned = sum((g) => g.returned);
-  return { orders, cancelled, returned, net: orders - cancelled - returned, value: Math.round(sum((g) => g.value ?? 0)), unpriced: sum((g) => g.unpriced) };
+  const value = sum((g) => g.value ?? 0), returnedValue = sum((g) => g.returnedValue ?? 0), charges = sum((g) => g.charges ?? 0);
+  const pieces = sum((g) => g.qty);
+  return {
+    orders, cancelled, returned, net: orders - cancelled - returned, value: Math.round(value), unpriced: sum((g) => g.unpriced),
+    pieces,
+    /** Value per piece, from the sales of the kept and returned orders alike. */
+    perPiece: pieces ? Math.round((value / pieces) * 100) / 100 : null,
+    returnedValue: Math.round(returnedValue),
+    charges: Math.round(charges),
+    /** What the sales left after returns and return charges. */
+    money: Math.round(value - returnedValue - charges),
+  };
+}
+
+/** The SKUs under one master SKU in the range, most money first. */
+function skusOf(groups: Group[], master: string) {
+  const found = new Map<string, Group[]>();
+  for (const g of groups) {
+    if ((g.master ?? "") !== master) continue;
+    const sku = g.sku?.trim() || "No SKU";
+    found.set(sku, [...(found.get(sku) ?? []), g]);
+  }
+  return [...found].map(([sku, list]) => ({ sku, ...total(list) })).sort((a, b) => b.money - a.money || a.sku.localeCompare(b.sku));
 }
 
 const LISTINGS = 20;
@@ -143,7 +168,8 @@ export function buildReport(groups: Group[], period: Period, today: number, sinc
     periods,
     ...bestListings(range),
     masters: by((g) => g.master ?? "").filter((m) => m.name && m.orders > m.cancelled)
-      .sort((a, b) => b.orders - b.cancelled - (a.orders - a.cancelled) || a.name.localeCompare(b.name)).slice(0, 10),
+      .sort((a, b) => b.orders - b.cancelled - (a.orders - a.cancelled) || a.name.localeCompare(b.name)).slice(0, 10)
+      .map((m) => ({ ...m, skus: skusOf(range, m.name) })),
     unmappedOrders: range.filter((g) => !g.master).reduce((n, g) => n + g.orders - g.cancelled, 0),
     sources: by((g) => `${g.firm}\u001f${g.platform}`).sort((a, b) => b.orders - a.orders)
       .map(({ name, ...t }) => ({ firm: name.split("\u001f")[0]!, platform: name.split("\u001f")[1]!, ...t })),
@@ -163,6 +189,8 @@ export async function ordersReport(db: D1Database, query: URLSearchParams, now =
          SUM(status IS NOT 'Cancelled' AND COALESCE(${IS_RETURN}, 0)) AS returned,
          SUM(CASE WHEN status IS NOT 'Cancelled' THEN COALESCE(qty, 1) ELSE 0 END) AS qty,
          SUM(CASE WHEN status IS NOT 'Cancelled' THEN ${VALUE} END) AS value,
+         SUM(CASE WHEN status IS NOT 'Cancelled' AND (${IS_RETURN}) THEN ${VALUE} END) AS returnedValue,
+         SUM(CASE WHEN status IS NOT 'Cancelled' THEN COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) END) AS charges,
          SUM(status IS NOT 'Cancelled' AND (price IS NULL OR price <= 0)) AS unpriced
        FROM orders LEFT JOIN order_images i ON i.firm = orders.firm AND i.sub_order_id = orders.sub_order_id
        WHERE (?1 IS NULL OR orders.firm = ?1) AND (?2 IS NULL OR platform = ?2)

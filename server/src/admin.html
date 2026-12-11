@@ -303,6 +303,9 @@
   .ov2 .sub { color: var(--muted); font-size: 12.5px; }
   .ov2 .name { font-weight: 600; }
   .ov2 .nowrap { white-space: nowrap; }
+  /* Top master SKUs: the SKUs under each master sit beneath it, indented. */
+  #rep-masters .masterrow td { font-weight: 600; border-top: 1px solid var(--line, #e5e5e5); }
+  #rep-masters .subrow td:first-child { padding-left: 22px; }
   /* Orders by firm: a full-width card each, with large figures. */
   .ov2 .firms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ov2 .firm h3 { font-size: 22px; }
@@ -629,7 +632,7 @@
       <section class="card" style="margin-top:16px">
         <h2>Top master SKUs</h2>
         <p class="hint" id="rep-masters-note"></p>
-        <div class="scroll"><table id="rep-masters"><thead><tr><th>Master SKU</th><th class="num">Orders</th><th class="num">Pieces</th><th class="num">Returned</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="rep-masters"><thead><tr><th>Master SKU / SKU</th><th class="num">Orders</th><th class="num">Pieces</th><th class="num">Price per piece</th><th class="num">Returned</th><th class="num">Return charges</th><th class="num">Net money</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="card" style="margin-top:16px">
         <h2>By firm and platform</h2>
@@ -2489,7 +2492,19 @@
       return [p.label + (p.current ? " (so far)" : "") + (p.partial ? " *" : ""), p.orders, p.cancelled, p.returned, p.net, money(p.value), p.unpriced];
     }), "No orders.");
     $("#rep-masters-note").textContent = "Over the periods shown, leaving out cancelled orders." + (r.unmappedOrders ? " " + r.unmappedOrders + " orders have SKUs that aren't mapped yet." : "");
-    fill("#rep-masters", r.masters.map(function (m) { return [m.name, m.orders - m.cancelled, m.qty, m.returned, money(m.value)]; }), "No mapped SKUs ordered in these periods.");
+    // Each master, then its SKUs under it: orders, pieces, price per piece, returns, return charges and what is left.
+    var mtb = $("#rep-masters tbody"); mtb.replaceChildren();
+    function masterRow(name, m, sub) {
+      var cells = [sub ? "↳ " + name : name, m.orders - m.cancelled, m.pieces, m.perPiece == null ? "—" : money(m.perPiece), m.returned, money(m.charges), money(m.money)];
+      return el("tr", sub ? { class: "subrow" } : { class: "masterrow" }, cells.map(function (v) {
+        return el("td", { class: typeof v === "number" || /^₹|^—$/.test(v) ? "num" : "", text: String(v) });
+      }));
+    }
+    r.masters.forEach(function (m) {
+      mtb.append(masterRow(m.name, m, false));
+      m.skus.forEach(function (s) { mtb.append(masterRow(s.sku, s, true)); });
+    });
+    if (!r.masters.length) mtb.append(el("tr", null, [el("td", { colspan: String($all("#rep-masters th").length), class: "hint", text: "No mapped SKUs ordered in these periods." })]));
     renderListings();
     fill("#rep-sources", r.sources.map(function (s) { return [s.firm, s.platform, s.orders, s.cancelled, s.returned, s.net, money(s.value)]; }), "No orders in these periods.");
   }
