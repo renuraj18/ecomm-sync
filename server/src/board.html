@@ -555,9 +555,16 @@
       return o.stage === name && !o.pull && !o.check;
     }).filter(passes);
   }
+  // When the order was placed, for sorting: its date (11-Dec-2026) and time (HH:MM, India). 0 when unknown.
+  var MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  function placedAt(o) {
+    var d = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(o.order_date || ""), t = /^(\d{1,2}):(\d{2})/.exec(o.order_time || "");
+    if (!d || MONTHS[d[2]] == null) return 0;
+    return Date.UTC(+d[3], MONTHS[d[2]], +d[1], t ? +t[1] : 0, t ? +t[2] : 0);
+  }
+  // Newest orders on top; parcels to pull from the pile come first.
   function byDue(list) {
-    var rank = { overdue: 0, today: 1, check: 2, soon: 3, ontime: 4 };
-    return list.slice().sort(function (a, b) { return (b.pull - a.pull) || ((rank[a.urgency] == null ? 9 : rank[a.urgency]) - (rank[b.urgency] == null ? 9 : rank[b.urgency])) || String(a.sku).localeCompare(String(b.sku)); });
+    return list.slice().sort(function (a, b) { return (b.pull - a.pull) || (placedAt(b) - placedAt(a)) || String(a.sub_order_id).localeCompare(String(b.sub_order_id)); });
   }
 
   /* ---------- render ---------- */

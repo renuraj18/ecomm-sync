@@ -24,7 +24,8 @@ const MEESHO_PACKET = `(CASE WHEN orders.platform = 'Meesho' THEN EXISTS (SELECT
 const COLUMNS = `firm, platform, sub_order_id, sku, product, size, qty, ${VALUE} AS value, status, courier, awb, order_date, dispatch_date, shipped_at, breaching,
   ${UNLISTED} AS unlisted, ${IMAGE_OF_ORDER} AS image, ${LABEL_DOWNLOADED} AS label_downloaded, ${REFUSED_AT} AS refused_at, ${STEP_COLUMNS},
   (SELECT s.pulled_at FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id) AS pulled_at,
-  ${MEESHO_PACKET} AS meesho_packet`;
+  ${MEESHO_PACKET} AS meesho_packet,
+  (SELECT t.time FROM order_times t WHERE t.firm = orders.firm AND t.sub_order_id = orders.sub_order_id) AS order_time`;
 
 export interface BoardRow {
   firm: string;
