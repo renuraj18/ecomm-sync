@@ -50,6 +50,14 @@ describe("Amazon", () => {
     expect([row.platform, row.status]).toEqual(["Amazon", "Return requested"]);
   });
 
+  it("reads the day a closed return came back", () => {
+    const body = { returnRequests: [{
+      orderInfo: { orderId: { value: "405-0000000-0000004" } }, requestState: { value: "Completed" }, closeDate: Date.UTC(2026, 11, 11, 6),
+      items: [{ merchantSKU: { value: "A" }, returnQuantity: 1 }],
+    }] };
+    expect(extract(body, `${AZ}/manage/returns/mfn`).patches[0]).toMatchObject({ status: "Returned", returnReceived: "11-Dec-2026" });
+  });
+
   it("ignores Amazon responses that are not orders", () => {
     expect(extract({ navigation: [{ orders: "x" }] }, `${AZ}/home`).patches).toEqual([]);
     expect(extract({ orders: [{ sku: "x" }] }, `${AZ}/x`).patches).toEqual([]);

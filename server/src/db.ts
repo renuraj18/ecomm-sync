@@ -220,8 +220,8 @@ async function saveExtra(
   db: D1Database,
   firm: string,
   patches: OrderPatch[],
-  field: "image" | "orderTime" | "returnDate" | "returnExpected",
-  table: "order_images" | "order_times" | "order_returns" | "order_expected",
+  field: "image" | "orderTime" | "returnDate" | "returnExpected" | "returnReceived",
+  table: "order_images" | "order_times" | "order_returns" | "order_expected" | "order_received",
   column: "url" | "time" | "date",
 ): Promise<void> {
   const values = [...new Map(patches.flatMap((p) => (p[field] ? [[p.subOrderId, p[field]!] as const] : [])))];
@@ -292,6 +292,7 @@ export async function applyPatches(db: D1Database, firm: string, patches: OrderP
   await saveReturnDates(db, firm, patches, new Date().toISOString());
   await saveCodes(db, firm, patches);
   await saveExtra(db, firm, patches, "returnExpected", "order_expected", "date");
+  await saveExtra(db, firm, patches, "returnReceived", "order_received", "date");
   await saveClaims(db, firm, patches);
   return rows.length;
 }

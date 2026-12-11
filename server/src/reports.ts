@@ -2,15 +2,23 @@ import { listFirms } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 import { SITES } from "./sites.js";
 import { MASTER_OF_ORDER } from "./sku-master.js";
-import { dayNumber, IS_RETURN, VALUE } from "./today.js";
+import { dayNumber, VALUE } from "./today.js";
 
 /**
  * Orders over time for the Reports tab. An order (one sub-order) counts on the
- * day it was placed, India time; weeks run Monday to Sunday. Cancelled and
- * returned orders are counted apart, and values leave out cancelled ones.
+ * day it was placed, India time; weeks run Monday to Sunday. Cancelled orders
+ * count on the day they were placed, returns on the day they came back. Values
+ * leave out cancelled orders.
  */
 
 export type Period = "day" | "week" | "month";
+
+const RECEIVED = "(SELECT rc.date FROM order_received rc WHERE rc.firm = orders.firm AND rc.sub_order_id = orders.sub_order_id)";
+const RAISED = "(SELECT r.date FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id)";
+/** The day a return came back: the site's own date; for an older return without one, the day it was raised. */
+const CAME_BACK = `COALESCE(${RECEIVED}, ${RAISED}, order_date)`;
+/** Returns that reached the seller. One still on its way counts once it arrives. */
+const CAME_BACK_ONLY = `(status = 'Returned' OR ${RECEIVED} IS NOT NULL)`;
 const SHOWN: Record<Period, number> = { day: 30, week: 12, month: 12 };
 
 /** Orders of one day, firm, platform, master SKU, listing title and SKU. */
@@ -186,14 +194,26 @@ export async function ordersReport(db: D1Database, query: URLSearchParams, now =
     db.prepare(
       `SELECT order_date AS date, orders.firm AS firm, platform, ${MASTER_OF_ORDER} AS master, product, sku, MAX(i.url) AS image, COUNT(*) AS orders,
          SUM(status IS 'Cancelled') AS cancelled,
-         SUM(status IS NOT 'Cancelled' AND COALESCE(${IS_RETURN}, 0)) AS returned,
+         0 AS returned,
          SUM(CASE WHEN status IS NOT 'Cancelled' THEN COALESCE(qty, 1) ELSE 0 END) AS qty,
          SUM(CASE WHEN status IS NOT 'Cancelled' THEN ${VALUE} END) AS value,
-         SUM(CASE WHEN status IS NOT 'Cancelled' AND (${IS_RETURN}) THEN ${VALUE} END) AS returnedValue,
-         SUM(CASE WHEN status IS NOT 'Cancelled' THEN COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) END) AS charges,
+         0 AS returnedValue,
+         0 AS charges,
          SUM(status IS NOT 'Cancelled' AND (price IS NULL OR price <= 0)) AS unpriced
        FROM orders LEFT JOIN order_images i ON i.firm = orders.firm AND i.sub_order_id = orders.sub_order_id
        WHERE (?1 IS NULL OR orders.firm = ?1) AND (?2 IS NULL OR platform = ?2)
+       GROUP BY 1, 2, 3, 4, 5, 6
+       UNION ALL
+       SELECT ${CAME_BACK} AS date, orders.firm AS firm, platform, ${MASTER_OF_ORDER} AS master, product, sku, MAX(i.url) AS image, 0 AS orders,
+         0 AS cancelled,
+         COUNT(*) AS returned,
+         0 AS qty,
+         0 AS value,
+         SUM(${VALUE}) AS returnedValue,
+         SUM(COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0)) AS charges,
+         0 AS unpriced
+       FROM orders LEFT JOIN order_images i ON i.firm = orders.firm AND i.sub_order_id = orders.sub_order_id
+       WHERE (?1 IS NULL OR orders.firm = ?1) AND (?2 IS NULL OR platform = ?2) AND status IS NOT 'Cancelled' AND ${CAME_BACK_ONLY}
        GROUP BY 1, 2, 3, 4, 5, 6`,
     ).bind(firm, platform).all<Group>(),
     db.prepare("SELECT MIN(created_at) AS at FROM devices").first<{ at: string | null }>(),

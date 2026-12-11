@@ -126,7 +126,7 @@ describe("extract", () => {
 
   it("reads Meesho's real return tabs (completed_delivered, intransit, completed_lost)", () => {
     const item = { sub_order_num: "D4_1", type: "RTO", shipment_status: "Delivered", delivered_date_iso: "2026-12-11T16:27:47+0530" };
-    expect(extract({ data: [item] }, `${PANEL}/returns/returnTracking-completed_delivered`).patches[0]).toMatchObject({ status: "Returned", deliveryStatus: "Delivered" });
+    expect(extract({ data: [item] }, `${PANEL}/returns/returnTracking-completed_delivered`).patches[0]).toMatchObject({ status: "Returned", deliveryStatus: "Delivered", returnReceived: "11-Dec-2026" });
     expect(extract({ data: [{ sub_order_num: "E5_1", shipment_status: "In Transit" }] }, `${PANEL}/returns/returnTracking-intransit`).patches[0]).toMatchObject({ status: "Return in transit" });
     expect(extract({ data: [{ sub_order_num: "F6_1" }] }, `${PANEL}/returns/returnTracking-completed_lost`).patches[0]).toMatchObject({ status: "Return lost" });
   });

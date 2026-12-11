@@ -2501,7 +2501,7 @@
     var notes = [];
     if (r.periods.some(function (p) { return p.partial; })) notes.push("Faded bars and * start before " + r.since.replace(/-/g, " ") + ", when the first browser was paired, so they may be incomplete.");
     if (r.undated) notes.push(r.undated + " order(s) have no order date and are not shown.");
-    notes.push("Returned and cancelled orders count on the day the order was placed.");
+    notes.push("Cancelled orders count on the day the order was placed. Returns count on the day they came back.");
     $("#rep-note").textContent = notes.join(" ");
     fill("#rep-table", r.periods.slice().reverse().map(function (p) {
       return [p.label + (p.current ? " (so far)" : "") + (p.partial ? " *" : ""), p.orders, p.cancelled, p.returned, p.net, money(p.value), p.unpriced];

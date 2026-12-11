@@ -20,6 +20,7 @@ interface Line {
   status: string;
   deliveryStatus?: string;
   returnDate?: string | null;
+  returnReceived?: string | null;
   sku: string | null;
   product: string | null;
   qty: number;
@@ -34,7 +35,7 @@ interface Line {
 }
 
 /** Where a shipment has got to, from what happened to it rather than the tab it was read on. */
-function shipmentState(s: Obj): { status: string; deliveryStatus?: string; returnDate?: string | null } {
+function shipmentState(s: Obj): { status: string; deliveryStatus?: string; returnDate?: string | null; returnReceived?: string | null } {
   const done = str(s.completedStatus)?.toLowerCase();
   const history = obj(s.statusHistory);
   const items = list(s.shipmentOrderItems);
@@ -43,6 +44,7 @@ function shipmentState(s: Obj): { status: string; deliveryStatus?: string; retur
     return {
       status: history.returnCompletedTime ? "Returned" : "Return in transit",
       returnDate: normalizeDate(history.returnCreatedTime),
+      returnReceived: normalizeDate(history.returnCompletedTime),
     };
   }
   if (done === "delivered" || history.deliveredTime) return { status: "Shipped", deliveryStatus: "Delivered" };
@@ -125,6 +127,7 @@ export function extractFlipkart(body: unknown): OrderPatch[] {
       status: first.status,
       deliveryStatus: first.deliveryStatus ?? null,
       ...(first.returnDate ? { returnDate: first.returnDate } : {}),
+      ...(first.returnReceived ? { returnReceived: first.returnReceived } : {}),
       courier: first.courier ?? null,
       awb: first.awb ?? null,
       ...(first.shipmentCode ? { shipmentCode: first.shipmentCode } : {}),

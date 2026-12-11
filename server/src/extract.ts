@@ -335,6 +335,10 @@ function toPatch(f: Fields, page: PageKind): OrderPatch {
     patch.status = RETURN_STATUS[page.tab] ?? (/^delivered$/i.test(shipment ?? "") ? "Returned" : "Return in transit");
     const raised = normalizeDate(pick(f, ["createddateiso", "createddate"]));
     if (raised) patch.returnDate = raised;
+    if (patch.status === "Returned") {
+      const received = normalizeDate(pick(f, ["delivereddateiso", "delivereddate"]));
+      if (received) patch.returnReceived = received;
+    }
     const expected = normalizeDate(pick(f, ["expecteddeliverydateiso", "expecteddeliverydate"]));
     if (expected) patch.returnExpected = expected;
     patch.returnType = isCourierReturn
