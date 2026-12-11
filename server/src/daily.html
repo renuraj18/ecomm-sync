@@ -184,7 +184,7 @@
           </thead>
           <tbody id="rows"></tbody>
         </table>
-        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Net money is the value less the value of orders returned later and the return charges. Each master SKU's seller SKUs are listed under it; click the master row to hide them.</p>
+        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Net money is the value less the value of orders returned later and the return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
       </section>
     </main>
   </div>
@@ -198,8 +198,8 @@
   try { token = sessionStorage.getItem(KEY); } catch (e) {}
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var mode = "day";
-  // Seller SKUs show under each master SKU unless its row was clicked to hide them.
-  var hidden = {};
+  // A master SKU's seller SKUs stay hidden until its row is clicked.
+  var open = {};
   var lastData = null;
 
   function $(s) { return document.querySelector(s); }
@@ -409,12 +409,12 @@
       tr.appendChild(el("td", { "class": "num" }, money(g.charges)));
       tr.appendChild(el("td", { "class": "num" }, money(g.money)));
       tr.appendChild(el("td", { "class": "num" }, num(g.cancelled)));
-      var toggle = function () { hidden[key] = !hidden[key]; render(lastData); };
+      var toggle = function () { open[key] = !open[key]; render(lastData); };
       tr.addEventListener("click", toggle);
       tr.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
       body.appendChild(tr);
 
-      if (!hidden[key]) {
+      if (open[key]) {
         g.skus.forEach(function (s) {
           var sub = el("tr", { "class": "sub" });
           sub.appendChild(el("td", null, s.sku));
