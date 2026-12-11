@@ -94,6 +94,17 @@
   .dstack i { display: block; }
   .dcol b { color: var(--fg); font-variant-numeric: tabular-nums; min-height: 1.2em; }
   .dcol small { display: block; margin-top: 4px; white-space: nowrap; }
+  .stat.link { cursor: pointer; }
+  .stat.link:hover { border-color: var(--accent); }
+  .rlist { margin: 0; padding: 0; list-style: none; }
+  .rsec { font-size: 13px; font-weight: 700; color: var(--muted); margin: 14px 0 4px; }
+  .rsec:first-child { margin-top: 0; }
+  .rrow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .rrow:last-child { border-bottom: 0; }
+  .rsku { font-weight: 600; word-break: break-all; }
+  .rmeta, .rwhy { color: var(--muted); font-size: 13px; }
+  .rright { text-align: right; flex: none; max-width: 45%; }
+  .rcharge { font-weight: 600; font-variant-numeric: tabular-nums; }
   @media (max-width: 640px) { th.hide-sm, td.hide-sm { display: none; } }
 </style>
 </head>
@@ -161,6 +172,13 @@
       <div id="error" class="err" hidden></div>
 
       <section class="grid" id="cards" hidden></section>
+
+      <section class="card" id="back-card" hidden>
+        <h2>Returns</h2>
+        <p class="hint">Parcels that came back in this period, by the day the site says they reached you. Charge is the return shipping charge the site took.</p>
+        <div id="back"></div>
+        <p class="note" id="back-total"></p>
+      </section>
 
       <section class="card" id="coming-card" hidden>
         <h2>Returns coming back</h2>
@@ -335,11 +353,41 @@
     var box = $("#error"); box.textContent = msg; box.hidden = false;
   }
 
-  function stat(value, label, tone) {
+  function stat(value, label, tone, sub) {
     var box = el("div", { "class": "stat" + (tone ? " " + tone : "") });
     box.appendChild(el("div", { "class": "k" }, label));
     box.appendChild(el("div", { "class": "v" }, value));
+    if (sub) box.appendChild(el("div", { "class": "s" }, sub));
     return box;
+  }
+
+  // Returns that came back in the period: customer returns, then courier returns, each with its charge.
+  function renderBack(back) {
+    var card = $("#back-card"), box = $("#back");
+    card.hidden = false;
+    box.textContent = "";
+    var items = (back && back.items) || [];
+    if (!items.length) { box.appendChild(el("div", { "class": "empty" }, "No returns came back in this period.")); $("#back-total").textContent = ""; return; }
+    var titles = { customer: "Customer returns", rto: "Courier returns (RTO)", other: "Other returns" };
+    ["customer", "rto", "other"].forEach(function (k) {
+      var list = items.filter(function (i) { return i.kind === k; });
+      if (!list.length) return;
+      box.appendChild(el("div", { "class": "rsec" }, titles[k] + " \u00b7 " + num(list.length)));
+      var ul = el("ul", { "class": "rlist" });
+      list.forEach(function (i) {
+        var li = el("li", { "class": "rrow" });
+        var left = el("div");
+        left.appendChild(el("div", { "class": "rsku" }, i.sku || i.product || "No SKU"));
+        left.appendChild(el("div", { "class": "rmeta" }, [i.firm, i.platform, i.size].filter(Boolean).join(" \u00b7 ")));
+        var right = el("div", { "class": "rright" });
+        right.appendChild(el("div", { "class": "rcharge" }, i.charge == null ? "\u2014" : money(i.charge)));
+        right.appendChild(el("div", { "class": "rwhy" }, k === "rto" ? "Not delivered" : (i.reason || "")));
+        li.appendChild(left); li.appendChild(right); ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    });
+    $("#back-total").textContent = num(items.length) + " returns came back: " + num(back.customer) + " customer, " + num(back.rto) + " courier" +
+      (back.other ? ", " + num(back.other) + " other" : "") + ". Return charges " + money(back.charges) + ".";
   }
 
   // One stacked bar per day of the period: returns expected back that day, by who sent them.
@@ -369,6 +417,7 @@
 
   function render(data) {
     lastData = data;
+    renderBack(data.cameBack);
     renderComing(data.comingBack || []);
     var fromIso = toIso(data.from), toIsoDate = toIso(data.to);
     if (mode === "range") { $("#from").value = fromIso; $("#to").value = toIsoDate; }
@@ -383,7 +432,12 @@
     cards.appendChild(stat(num(t.orders), "Orders"));
     cards.appendChild(stat(num(t.qty), "Qty"));
     cards.appendChild(stat(money(t.value), "Value"));
-    cards.appendChild(stat(num(t.returned), "Returned same day"));
+    var back = data.cameBack || { items: [], customer: 0, rto: 0, charges: 0 };
+    var backTile = stat(num(back.items.length), "Returns", "", num(back.customer) + " customer \u00b7 " + num(back.rto) + " courier \u00b7 " + money(back.charges));
+    backTile.classList.add("link");
+    backTile.setAttribute("role", "button"); backTile.tabIndex = 0;
+    backTile.addEventListener("click", function () { $("#back-card").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    cards.appendChild(backTile);
     cards.appendChild(stat(num(t.cancelled), "Cancelled"));
     cards.appendChild(stat(num(t.unmapped), "Not mapped", t.unmapped > 0 ? "bad" : ""));
 

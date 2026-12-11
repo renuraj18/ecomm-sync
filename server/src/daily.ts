@@ -2,6 +2,7 @@ import { formatSheetDate, normalizeDate } from "./dates.js";
 import { UserError } from "./errors.js";
 import { MASTER_OF_ORDER } from "./sku-master.js";
 import { IN_TRANSIT, IS_RETURN, VALUE } from "./today.js";
+import { CAME_BACK, CAME_BACK_ONLY } from "./reports.js";
 
 /**
  * The daily order page: one day's orders (placed that day, India time) grouped by
@@ -217,7 +218,7 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
   if (last < key) throw new UserError("The end date is before the start date.");
   if (daysBetween(key, last) + 1 > MAX_DAYS) throw new UserError(`Pick at most ${MAX_DAYS} days.`);
 
-  const [{ results: rows }, { results: masters }, { results: coming }] = await Promise.all([
+  const [{ results: rows }, { results: masters }, { results: coming }, { results: back }] = await Promise.all([
     db
       .prepare(
         `SELECT platform, firm, sub_order_id, sku, product, qty, status, order_date, ${VALUE} AS value, ${MASTER_OF_ORDER} AS master,
@@ -239,8 +240,50 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
       )
       .bind(key, last)
       .all<ComingRow>(),
+    // Returns that came back in the period, by the day the site says they reached the seller.
+    db
+      .prepare(
+        `SELECT platform, firm, sku, product, size, return_type,
+           CASE WHEN courier_return_charge IS NULL AND customer_return_charge IS NULL THEN NULL
+             ELSE COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) END AS charge
+         FROM orders WHERE status IS NOT 'Cancelled' AND ${CAME_BACK_ONLY} AND ${keyOf(CAME_BACK)} BETWEEN ? AND ?`,
+      )
+      .bind(key, last)
+      .all<CameBackRow>(),
   ]);
-  return { from, to, ...groupDaily(rows, masters), comingBack: comingBackDays(coming, from, to) };
+  return { from, to, ...groupDaily(rows, masters), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
+}
+
+export interface CameBackRow {
+  platform: string;
+  firm: string;
+  sku: string | null;
+  product: string | null;
+  size: string | null;
+  return_type: string | null;
+  /** Return charge on the line; null when the site gave none. */
+  charge: number | null;
+}
+
+/** Returns that came back: customer returns first, then courier, then the rest; each kind by SKU. */
+export function cameBackList(rows: CameBackRow[]) {
+  const kind = (t: string | null): "customer" | "rto" | "other" => (t?.startsWith("Customer return") ? "customer" : t?.startsWith("Courier return") ? "rto" : "other");
+  const order = { customer: 0, rto: 1, other: 2 } as const;
+  const items = rows
+    .map((r) => {
+      const k = kind(r.return_type);
+      const reason = k === "customer" ? r.return_type!.replace(/^Customer return\s*\(?/, "").replace(/\)$/, "") || null : null;
+      return { kind: k, platform: r.platform, firm: r.firm, sku: r.sku, product: r.product, size: r.size, reason, charge: r.charge };
+    })
+    .sort((a, b) => order[a.kind] - order[b.kind] || (a.sku ?? "").localeCompare(b.sku ?? ""));
+  const count = (k: string) => items.filter((i) => i.kind === k).length;
+  return {
+    items,
+    customer: count("customer"),
+    rto: count("rto"),
+    other: count("other"),
+    charges: Math.round(items.reduce((n, i) => n + (i.charge ?? 0), 0)),
+  };
 }
 
 export interface ComingRow {

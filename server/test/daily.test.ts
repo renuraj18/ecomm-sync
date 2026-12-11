@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comingBackDays, dateKey, groupDaily, type DailyRow } from "../src/daily.js";
+import { cameBackList, comingBackDays, dateKey, groupDaily, type DailyRow } from "../src/daily.js";
 
 const row = (extra: Partial<DailyRow> = {}): DailyRow => ({
   platform: "Meesho", firm: "Shanthi Boutique", sub_order_id: "1", sku: "KOL-WINE-M", product: "Kolam saree",
@@ -121,5 +121,19 @@ describe("returns coming back", () => {
   it("walks across a month end", () => {
     const days = comingBackDays([], "30-Nov-2026", "02-Dec-2026");
     expect(days.map((d) => d.date)).toEqual(["30-Nov-2026", "01-Dec-2026", "02-Dec-2026"]);
+  });
+});
+
+describe("returns that came back", () => {
+  it("lists customer returns first, with reasons and charges", () => {
+    const r = cameBackList([
+      { platform: "Meesho", firm: "F", sku: "B", product: null, size: "M", return_type: "Courier return (RTO)", charge: 0 },
+      { platform: "Meesho", firm: "F", sku: "A", product: null, size: "L", return_type: "Customer return (Have size / fit related issues)", charge: 157 },
+      { platform: "Amazon", firm: "F", sku: "C", product: null, size: null, return_type: "Customer return (CR-UNWANTED_ITEM)", charge: null },
+    ]);
+    expect(r.items.map((i) => [i.sku, i.kind, i.reason, i.charge])).toEqual([
+      ["A", "customer", "Have size / fit related issues", 157], ["C", "customer", "CR-UNWANTED_ITEM", null], ["B", "rto", null, 0],
+    ]);
+    expect([r.customer, r.rto, r.charges]).toEqual([2, 1, 157]);
   });
 });

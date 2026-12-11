@@ -13,12 +13,12 @@ import { dayNumber, VALUE } from "./today.js";
 
 export type Period = "day" | "week" | "month";
 
-const RECEIVED = "(SELECT rc.date FROM order_received rc WHERE rc.firm = orders.firm AND rc.sub_order_id = orders.sub_order_id)";
+export const RECEIVED = "(SELECT rc.date FROM order_received rc WHERE rc.firm = orders.firm AND rc.sub_order_id = orders.sub_order_id)";
 const RAISED = "(SELECT r.date FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id)";
 /** The day a return came back: the site's own date; for an older return without one, the day it was raised. */
-const CAME_BACK = `COALESCE(${RECEIVED}, ${RAISED}, order_date)`;
+export const CAME_BACK = `COALESCE(${RECEIVED}, ${RAISED}, order_date)`;
 /** Returns that reached the seller. One still on its way counts once it arrives. */
-const CAME_BACK_ONLY = `(status = 'Returned' OR ${RECEIVED} IS NOT NULL)`;
+export const CAME_BACK_ONLY = `(status = 'Returned' OR ${RECEIVED} IS NOT NULL)`;
 const SHOWN: Record<Period, number> = { day: 30, week: 12, month: 12 };
 
 /** Orders of one day, firm, platform, master SKU, listing title and SKU. */
