@@ -282,6 +282,19 @@
   .ov2 .tocheck[hidden] { display: none; }
   .ov2 .kpi:hover { border-color: currentColor; }
   .ov2 .box { scroll-margin-top: 12px; }
+  .backnav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .backtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 10px; }
+  .backtiles div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .backtiles small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .backtiles b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .backsec { font-size: 13px; font-weight: 700; color: var(--muted); margin: 12px 0 2px; }
+  .backrow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .backrow:last-child { border-bottom: 0; }
+  .backrow .sku { font-weight: 600; word-break: break-all; }
+  .backrow .meta, .backrow .why { color: var(--muted); font-size: 13px; }
+  .backrow .right { text-align: right; flex: none; max-width: 45%; }
+  .backrow .charge { font-weight: 600; font-variant-numeric: tabular-nums; }
+  @media (max-width: 560px) { .backtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .ov2 .tabbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .ov2 .tabbar h2 { font-size: 22px; }
   .ov2 .tabbar > div:first-child:has(> .hint) { flex: 1 1 300px; }
@@ -533,6 +546,17 @@
       <div class="tabbar"><div><h2>Returns and claims</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="returns-updated"></span></p></div>
         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
       <div class="kpis" id="ret-kpis"></div>
+      <section class="box" id="back-box">
+        <div class="boxhead"><div><h3>Came back</h3><p class="hint">Returns that reached you on this day, by the site's own date. Add these pieces back to stock.</p></div>
+          <div class="backnav">
+            <button class="btn secondary small" type="button" id="back-prev" aria-label="Previous day">&larr;</button>
+            <input type="date" id="back-day" aria-label="Day">
+            <button class="btn secondary small" type="button" id="back-next" aria-label="Next day">&rarr;</button>
+            <button class="btn secondary small" type="button" id="back-today">Today</button>
+          </div></div>
+        <div class="backtiles" id="back-tiles"></div>
+        <div id="back-list"></div>
+      </section>
       <section class="box">
         <div class="boxhead"><div><h3>Returns coming back</h3><p class="hint" id="ret-upcoming-note"></p></div>
           <div class="legend"><span><i class="cust"></i>Customer</span><span><i class="returned"></i>Courier (RTO)</span><span><i class="unknown"></i>Not said</span></div></div>
@@ -1910,7 +1934,41 @@
   }
   async function loadReturnsTab() {
     try { returnsData = await api("GET", "/today/returns"); renderReturns(); stamp("returns"); } catch (e) { toast(e.message, true); }
+    loadCameBack();
   }
+
+  /* Returns tab, "Came back": one day's returns that reached the seller, with their charges. */
+  var backDay = null; // yyyy-mm-dd; null = today
+  function isoToday() { return new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); }
+  function shiftDay(iso, n) { var d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  async function loadCameBack() {
+    var day = backDay || isoToday();
+    $("#back-day").value = day;
+    try { renderCameBack(await api("GET", "/returns/came-back?day=" + encodeURIComponent(day))); } catch (e) { toast(e.message, true); }
+  }
+  function renderCameBack(r) {
+    var tiles = $("#back-tiles"), list = $("#back-list");
+    tiles.replaceChildren.apply(tiles, [["Total", String(r.items.length)], ["Customer", String(r.customer)], ["Courier", String(r.rto)], ["Charges", money(r.charges)]]
+      .map(function (t) { return el("div", null, [el("small", { text: t[0] }), el("b", { text: t[1] })]); }));
+    list.replaceChildren();
+    if (!r.items.length) { list.append(el("p", { class: "hint", text: "No returns came back on " + r.date + "." })); return; }
+    var titles = { customer: "Customer returns", rto: "Courier returns (RTO)", other: "Other returns" };
+    ["customer", "rto", "other"].forEach(function (k) {
+      var items = r.items.filter(function (i) { return i.kind === k; });
+      if (!items.length) return;
+      list.append(el("div", { class: "backsec", text: titles[k] + " \u00b7 " + items.length }));
+      items.forEach(function (i) {
+        list.append(el("div", { class: "backrow" }, [
+          el("div", null, [el("div", { class: "sku", text: i.sku || i.product || "No SKU" }), el("div", { class: "meta", text: [i.firm, i.platform, i.size].filter(Boolean).join(" \u00b7 ") })]),
+          el("div", { class: "right" }, [el("div", { class: "charge", text: i.charge == null ? "\u2014" : money(i.charge) }), el("div", { class: "why", text: k === "rto" ? "Not delivered" : (i.reason || "") })])
+        ]));
+      });
+    });
+  }
+  $("#back-prev").addEventListener("click", function () { backDay = shiftDay(backDay || isoToday(), -1); loadCameBack(); });
+  $("#back-next").addEventListener("click", function () { backDay = shiftDay(backDay || isoToday(), 1); loadCameBack(); });
+  $("#back-today").addEventListener("click", function () { backDay = null; loadCameBack(); });
+  $("#back-day").addEventListener("change", function (ev) { if (ev.target.value) { backDay = ev.target.value; loadCameBack(); } });
   $("#overview-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOverview); refreshBrowsers(); });
   $("#orders-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOrdersTab); });
   $("#returns-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadReturnsTab); });

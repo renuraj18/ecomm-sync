@@ -83,10 +83,17 @@ describe("daily orders", () => {
     expect(groups.map((g) => g.master)).toEqual(["KOL-WINE", null]);
   });
 
+  it("counts pieces that came back, also for a SKU with no orders that day", () => {
+    const back = [{ platform: "Meesho", firm: "F", sku: "X-1", product: "Saree", size: null, qty: 1, master: null, return_type: "Courier return (RTO)", charge: 0 }];
+    const r = groupDaily([], masters, back);
+    expect(r.groups.map((g) => [g.name, g.orders, g.cameBack, g.skus[0]!.cameBack])).toEqual([["Saree", 0, 1, 1]]);
+    expect(r.totals.cameBack).toBe(1);
+  });
+
   it("gives an empty result for a day with no orders", () => {
     expect(groupDaily([], masters)).toEqual({
       groups: [],
-      totals: { orders: 0, cancelled: 0, returned: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
+      totals: { orders: 0, cancelled: 0, returned: 0, cameBack: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
     });
   });
 

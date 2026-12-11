@@ -61,6 +61,8 @@ export interface DailyLine extends Money {
   orders: number;
   cancelled: number;
   returned: number;
+  /** Pieces of this SKU that came back as returns in the period, to add back to stock. */
+  cameBack: number;
 }
 
 export interface DailyGroup extends Money {
@@ -74,6 +76,8 @@ export interface DailyGroup extends Money {
   cancelled: number;
   /** Placed and delivered back on the same day; already left out of orders, qty and value. */
   returned: number;
+  /** Pieces that came back as returns in the period (any order day). */
+  cameBack: number;
   unpriced: number;
   skus: DailyLine[];
 }
@@ -96,12 +100,12 @@ function settle(a: Raw): Money {
 }
 
 /** Groups one day's order lines by master SKU; mapped groups come first, largest first. */
-export function groupDaily(rows: DailyRow[], masters: DailyMaster[]) {
+export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameBackRow[] = []) {
   const byCode = new Map(masters.map((m) => [m.code.toUpperCase(), m]));
   const groups = new Map<string, DailyGroup>();
   const rawOf = new Map<object, Raw>();
 
-  for (const r of rows) {
+  const place = (r: { master?: string | null; sku: string | null; product: string | null; platform: string; firm: string }) => {
     const code = r.master ? r.master.trim().toUpperCase() : null;
     const sku = String(r.sku ?? "").trim() || "(no SKU)";
     const key = code ? `M\n${code}` : `U\n${r.platform}\n${r.firm}\n${sku.toLowerCase()}`;
@@ -114,7 +118,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[]) {
         name: code ? (m?.name || code) : (r.product?.trim() || sku),
         variety: code ? (m?.variety ?? "") : "",
         colour: code ? (m?.colour ?? "") : "",
-        orders: 0, cancelled: 0, returned: 0, unpriced: 0, skus: [],
+        orders: 0, cancelled: 0, returned: 0, cameBack: 0, unpriced: 0, skus: [],
         ...settle(RAW()),
       };
       groups.set(key, g);
@@ -123,10 +127,22 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[]) {
 
     let line = g.skus.find((s) => s.platform === r.platform && s.firm === r.firm && s.sku.toLowerCase() === sku.toLowerCase());
     if (!line) {
-      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, returned: 0, ...settle(RAW()) };
+      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, returned: 0, cameBack: 0, ...settle(RAW()) };
       g.skus.push(line);
       rawOf.set(line, RAW());
     }
+    return { g, line };
+  };
+
+  for (const r of back) {
+    const { g, line } = place(r);
+    const pieces = r.qty ?? 1;
+    g.cameBack += pieces;
+    line.cameBack += pieces;
+  }
+
+  for (const r of rows) {
+    const { g, line } = place(r);
 
     // Raw figures are kept on the group and line until the end, then settled.
     const gRaw = rawOf.get(g)!, lRaw = rawOf.get(line)!;
@@ -169,12 +185,13 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[]) {
       ...settle(gRaw),
       skus: g.skus
         .map((s) => ({ ...s, ...settle(rawOf.get(s)!) }))
-        .sort((a, b) => b.orders - a.orders || a.sku.localeCompare(b.sku)),
+        .sort((a, b) => b.orders - a.orders || b.cameBack - a.cameBack || a.sku.localeCompare(b.sku)),
     };
   });
   list.sort((a, b) =>
     (a.master === null ? 1 : 0) - (b.master === null ? 1 : 0)
     || b.orders - a.orders
+    || b.cameBack - a.cameBack
     || a.name.localeCompare(b.name));
 
   const sum = (f: (g: DailyGroup) => number) => list.reduce((n, g) => n + f(g), 0);
@@ -184,6 +201,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[]) {
       orders: sum((g) => g.orders),
       cancelled: sum((g) => g.cancelled),
       returned: sum((g) => g.returned),
+      cameBack: sum((g) => g.cameBack),
       qty: sum((g) => g.qty),
       value: money(sum((g) => g.value)),
       returnedValue: money(sum((g) => g.returnedValue)),
@@ -240,18 +258,30 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
       )
       .bind(key, last)
       .all<ComingRow>(),
-    // Returns that came back in the period, by the day the site says they reached the seller.
-    db
-      .prepare(
-        `SELECT platform, firm, sku, product, size, return_type,
-           CASE WHEN courier_return_charge IS NULL AND customer_return_charge IS NULL THEN NULL
-             ELSE COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) END AS charge
-         FROM orders WHERE status IS NOT 'Cancelled' AND ${CAME_BACK_ONLY} AND ${keyOf(CAME_BACK)} BETWEEN ? AND ?`,
-      )
-      .bind(key, last)
-      .all<CameBackRow>(),
+    cameBackRows(db, key, last),
   ]);
-  return { from, to, ...groupDaily(rows, masters), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
+  return { from, to, ...groupDaily(rows, masters, back), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
+}
+
+/** Returns that came back between two date keys (yyyymmdd), by the day the site says they reached the seller. */
+export function cameBackRows(db: D1Database, key: string, last: string) {
+  return db
+    .prepare(
+      `SELECT platform, firm, sku, product, size, qty, ${MASTER_OF_ORDER} AS master, return_type,
+         CASE WHEN courier_return_charge IS NULL AND customer_return_charge IS NULL THEN NULL
+           ELSE COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) END AS charge
+       FROM orders WHERE status IS NOT 'Cancelled' AND ${CAME_BACK_ONLY} AND ${keyOf(CAME_BACK)} BETWEEN ? AND ?`,
+    )
+    .bind(key, last)
+    .all<CameBackRow>();
+}
+
+/** The admin Returns tab's "Came back" box: one day's returns (today, India time, when none is given). */
+export async function cameBackDay(db: D1Database, day: string | null, now = Date.now()) {
+  const d = day?.trim() ? normalizeDate(day) : formatSheetDate(now);
+  if (!d) throw new UserError("That is not a date.");
+  const { results } = await cameBackRows(db, dateKey(d), dateKey(d));
+  return { date: d, ...cameBackList(results) };
 }
 
 export interface CameBackRow {
@@ -260,6 +290,8 @@ export interface CameBackRow {
   sku: string | null;
   product: string | null;
   size: string | null;
+  qty?: number | null;
+  master?: string | null;
   return_type: string | null;
   /** Return charge on the line; null when the site gave none. */
   charge: number | null;

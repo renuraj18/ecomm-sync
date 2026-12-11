@@ -96,15 +96,7 @@
   .dcol small { display: block; margin-top: 4px; white-space: nowrap; }
   .stat.link { cursor: pointer; }
   .stat.link:hover { border-color: var(--accent); }
-  .rlist { margin: 0; padding: 0; list-style: none; }
-  .rsec { font-size: 13px; font-weight: 700; color: var(--muted); margin: 14px 0 4px; }
-  .rsec:first-child { margin-top: 0; }
-  .rrow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .rrow:last-child { border-bottom: 0; }
-  .rsku { font-weight: 600; word-break: break-all; }
-  .rmeta, .rwhy { color: var(--muted); font-size: 13px; }
-  .rright { text-align: right; flex: none; max-width: 45%; }
-  .rcharge { font-weight: 600; font-variant-numeric: tabular-nums; }
+  td.back { color: var(--info); font-weight: 700; }
   @media (max-width: 640px) { th.hide-sm, td.hide-sm { display: none; } }
 </style>
 </head>
@@ -173,13 +165,6 @@
 
       <section class="grid" id="cards" hidden></section>
 
-      <section class="card" id="back-card" hidden>
-        <h2>Returns</h2>
-        <p class="hint">Parcels that came back in this period, by the day the site says they reached you. Charge is the return shipping charge the site took.</p>
-        <div id="back"></div>
-        <p class="note" id="back-total"></p>
-      </section>
-
       <section class="card" id="coming-card" hidden>
         <h2>Returns coming back</h2>
         <p class="hint">Returns still on their way back, by the day the site expects them, for each day of the period. Meesho only for now.</p>
@@ -197,12 +182,12 @@
         <table id="table" hidden>
           <thead>
             <tr>
-              <th>Master SKU</th><th>Product</th><th class="num">Orders</th><th class="num hide-sm">Qty</th><th class="num hide-sm">Price per piece</th><th class="num">Value</th><th class="num">Returned same day</th><th class="num">Return charges</th><th class="num">Net money</th><th class="num">Cancelled</th>
+              <th>Master SKU</th><th>Product</th><th class="num">Orders</th><th class="num hide-sm">Qty</th><th class="num hide-sm">Price per piece</th><th class="num">Value</th><th class="num">Came back</th><th class="num">Returned same day</th><th class="num">Return charges</th><th class="num">Net money</th><th class="num">Cancelled</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
-        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Net money is the value less the value of orders returned later and the return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
+        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Came back is the pieces returned to you in the period, whenever they were ordered: add them back to stock. A SKU that only had returns shows 0 orders. Net money is the value less the value of orders returned later and the return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
       </section>
     </main>
   </div>
@@ -361,35 +346,6 @@
     return box;
   }
 
-  // Returns that came back in the period: customer returns, then courier returns, each with its charge.
-  function renderBack(back) {
-    var card = $("#back-card"), box = $("#back");
-    card.hidden = false;
-    box.textContent = "";
-    var items = (back && back.items) || [];
-    if (!items.length) { box.appendChild(el("div", { "class": "empty" }, "No returns came back in this period.")); $("#back-total").textContent = ""; return; }
-    var titles = { customer: "Customer returns", rto: "Courier returns (RTO)", other: "Other returns" };
-    ["customer", "rto", "other"].forEach(function (k) {
-      var list = items.filter(function (i) { return i.kind === k; });
-      if (!list.length) return;
-      box.appendChild(el("div", { "class": "rsec" }, titles[k] + " \u00b7 " + num(list.length)));
-      var ul = el("ul", { "class": "rlist" });
-      list.forEach(function (i) {
-        var li = el("li", { "class": "rrow" });
-        var left = el("div");
-        left.appendChild(el("div", { "class": "rsku" }, i.sku || i.product || "No SKU"));
-        left.appendChild(el("div", { "class": "rmeta" }, [i.firm, i.platform, i.size].filter(Boolean).join(" \u00b7 ")));
-        var right = el("div", { "class": "rright" });
-        right.appendChild(el("div", { "class": "rcharge" }, i.charge == null ? "\u2014" : money(i.charge)));
-        right.appendChild(el("div", { "class": "rwhy" }, k === "rto" ? "Not delivered" : (i.reason || "")));
-        li.appendChild(left); li.appendChild(right); ul.appendChild(li);
-      });
-      box.appendChild(ul);
-    });
-    $("#back-total").textContent = num(items.length) + " returns came back: " + num(back.customer) + " customer, " + num(back.rto) + " courier" +
-      (back.other ? ", " + num(back.other) + " other" : "") + ". Return charges " + money(back.charges) + ".";
-  }
-
   // One stacked bar per day of the period: returns expected back that day, by who sent them.
   function renderComing(days) {
     var card = $("#coming-card"), box = $("#coming");
@@ -417,7 +373,6 @@
 
   function render(data) {
     lastData = data;
-    renderBack(data.cameBack);
     renderComing(data.comingBack || []);
     var fromIso = toIso(data.from), toIsoDate = toIso(data.to);
     if (mode === "range") { $("#from").value = fromIso; $("#to").value = toIsoDate; }
@@ -436,7 +391,7 @@
     var backTile = stat(num(back.items.length), "Returns", "", num(back.customer) + " customer \u00b7 " + num(back.rto) + " courier \u00b7 " + money(back.charges));
     backTile.classList.add("link");
     backTile.setAttribute("role", "button"); backTile.tabIndex = 0;
-    backTile.addEventListener("click", function () { $("#back-card").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    backTile.addEventListener("click", function () { location.href = "/admin#returns"; });
     cards.appendChild(backTile);
     cards.appendChild(stat(num(t.cancelled), "Cancelled"));
     cards.appendChild(stat(num(t.unmapped), "Not mapped", t.unmapped > 0 ? "bad" : ""));
@@ -459,6 +414,7 @@
       tr.appendChild(el("td", { "class": "num hide-sm" }, num(g.qty)));
       tr.appendChild(el("td", { "class": "num hide-sm" }, perPiece(g)));
       tr.appendChild(el("td", { "class": "num" }, money(g.value) + (g.unpriced ? " *" : "")));
+      tr.appendChild(el("td", { "class": "num" + (g.cameBack ? " back" : "") }, num(g.cameBack)));
       tr.appendChild(el("td", { "class": "num" }, num(g.returned)));
       tr.appendChild(el("td", { "class": "num" }, money(g.charges)));
       tr.appendChild(el("td", { "class": "num" }, money(g.money)));
@@ -477,6 +433,7 @@
           sub.appendChild(el("td", { "class": "num hide-sm" }, num(s.qty)));
           sub.appendChild(el("td", { "class": "num hide-sm" }, perPiece(s)));
           sub.appendChild(el("td", { "class": "num" }, money(s.value)));
+          sub.appendChild(el("td", { "class": "num" + (s.cameBack ? " back" : "") }, num(s.cameBack)));
           sub.appendChild(el("td", { "class": "num" }, num(s.returned)));
           sub.appendChild(el("td", { "class": "num" }, money(s.charges)));
           sub.appendChild(el("td", { "class": "num" }, money(s.money)));
@@ -493,6 +450,7 @@
     total.appendChild(el("td", { "class": "num hide-sm" }, num(t.qty)));
     total.appendChild(el("td", { "class": "num hide-sm" }, t.qty ? money(t.value / t.qty) : "—"));
     total.appendChild(el("td", { "class": "num" }, money(t.value) + (t.unpriced ? " *" : "")));
+    total.appendChild(el("td", { "class": "num" }, num(t.cameBack)));
     total.appendChild(el("td", { "class": "num" }, num(t.returned)));
     total.appendChild(el("td", { "class": "num" }, money(t.charges)));
     total.appendChild(el("td", { "class": "num" }, money(t.money)));
@@ -500,7 +458,7 @@
     body.appendChild(total);
     if (t.unpriced) {
       var note = el("tr", { "class": "sub" });
-      note.appendChild(el("td", { "colspan": "10" }, "* " + num(t.unpriced) + " order lines have no price, so the value leaves them out."));
+      note.appendChild(el("td", { "colspan": "11" }, "* " + num(t.unpriced) + " order lines have no price, so the value leaves them out."));
       body.appendChild(note);
     }
   }
