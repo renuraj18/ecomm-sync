@@ -85,7 +85,9 @@ function latestReturns(db: D1Database, where: string) {
          courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, updated_at,
          ${IMAGE_OF_ORDER} AS image,
          (SELECT r.date FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id) AS raised_date,
-         (SELECT r.seen_at FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id) AS raised_at
+         (SELECT r.seen_at FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id) AS raised_at,
+         (SELECT rc.date FROM order_received rc WHERE rc.firm = orders.firm AND rc.sub_order_id = orders.sub_order_id) AS received_date,
+         (SELECT e.date FROM order_expected e WHERE e.firm = orders.firm AND e.sub_order_id = orders.sub_order_id) AS expected_date
        FROM orders WHERE ${where} ORDER BY updated_at DESC, sub_order_id DESC LIMIT 100`,
     )
     .all<Record<string, string | number | null>>();
