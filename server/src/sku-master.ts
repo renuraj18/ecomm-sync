@@ -197,7 +197,10 @@ const UPSERT_MASTER = `INSERT INTO sku_master (code, product_id, colour, type, c
 const sameProduct = (a: { name: string; variety: string }, b: { name: string; variety: string }) =>
   norm(a.name) === norm(b.name) && norm(a.variety) === norm(b.variety);
 
-/** Adds a master SKU, or replaces the one with that code. */
+/**
+ * Adds a master SKU, or replaces the one with that code. With oldCode it
+ * renames that master SKU: its seller SKUs and the combos using it follow.
+ */
 export async function saveMaster(db: D1Database, input: Record<string, unknown>) {
   const code = text(input.code).toUpperCase();
   const name = text(input.product);
@@ -205,17 +208,257 @@ export async function saveMaster(db: D1Database, input: Record<string, unknown>)
   const variety = text(input.variety);
   const components = parseComponents(text(input.components));
   const { products, masters } = await readMaster(db);
-  const unknown = components.find((c) => c.code === code || !masters.some((m) => m.code.toUpperCase() === c.code));
+  const old = text(input.oldCode).toUpperCase();
+  const renaming = Boolean(old) && old !== code;
+  if (old && !masters.some((m) => m.code.toUpperCase() === old)) throw new UserError(`Master SKU ${old} no longer exists.`);
+  if (renaming && masters.some((m) => m.code.toUpperCase() === code)) throw new UserError(`Master SKU ${code} already exists.`);
+  const known = (c: string) => masters.some((m) => m.code.toUpperCase() === c && m.code.toUpperCase() !== old);
+  const unknown = components.find((c) => c.code === code || c.code === old || !known(c.code));
   if (unknown) throw new UserError(`Combo part ${unknown.code} is not another master SKU.`);
   const held = products.find((p) => sameProduct(p, { name, variety }));
   // Only a product created here takes this; an existing one keeps its cost.
   const productCost = cost(input.productCost);
   const id = held?.id ?? products.reduce((a, p) => Math.max(a, p.id), 0) + 1;
-  await db.batch([
+  const statements = [
     ...(held ? [] : [db.prepare("INSERT INTO sku_product (id, name, variety, cost) VALUES (?, ?, ?, ?)").bind(id, name, variety, productCost)]),
+    ...(renaming ? [db.prepare("DELETE FROM sku_master WHERE code = ?").bind(old)] : []),
     db.prepare(UPSERT_MASTER).bind(code, id, text(input.colour), components.length ? "combo" : "single", JSON.stringify(components), cost(input.cost)),
-  ]);
-  return { code };
+  ];
+  if (renaming) {
+    statements.push(db.prepare("UPDATE sku_map SET master_code = ? WHERE master_code = ?").bind(code, old));
+    for (const m of masters) {
+      if (!m.components.some((c) => c.code.toUpperCase() === old)) continue;
+      const parts = m.components.map((c) => (c.code.toUpperCase() === old ? { ...c, code } : c));
+      statements.push(db.prepare("UPDATE sku_master SET components = ? WHERE code = ?").bind(JSON.stringify(parts), m.code));
+    }
+  }
+  await db.batch(statements);
+  return { code, renamed: renaming ? old : null };
+}
+
+/* Spreadsheet import: master SKUs, or seller SKU links, checked before saving. */
+
+export interface CsvChange {
+  field: string;
+  from: string;
+  to: string;
+}
+export interface CsvRow {
+  /** Line in the file, counting the heading as 1. */
+  line: number;
+  key: string;
+  status: "new" | "changed" | "same" | "error";
+  changes: CsvChange[];
+  message?: string;
+}
+export type CsvKind = "masters" | "links";
+
+const head = (h: string) => h.toLowerCase().replace(/[^a-z]/g, "");
+// Heading → field; several spellings each, including the older mapping sheet's.
+const MASTER_COLS: Record<string, string> = {
+  mastersku: "code", code: "code", product: "product", productname: "product", variety: "variety", category: "category",
+  colour: "colour", color: "colour", comboparts: "components", components: "components", owncost: "cost", cost: "cost",
+  productcost: "productCost",
+};
+const LINK_COLS: Record<string, string> = {
+  platform: "platform", firm: "firm", sellersku: "sku", sku: "sku", mastersku: "master", sellingprice: "price",
+};
+
+/** Which file this is, from its headings: seller SKU links name a platform; master SKUs a product. */
+export function csvKind(heading: string[]): CsvKind | null {
+  const h = heading.map(head);
+  if (h.includes("platform") && (h.includes("sellersku") || h.includes("sku"))) return "links";
+  if (h.includes("mastersku") && (h.includes("product") || h.includes("productname"))) return "masters";
+  return null;
+}
+
+function columns(heading: string[], names: Record<string, string>) {
+  const at: Record<string, number> = {};
+  heading.forEach((h, i) => {
+    const f = names[head(h)];
+    if (f && at[f] === undefined) at[f] = i;
+  });
+  return (row: string[], f: string) => (at[f] === undefined ? "" : text(row[at[f]!]).replace(/^'(?=[=+\-@])/, ""));
+}
+
+const shown = (v: unknown) => (v === null || v === undefined || v === "" ? "blank" : String(v));
+const money = (v: number | null) => (v === null ? "none" : `₹${v}`);
+
+interface MasterPlan {
+  rows: CsvRow[];
+  /** What to save, in order: new products first. */
+  products: { id: number; name: string; variety: string; category: string; cost: number | null; isNew: boolean }[];
+  masters: { code: string; productId: number; colour: string; type: string; components: Component[]; cost: number | null }[];
+}
+
+/** Works out what a master SKU sheet changes. Blank cells keep what is saved; nothing is removed. */
+export function planMasters(table: string[][], products: Product[], masters: Master[]): MasterPlan {
+  const get = columns(table[0] ?? [], MASTER_COLS);
+  const plan: MasterPlan = { rows: [], products: [], masters: [] };
+  const prods = products.map((p) => ({ ...p, isNew: false, touched: false }));
+  let nextId = products.reduce((a, p) => Math.max(a, p.id), 0);
+  const seen = new Set<string>();
+  const fileCodes = new Set(table.slice(1).map((r) => get(r, "code").toUpperCase()).filter(Boolean));
+  table.slice(1).forEach((r, i) => {
+    const line = i + 2;
+    if (r.every((v) => !text(v))) return;
+    const code = get(r, "code").toUpperCase();
+    const row: CsvRow = { line, key: code, status: "same", changes: [] };
+    plan.rows.push(row);
+    const fail = (message: string) => { row.status = "error"; row.message = message; };
+    if (!code) return fail("No master SKU code.");
+    if (seen.has(code)) return fail(`${code} is in the file twice; only the first row is used.`);
+    seen.add(code);
+    const held = masters.find((m) => m.code.toUpperCase() === code);
+    const heldProduct = held ? prods.find((p) => p.id === held.productId) : undefined;
+    const name = get(r, "product") || heldProduct?.name || "";
+    if (!name) return fail("A new master SKU needs a product name.");
+    const variety = get(r, "variety") || (heldProduct && sameProduct(heldProduct, { name, variety: heldProduct.variety }) ? heldProduct.variety : "");
+    let ownCost: number | null, productCost: number | null;
+    try {
+      ownCost = get(r, "cost") ? cost(get(r, "cost")) : held?.cost ?? null;
+      productCost = get(r, "productCost") ? cost(get(r, "productCost")) : null;
+    } catch {
+      return fail(`A cost must be a number, 0 or more ("${get(r, "cost") || get(r, "productCost")}").`);
+    }
+    const partsText = get(r, "components");
+    const parts = partsText ? parseComponents(partsText) : held?.components ?? [];
+    const badPart = parts.find((c) => c.code === code || !(fileCodes.has(c.code) || masters.some((m) => m.code.toUpperCase() === c.code)));
+    if (badPart) return fail(`Combo part ${badPart.code} is not another master SKU.`);
+    let product = prods.find((p) => sameProduct(p, { name, variety }));
+    if (!product) {
+      product = { id: ++nextId, name, variety, category: "", cost: null, isNew: true, touched: true };
+      prods.push(product);
+      row.changes.push({ field: "Product", from: heldProduct ? productLabel(heldProduct) : "", to: `${productLabel(product)} (new product)` });
+    } else if (heldProduct && product.id !== heldProduct.id) {
+      row.changes.push({ field: "Product", from: productLabel(heldProduct), to: productLabel(product) });
+    }
+    const category = get(r, "category");
+    if (category && category !== product.category) {
+      if (!product.isNew) row.changes.push({ field: "Category", from: shown(product.category), to: category });
+      product.category = category;
+      product.touched = true;
+    }
+    if (productCost !== null && productCost !== product.cost) {
+      if (!product.isNew) row.changes.push({ field: "Product cost", from: money(product.cost), to: money(productCost) });
+      product.cost = productCost;
+      product.touched = true;
+    }
+    const colour = get(r, "colour") || held?.colour || "";
+    if (held) {
+      if (colour !== held.colour) row.changes.push({ field: "Colour", from: shown(held.colour), to: shown(colour) });
+      const was = partsLabel(held.components), now = partsLabel(parts);
+      if (was !== now) row.changes.push({ field: "Combo parts", from: shown(was), to: shown(now) });
+      if (ownCost !== held.cost) row.changes.push({ field: "Own cost", from: money(held.cost), to: money(ownCost) });
+    }
+    if (!held) {
+      row.status = "new";
+      row.changes = [{ field: "New", from: "", to: [productLabel(product), colour, parts.length ? `combo of ${partsLabel(parts)}` : "", ownCost === null ? "" : `₹${ownCost}`].filter(Boolean).join(" · ") }];
+    } else if (row.changes.length) row.status = "changed";
+    if (row.status !== "same") {
+      plan.masters.push({ code, productId: product.id, colour, type: parts.length ? "combo" : "single", components: parts, cost: ownCost });
+    }
+  });
+  plan.products = prods.filter((p) => p.touched).map(({ touched, ...p }) => p);
+  return plan;
+}
+const productLabel = (p: { name: string; variety: string }) => [p.name, p.variety].filter(Boolean).join(" · ");
+const partsLabel = (parts: Component[]) => parts.map((c) => (c.qty > 1 ? `${c.qty}x ` : "") + c.code).join(" + ");
+
+export interface LinkTarget {
+  platform: string;
+  firm: string;
+  sku: string;
+  master: string | null;
+  price: number | null;
+}
+interface LinkPlan {
+  rows: CsvRow[];
+  links: { platform: string; firm: string; sku: string; master: string }[];
+  prices: { platform: string; firm: string; sku: string; price: number }[];
+}
+
+/** Works out what a seller SKU sheet changes: links to master SKUs, and typed selling prices. */
+export function planLinks(table: string[][], skus: LinkTarget[], masters: Master[], firms: string[]): LinkPlan {
+  const get = columns(table[0] ?? [], LINK_COLS);
+  const plan: LinkPlan = { rows: [], links: [], prices: [] };
+  const seen = new Set<string>();
+  table.slice(1).forEach((r, i) => {
+    if (r.every((v) => !text(v))) return;
+    const sku = get(r, "sku");
+    const row: CsvRow = { line: i + 2, key: sku, status: "same", changes: [] };
+    plan.rows.push(row);
+    const fail = (message: string) => { row.status = "error"; row.message = message; };
+    const platform = SITES.find((x) => norm(x.platform) === norm(get(r, "platform")))?.platform;
+    const firm = firms.find((f) => norm(f) === norm(get(r, "firm")));
+    if (!sku) return fail("No seller SKU.");
+    if (!platform) return fail(`Unknown platform "${get(r, "platform")}".`);
+    if (!firm) return fail(`Unknown firm "${get(r, "firm")}".`);
+    const k = `${platform}\n${firm}\n${sku.toLowerCase()}`;
+    if (seen.has(k)) return fail("This seller SKU is in the file twice; only the first row is used.");
+    seen.add(k);
+    row.key = `${sku} · ${platform} · ${firm}`;
+    const held = skus.find((s) => s.platform === platform && s.firm === firm && s.sku.toLowerCase() === sku.toLowerCase());
+    const masterText = get(r, "master");
+    let master: string | null = null;
+    if (masterText) {
+      master = masters.find((m) => m.code.toUpperCase() === masterText.toUpperCase())?.code ?? null;
+      if (!master) return fail(`There is no master SKU ${masterText.toUpperCase()}. Add it first, or import the master SKU sheet.`);
+    }
+    const priceText = get(r, "price").replace(/[₹,\s]/g, "");
+    let price: number | null = null;
+    if (priceText) {
+      price = Number(priceText);
+      if (!(Number.isFinite(price) && price > 0)) return fail(`Selling price "${get(r, "price")}" is not a number above 0.`);
+    }
+    const name = held?.sku ?? sku;
+    if (master && master.toUpperCase() !== (held?.master ?? "").toUpperCase()) {
+      row.changes.push({ field: "Master SKU", from: held?.master ?? "not linked", to: master });
+      plan.links.push({ platform, firm, sku: name, master });
+    }
+    if (price !== null && price !== (held?.price ?? null)) {
+      row.changes.push({ field: "Selling price", from: held?.price == null ? "none" : `₹${held.price}`, to: `₹${price}` });
+      plan.prices.push({ platform, firm, sku: name, price });
+    }
+    if (row.changes.length) row.status = held?.master || !master ? "changed" : "new";
+  });
+  return plan;
+}
+
+const SET_PRICE = `INSERT INTO sku_price (platform, firm, sku, price) VALUES (?, ?, ?, ?)
+  ON CONFLICT (platform, firm, sku) DO UPDATE SET price = excluded.price`;
+
+/** Checks a sheet (apply false) or saves it (apply true). Rows that can't be read are always skipped. */
+export async function importSheet(db: D1Database, input: { rows?: unknown; apply?: unknown }) {
+  const table = Array.isArray(input.rows) ? (input.rows as unknown[]).map((r) => (Array.isArray(r) ? r.map(text) : [])) : [];
+  if (table.length < 2) throw new UserError("The file has no rows under its headings.");
+  if (table.length > 5001) throw new UserError("Import up to 5,000 rows at a time.");
+  const kind = csvKind(table[0]!);
+  if (!kind) throw new UserError("Use a file from Export: it needs a Master SKU and Product column, or Platform, Firm and Seller SKU columns.");
+  const statements: D1PreparedStatement[] = [];
+  let rows: CsvRow[];
+  if (kind === "masters") {
+    const { products, masters } = await readMaster(db);
+    const plan = planMasters(table, products, masters);
+    rows = plan.rows;
+    for (const p of plan.products) {
+      statements.push(db.prepare(`INSERT INTO sku_product (id, name, category, variety, cost) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name, category = excluded.category, variety = excluded.variety, cost = excluded.cost`)
+        .bind(p.id, p.name, p.category, p.variety, p.cost));
+    }
+    for (const m of plan.masters) {
+      statements.push(db.prepare(UPSERT_MASTER).bind(m.code, m.productId, m.colour, m.type, JSON.stringify(m.components), m.cost));
+    }
+  } else {
+    const [overview, firms] = await Promise.all([skuOverview(db), listFirms(db)]);
+    const plan = planLinks(table, overview.skus, overview.masters, firms.map((f) => f.name));
+    rows = plan.rows;
+    for (const l of plan.links) statements.push(db.prepare(SET_MAP).bind(l.platform, l.firm, l.sku, l.master));
+    for (const p of plan.prices) statements.push(db.prepare(SET_PRICE).bind(p.platform, p.firm, p.sku, p.price));
+  }
+  const saved = input.apply === true && statements.length > 0;
+  for (let i = 0; saved && i < statements.length; i += 200) await db.batch(statements.slice(i, i + 200));
+  return { kind, rows, saved };
 }
 
 /** Adds a product (no id), or changes the one with that id. */

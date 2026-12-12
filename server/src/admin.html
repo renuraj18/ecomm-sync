@@ -409,6 +409,82 @@
   #sku-new::backdrop { background: rgba(0, 0, 0, .5); }
   #sku-new form, #sku-new-fields:not([hidden]) { display: grid; gap: 10px; }
   #sku-new h2 { margin: 0; font-size: 16px; }
+  /* Master SKUs. */
+  .msku-head { justify-content: space-between; align-items: flex-end; }
+  .linkbtn { font: inherit; font-weight: 600; font-size: 13px; background: none; border: 0; padding: 6px 0; color: var(--accent); cursor: pointer; text-align: left; }
+  .linkbtn:disabled { color: var(--muted); cursor: default; }
+  .msku-unlinked { background: var(--warn-bg); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .msku-unlinked strong, .msku-unlinked .linkbtn { color: var(--warn); }
+  .msku-sugs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .msku-sug { flex: 1 1 280px; background: var(--panel); border-radius: 8px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .msku-sug > div { min-width: 0; overflow-wrap: anywhere; }
+  .msku-filters { align-items: end; }
+  .msku-filters > label { flex: 0 1 180px; }
+  .msku-filters > .msku-search { flex: 1 1 260px; max-width: 380px; }
+  .msku-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); min-height: 36px; cursor: pointer; white-space: nowrap; }
+  .chip[aria-pressed="true"] { background: var(--fg); color: var(--panel); border-color: var(--fg); }
+  #msku-table tbody tr { cursor: pointer; }
+  #msku-table tbody tr:hover, #msku-table tbody tr:focus-visible { background: var(--code); outline: none; }
+  #msku-table .mcode { font-weight: 700; overflow-wrap: anywhere; }
+  #msku-table .sub, .msku-sug .sub { font-size: 12px; color: var(--muted); }
+  .msku-sug .name { font-size: 13px; font-weight: 600; }
+  #msku-table .counts { font-size: 12.5px; color: var(--muted); }
+  #msku-table td.mskuphone { display: none; }
+  .profit { color: var(--ok); font-weight: 600; }
+  .profit.neg { color: var(--bad); }
+  dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(480px, 100vw); background: var(--panel); color: var(--fg); box-shadow: -8px 0 30px rgba(0, 0, 0, .18); }
+  dialog.sheet::backdrop, dialog.box-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+  dialog.sheet form { display: flex; flex-direction: column; height: 100%; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px 6px; }
+  .sheet-head h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 6px 18px 18px; }
+  .sheet-foot { display: flex; justify-content: space-between; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .iconclose { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; }
+  .msku-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .msku-grid [hidden] { display: none; }
+  .msku-list { border: 1px solid var(--line); border-radius: 8px; }
+  .msku-list:empty { display: none; }
+  .msku-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .msku-item:last-child { border-bottom: 0; }
+  .msku-item > div { min-width: 0; overflow-wrap: anywhere; }
+  .msku-item .name { font-size: 13px; font-weight: 600; }
+  .msku-item .sub { font-size: 12px; color: var(--muted); }
+  .msku-item .btn, .msku-item .linkbtn { flex: none; min-height: 40px; }
+  .unlink { color: var(--bad); }
+  dialog.box-dialog { border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: var(--panel); color: var(--fg); width: min(94vw, 540px); }
+  dialog.box-dialog.wide { width: min(96vw, 820px); }
+  dialog.box-dialog form, #msku-import-pick:not([hidden]), #msku-import-check:not([hidden]) { display: grid; gap: 12px; }
+  dialog.box-dialog h2 { margin: 0; font-size: 18px; }
+  dialog.box-dialog fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+  dialog.box-dialog legend { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; font-weight: 400; }
+  .opt:has(input:checked) { border-color: var(--accent); background: var(--ok-bg); }
+  .opt > span { display: grid; gap: 2px; min-width: 0; }
+  .opt .hint { margin: 0; }
+  .opt code { font-size: 11.5px; color: var(--muted); background: none; padding: 0; overflow-wrap: anywhere; }
+  .opt input, label.inline input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  label.inline { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+  .msku-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .msku-tiles div { border-radius: 10px; padding: 10px 12px; font-size: 12px; font-weight: 600; }
+  .msku-tiles b { display: block; font-size: 22px; }
+  .msku-note { background: var(--code); border-radius: 8px; padding: 8px 10px; margin: 0; }
+  @media (max-width: 760px) {
+    dialog.sheet { margin: auto 0 0; width: 100vw; max-width: 100vw; height: 92dvh; border-radius: 18px 18px 0 0; }
+    #msku-table thead { display: none; }
+    #msku-table, #msku-table tbody { display: block; }
+    #msku-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    #msku-table td { border: 0; padding: 0; text-align: left; }
+    #msku-table td { grid-column: 1; }
+    #msku-table td.mskudesk { display: none; }
+    #msku-table td.mskuphone { display: block; font-size: 12.5px; color: var(--muted); }
+    #msku-table td.mskuright { grid-column: 2; grid-row: 1; text-align: right; }
+    .msku-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .msku-sug:nth-child(n+2) { display: none; }
+    .msku-filters > label { flex: 1 1 140px; }
+    .msku-head .row { width: 100%; }
+    .msku-head .row .btn { flex: 1 1 auto; }
+  }
   #photo { border: 0; padding: 12px; border-radius: 14px; background: var(--panel); color: var(--fg); max-width: min(92vw, 640px); cursor: zoom-out; }
   #photo::backdrop { background: rgba(0, 0, 0, .7); }
   #photo img { display: block; max-width: 100%; max-height: 76vh; margin: 0 auto; border-radius: 8px; }
@@ -692,20 +768,47 @@
     </div>
 
     <div data-panel="skus" hidden>
-      <div class="row" style="justify-content:space-between;margin-bottom:12px">
-        <div class="row" role="tablist" aria-label="SKU views">
-          <button class="btn small" type="button" role="tab" data-skuview="list" aria-selected="true">Seller site SKUs</button>
-          <button class="btn secondary small" type="button" role="tab" data-skuview="products" aria-selected="false">Master products</button>
+      <div class="row msku-head">
+        <div style="flex:1 1 260px">
+          <h2 style="margin:0;font-size:20px">Master SKUs</h2>
+          <p class="hint" style="margin:2px 0 0" id="sku-summary"></p>
         </div>
-        <span class="hint" style="margin:0" id="sku-summary"></span>
+        <div class="row" style="align-items:center">
+          <button class="btn secondary" id="msku-export-open" type="button">Export</button>
+          <button class="btn secondary" id="msku-import-open" type="button">Import</button>
+          <button class="btn" id="msku-new" type="button">+ New master SKU</button>
+        </div>
+      </div>
+      <div class="row" role="tablist" aria-label="SKU views" style="margin:14px 0 12px">
+        <button class="btn small" type="button" role="tab" data-skuview="masters" aria-selected="true">Master SKUs</button>
+        <button class="btn secondary small" type="button" role="tab" data-skuview="list" aria-selected="false">Seller SKUs <span class="pill warn" id="sku-unmapped"></span></button>
       </div>
 
-      <div data-skupanel="list">
+      <div data-skupanel="masters">
+        <section class="msku-unlinked" id="msku-unlinked" hidden>
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <strong id="msku-unlinked-title"></strong>
+            <button class="linkbtn" id="msku-unlinked-all" type="button">Link them one by one →</button>
+          </div>
+          <div class="msku-sugs" id="msku-sugs"></div>
+        </section>
+        <div class="row msku-filters">
+          <label class="msku-search">Search <input id="msku-search" type="search" placeholder="Master SKU, product or seller SKU"></label>
+          <div class="msku-chips" id="msku-chips" role="group" aria-label="Show"></div>
+          <label>Platform <select id="msku-platform"></select></label>
+          <label>Firm <select id="msku-firm"></select></label>
+        </div>
+        <section class="card" style="padding:0;margin-top:12px">
+          <div class="scroll"><table id="msku-table"><thead><tr><th>Master SKU</th><th class="num">Cost</th><th class="num">Sells at</th><th class="num">Profit / pc</th><th>Seller SKUs</th><th class="num">Orders</th></tr></thead><tbody></tbody></table></div>
+          <p class="hint" style="margin:0;padding:10px 12px" id="msku-more"></p>
+        </section>
+      </div>
+
+      <div data-skupanel="list" hidden>
         <section class="card">
-          <h2>Seller site SKUs <span class="pill warn" id="sku-unmapped"></span></h2>
           <p class="hint">Every SKU seen on orders, busiest first. The selling price is per piece, from the latest priced order (or Meesho's inventory page); type over it to set your own, or clear it to go back. Price − cost does not take off marketplace charges, packaging or ads.</p>
           <div class="row">
-            <label>Show <select id="sku-show"><option value="unmapped">Unmapped</option><option value="mapped">Mapped</option><option value="all">All</option></select></label>
+            <label>Show <select id="sku-show"><option value="unmapped">Not linked</option><option value="mapped">Linked</option><option value="all">All</option></select></label>
             <label>Platform <select id="sku-platform"></select></label>
             <label>Firm <select id="sku-firm"></select></label>
             <label>Selling price <select id="sku-range"></select></label>
@@ -716,46 +819,106 @@
           <div class="row" id="sku-bulkbar" style="margin-top:10px" hidden>
             <strong id="sku-picked"></strong>
             <input id="sku-bulk" list="sku-codes" placeholder="Master SKU" aria-label="Master SKU for the ticked SKUs">
-            <button class="btn small" id="sku-bulk-go" type="button">Map ticked</button>
+            <button class="btn small" id="sku-bulk-go" type="button">Link ticked</button>
             <button class="btn secondary small" id="sku-bulk-new" type="button">New master SKU…</button>
-            <button class="btn secondary small" id="sku-bulk-unmap" type="button">Unmap</button>
+            <button class="btn secondary small" id="sku-bulk-unmap" type="button">Unlink</button>
           </div>
           <datalist id="sku-codes"></datalist>
           <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
           <p class="hint" id="sku-more"></p>
         </section>
-        <section class="card" style="margin-top:16px">
-          <h2>Mapping sheet and import</h2>
-          <p class="hint">Export the list as CSV, fill the Master SKU column in Excel, then import it. Only rows with a master SKU that already exists are mapped; blank rows are left as they are.</p>
-          <div class="row">
-            <button class="btn secondary" id="sku-export" type="button">Export mapping CSV</button>
-            <label>Import mapping CSV <input id="sku-csv" type="file" accept=".csv,text/csv"></label>
-          </div>
-          <p class="hint" style="margin-top:14px">Or load the SKU master saved from meesho-pnl (open its /api/master address and save the page). Importing again updates what the file holds, including costs, and removes nothing.</p>
-          <form id="sku-import" class="row">
-            <label>Master file <input id="sku-file" type="file" accept=".json,application/json" required></label>
-            <button class="btn secondary" type="submit">Import</button>
-          </form>
-        </section>
       </div>
 
-      <div data-skupanel="products" hidden>
-        <section class="card">
-          <h2>Add a master product</h2>
-          <p class="hint">The product's cost applies to all its colours. Give a master SKU its own cost only when it differs. Changes save when you leave a box.</p>
-          <form id="sku-product-form" class="row">
-            <label>Product name <input name="name" required placeholder="Kolam Saree"></label>
-            <label>Category <input name="category"></label>
-            <label>Variety <input name="variety" placeholder="cotton / tissue"></label>
-            <label>Cost (₹) <input name="cost" type="number" min="0" step="0.01"></label>
-            <button class="btn" type="submit">Add product</button>
-          </form>
-          <div class="row" style="margin-top:12px">
-            <label>Search <input id="sku-psearch" type="search" placeholder="Product, master or site SKU"></label>
+      <dialog id="msku-edit" class="sheet" aria-labelledby="msku-edit-title">
+        <form id="msku-edit-form" method="dialog">
+          <div class="sheet-head">
+            <h2 id="msku-edit-title"></h2>
+            <button class="iconclose" type="button" id="msku-edit-close" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           </div>
-        </section>
-        <div id="sku-products"></div>
-      </div>
+          <div class="sheet-body">
+            <div class="msku-grid">
+              <label>Master SKU code <input name="code" required autocomplete="off"></label>
+              <label>Product <select name="productId" id="msku-edit-product"></select></label>
+              <label class="msku-newprod">New product name <input name="newProduct"></label>
+              <label class="msku-newprod">Variety <input name="newVariety"></label>
+              <label>Colour <input name="colour" placeholder="e.g. Wine"></label>
+              <label>Type <select name="type"><option value="single">Single</option><option value="combo">Combo</option></select></label>
+              <label class="msku-combo" style="grid-column:1 / -1">Combo parts <input name="components" placeholder="KOL-WINE + 2x VS-WINE"></label>
+              <label>Own cost (₹) <input name="cost" type="number" min="0" step="0.01" placeholder="same as product"></label>
+              <label>Product cost (₹) <input name="productCost" type="number" min="0" step="0.01" placeholder="not set"></label>
+            </div>
+            <p class="hint" id="msku-edit-note" style="margin:8px 0 0"></p>
+            <div class="row" style="justify-content:space-between;align-items:center;margin-top:16px">
+              <strong id="msku-links-title"></strong>
+              <button class="btn secondary small" type="button" id="msku-link-open">+ Link SKUs</button>
+            </div>
+            <div id="msku-linker" hidden style="margin-top:8px">
+              <input type="search" id="msku-link-search" placeholder="Find a seller SKU that is not linked" aria-label="Find a seller SKU to link" style="width:100%">
+              <div class="msku-list" id="msku-link-results" style="margin-top:6px"></div>
+            </div>
+            <div class="msku-chips" id="msku-link-platforms" style="margin-top:8px"></div>
+            <input type="search" id="msku-links-search" placeholder="Find in these" aria-label="Find a linked seller SKU" style="width:100%;margin-top:8px">
+            <div class="msku-list" id="msku-links" style="margin-top:8px"></div>
+            <button class="linkbtn" type="button" id="msku-links-more" hidden></button>
+          </div>
+          <div class="sheet-foot">
+            <button class="btn danger" type="button" id="msku-delete">Delete</button>
+            <div class="row">
+              <button class="btn secondary" type="button" id="msku-edit-cancel">Cancel</button>
+              <button class="btn" type="submit" id="msku-save">Save</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="msku-export" class="box-dialog" aria-labelledby="msku-export-title">
+        <form id="msku-export-form" method="dialog">
+          <h2 id="msku-export-title">Export</h2>
+          <p class="hint" style="margin:-4px 0 0">Opens in Excel. Edit it there, then bring it back with Import.</p>
+          <label class="opt"><input type="radio" name="what" value="masters" checked><span><b>Master SKUs and their costs</b><span class="hint" id="msku-export-mcount"></span><code>Master SKU, Product, Variety, Category, Colour, Combo parts, Own cost, Product cost</code></span></label>
+          <label class="opt"><input type="radio" name="what" value="links"><span><b>Seller SKU links</b><span class="hint" id="msku-export-lcount"></span><code>Platform, Firm, Seller SKU, Master SKU, Selling price</code></span></label>
+          <label class="opt"><input type="radio" name="what" value="both"><span><b>Both</b><span class="hint">Two CSV files, one of each</span></span></label>
+          <fieldset>
+            <legend>Which rows</legend>
+            <label class="inline"><input type="radio" name="rows" value="all" checked> Everything</label>
+            <label class="inline"><input type="radio" name="rows" value="shown"> Only what the page shows now (search and filters)</label>
+            <label class="inline"><input type="radio" name="rows" value="unlinked"> Only seller SKUs that are not linked</label>
+          </fieldset>
+          <div class="row" style="justify-content:flex-end">
+            <button class="btn secondary" type="button" id="msku-export-cancel">Cancel</button>
+            <button class="btn" type="submit">Download CSV</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="msku-import" class="box-dialog wide" aria-labelledby="msku-import-title">
+        <div id="msku-import-pick">
+          <h2 id="msku-import-title">Import</h2>
+          <p class="hint">Pick a CSV saved from Export (master SKUs or seller SKU links). You'll see what changes before anything is saved.</p>
+          <label>CSV file <input type="file" id="msku-import-file" accept=".csv,text/csv"></label>
+          <p class="hint" style="margin-top:14px">Or load the SKU master saved from meesho-pnl (open its /api/master address and save the page). It updates what the file holds, including costs, and removes nothing.</p>
+          <form id="sku-import" class="row">
+            <label>meesho-pnl file <input id="sku-file" type="file" accept=".json,application/json" required></label>
+            <button class="btn secondary" type="submit">Import</button>
+          </form>
+          <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn secondary" type="button" data-close>Close</button></div>
+        </div>
+        <div id="msku-import-check" hidden>
+          <h2>Import: check before saving</h2>
+          <p class="hint" id="msku-import-about"></p>
+          <div class="msku-tiles" id="msku-import-tiles"></div>
+          <div class="scroll" style="margin-top:12px;max-height:46vh;overflow:auto"><table id="msku-import-table"><thead><tr><th>Row</th><th id="msku-import-keyhead">Master SKU</th><th>What</th><th>Change</th></tr></thead><tbody></tbody></table></div>
+          <label class="inline" style="margin-top:8px"><input type="checkbox" id="msku-import-same"> <span id="msku-import-same-text"></span></label>
+          <p class="hint msku-note">Import only adds and changes. Anything missing from the file is kept, and a blank cell keeps what is saved. To delete, unlink or rename, use the page.</p>
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <button class="linkbtn" type="button" id="msku-import-bad"></button>
+            <div class="row">
+              <button class="btn secondary" type="button" data-close>Cancel</button>
+              <button class="btn" type="button" id="msku-import-save"></button>
+            </div>
+          </div>
+        </div>
+      </dialog>
 
       <dialog id="sku-new">
         <form id="sku-new-form">
@@ -2848,7 +3011,7 @@
   }
   function mapTo(items, code) {
     return skuSave("PUT", "/skus/map", { items: items.map(function (s) { return { platform: s.platform, firm: s.firm, sku: s.sku }; }), code: code },
-      code ? "Mapped " + items.length + " SKU(s) to " + code.toUpperCase() + "." : "Mapping removed.")
+      code ? "Linked " + plural(items.length, "seller SKU", "seller SKUs") + " to " + code.toUpperCase() + "." : "Unlinked.")
       .then(function () { items.forEach(function (s) { skuPicked.delete(skuKey(s)); }); renderBulk(); });
   }
   function priceBox(s) {
@@ -2873,17 +3036,19 @@
     }));
     var mapped = skuData.skus.filter(function (s) { return s.master; }).length;
     var noCost = skuData.masters.filter(function (m) { return m.effectiveCost == null; }).length;
-    $("#sku-summary").textContent = mapped + " of " + skuData.skus.length + " SKUs mapped · " + skuData.products.length + " products · " +
-      skuData.masters.length + " master SKUs" + (noCost ? " · " + noCost + " without cost" : "");
-    $("#sku-unmapped").textContent = (skuData.skus.length - mapped) + " unmapped";
-    [["#sku-platform", "platform", "All platforms"], ["#sku-firm", "firm", "All firms"]].forEach(function (f) {
+    $("#sku-summary").textContent = plural(skuData.masters.length, "master SKU", "master SKUs") + " · " + plural(mapped, "seller SKU", "seller SKUs") + " linked · " +
+      (skuData.skus.length - mapped) + " not linked" + (noCost ? " · " + noCost + " without cost" : "");
+    $("#sku-unmapped").textContent = (skuData.skus.length - mapped) + " not linked";
+    $("#sku-unmapped").hidden = mapped === skuData.skus.length;
+    [["#sku-platform", "platform", "All platforms"], ["#sku-firm", "firm", "All firms"], ["#msku-platform", "platform", "All platforms"], ["#msku-firm", "firm", "All firms"]].forEach(function (f) {
       var select = $(f[0]), was = select.value;
       var values = Array.from(new Set(skuData.skus.map(function (s) { return s[f[1]]; }))).sort();
       select.replaceChildren.apply(select, [el("option", { value: "", text: f[2] })].concat(values.map(function (v) { return el("option", { value: v, text: v }); })));
       select.value = values.indexOf(was) >= 0 ? was : "";
     });
     renderSkuList();
-    renderProducts();
+    renderMasters();
+    refreshEdit();
   }
 
   function skuMatches() {
@@ -2934,82 +3099,336 @@
   }
   function pickedSkus() { return skuData.skus.filter(function (s) { return skuPicked.has(skuKey(s)); }); }
 
-  /* Master products: products, their master SKUs, and the site SKUs mapped to each. */
-  function field(value, what, attrs, save) {
-    var input = el("input", Object.assign({ "aria-label": what }, attrs));
-    input.value = value == null ? "" : value;
-    input.addEventListener("change", function () { act(input, function () { return save(input.value.trim()); }); });
-    return input;
+  /* Master SKUs: the list, the edit panel, export and import. */
+  var mskuFilter = "all", mskuShownList = [], mskuEditing = null, mskuLinkPlatform = "", mskuLinksAll = false, mskuImport = null;
+  function linkedTo(code) {
+    var k = String(code || "").toUpperCase();
+    return skuData.skus.filter(function (s) { return s.master && s.master.toUpperCase() === k; });
   }
-  function saveProductWith(p, change) { return skuSave("POST", "/skus/product", Object.assign({}, p, change), "Saved."); }
-  function saveMasterWith(m, change) {
-    var p = m.product || {};
-    return skuSave("POST", "/skus/master", Object.assign({ code: m.code, product: p.name, variety: p.variety, colour: m.colour, cost: m.cost, components: partsText(m) }, change), "Saved " + m.code + ".");
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  /** Orders, the selling price (weighted by orders) and seller SKUs per platform, within the platform and firm picked. */
+  function masterStats(m) {
+    var skus = linkedTo(m.code), platform = $("#msku-platform").value, firm = $("#msku-firm").value;
+    var scoped = skus.filter(function (s) { return (!platform || s.platform === platform) && (!firm || s.firm === firm); });
+    var orders = 0, sum = 0, weight = 0, plain = [], counts = {};
+    scoped.forEach(function (s) {
+      orders += s.orders; counts[s.platform] = (counts[s.platform] || 0) + 1;
+      if (s.price != null) { plain.push(s.price); if (s.orders) { sum += s.price * s.orders; weight += s.orders; } }
+    });
+    var price = weight ? sum / weight : plain.length ? plain.reduce(function (a, b) { return a + b; }, 0) / plain.length : null;
+    return { skus: skus, scoped: scoped, orders: orders, price: price == null ? null : Math.round(price), counts: counts };
   }
-  function mappedRows(m) {
-    var mapped = skuData.skus.filter(function (s) { return s.master && s.master.toUpperCase() === m.code.toUpperCase(); });
-    if (!mapped.length) return el("span", { class: "hint", text: "No site SKUs mapped yet." });
-    var body = mapped.map(function (s) {
-      return el("tr", null, [
-        two(s.firm, s.platform), el("td", null, [el("code", { text: s.sku })]), el("td", { class: "num", text: String(s.orders) }),
-        el("td", { class: "num" }, [priceBox(s)]), marginCell(s.price, m.effectiveCost),
-        el("td", null, [el("button", { class: "btn secondary small", type: "button", text: "Unmap", onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })])
+  var MSKU_FILTERS = [
+    ["all", "All", function () { return true; }],
+    ["nocost", "No cost", function (r) { return r.m.effectiveCost == null; }],
+    ["combo", "Combos", function (r) { return r.m.type === "combo"; }],
+    ["none", "No seller SKUs", function (r) { return !r.st.skus.length; }]
+  ];
+  function renderMasters() {
+    var query = $("#msku-search").value.trim().toLowerCase(), scoped = $("#msku-platform").value || $("#msku-firm").value;
+    var rows = skuData.masters.map(function (m) { return { m: m, st: masterStats(m) }; });
+    var test = MSKU_FILTERS.find(function (f) { return f[0] === mskuFilter; })[2];
+    $("#msku-chips").replaceChildren.apply($("#msku-chips"), MSKU_FILTERS.map(function (f) {
+      return el("button", { class: "chip", type: "button", "aria-pressed": String(f[0] === mskuFilter), text: f[1] + " " + rows.filter(f[2]).length,
+        onclick: function () { mskuFilter = f[0]; renderMasters(); } });
+    }));
+    var list = rows.filter(test).filter(function (r) {
+      if (scoped && mskuFilter !== "none" && !r.st.scoped.length) return false;
+      if (!query) return true;
+      var p = r.m.product || {};
+      return [r.m.code, p.name, p.variety, p.category, r.m.colour].concat(r.st.skus.map(function (s) { return s.sku; })).join(" ").toLowerCase().indexOf(query) >= 0;
+    }).sort(function (a, b) { return b.st.orders - a.st.orders || a.m.code.localeCompare(b.m.code); });
+    mskuShownList = list.map(function (r) { return r.m; });
+    var tb = $("#msku-table tbody"); tb.replaceChildren();
+    list.forEach(function (r) {
+      var m = r.m, st = r.st, cost = m.effectiveCost, profit = cost == null || st.price == null ? null : st.price - cost;
+      var counts = Object.keys(st.counts).sort().map(function (k) { return k + " " + st.counts[k]; }).join(" · ");
+      var open = function () { openMaster(m.code); };
+      tb.append(el("tr", { tabindex: "0", "aria-label": "Edit " + m.code, onclick: open, onkeydown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } } }, [
+        el("td", null, [el("div", { class: "mcode" }, [m.code, m.type === "combo" ? " " : null, m.type === "combo" ? pill("Combo", "info") : null]),
+          el("div", { class: "sub", text: [productName(m.product), m.colour].filter(Boolean).join(" · ") })]),
+        el("td", { class: "num mskudesk" }, [cost == null ? pill("No cost", "warn") : document.createTextNode(rupees(cost))]),
+        el("td", { class: "num mskudesk", text: rupees(st.price) }),
+        el("td", { class: "num mskuright" }, [profit == null ? (cost == null && window.innerWidth <= 760 ? pill("No cost", "warn") : document.createTextNode("—")) : el("span", { class: "profit" + (profit < 0 ? " neg" : ""), text: rupees(profit) + (window.innerWidth <= 760 ? " / pc" : "") })]),
+        el("td", { class: "counts" }, [st.skus.length ? document.createTextNode(counts || "None on this platform or firm") : pill("None linked", "bad")]),
+        el("td", { class: "num mskudesk", text: String(st.orders) }),
+        el("td", { class: "mskuphone", text: [cost == null ? null : "Cost " + rupees(cost), st.price == null ? null : "sells at " + rupees(st.price), plural(st.orders, "order", "orders")].filter(Boolean).join(" · ") })
+      ]));
+    });
+    if (!list.length) tb.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: skuData.masters.length ? "Nothing matches." : "No master SKUs yet. Add one, or use Import." })]));
+    $("#msku-more").textContent = list.length ? list.length + " of " + skuData.masters.length + " shown. " + (window.innerWidth <= 760 ? "Tap" : "Click") + " one to edit it." : "";
+
+    var unlinked = skuData.skus.filter(function (s) { return !s.master; });
+    $("#msku-unlinked").hidden = !unlinked.length;
+    $("#msku-unlinked-title").textContent = plural(unlinked.length, "seller SKU is", "seller SKUs are") + " not linked to a master SKU yet";
+    $("#msku-sugs").replaceChildren.apply($("#msku-sugs"), unlinked.filter(function (s) { return s.suggestion; }).slice(0, 3).map(function (s) {
+      return el("div", { class: "msku-sug" }, [
+        el("div", null, [el("div", { class: "name", text: s.sku }), el("div", { class: "sub", text: [s.platform, s.firm, plural(s.orders, "order", "orders")].join(" · ") })]),
+        el("button", { class: "btn secondary small", type: "button", text: "Link to " + s.suggestion + "?", onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } })
       ]);
-    });
-    return el("details", null, [el("summary", { text: mapped.length + " site SKU(s) mapped" }),
-      el("div", { class: "scroll" }, [el("table", null, [el("thead", null, [el("tr", null, ["Firm", "SKU", "Orders", "Selling price", "Price − cost", ""].map(function (h) { return el("th", { text: h }); }))]), el("tbody", null, body)])])]);
+    }));
   }
-  function productCard(p, masters) {
-    var rows = [];
-    masters.forEach(function (m) {
-      rows.push(el("tr", null, [
-        el("td", null, [el("code", { text: m.code })]),
-        el("td", null, [field(m.colour, "Colour of " + m.code, { style: "width:110px" }, function (v) { return saveMasterWith(m, { colour: v }); })]),
-        el("td", null, [field(partsText(m), "Combo parts of " + m.code, {}, function (v) { return saveMasterWith(m, { components: v }); })]),
-        el("td", { class: "num" }, [field(m.cost, "Own cost of " + m.code, { type: "number", min: "0", step: "0.01", placeholder: "same", style: "width:90px" }, function (v) { return saveMasterWith(m, { cost: v }); })]),
-        el("td", { class: "num" }, [m.effectiveCost == null ? pill("No cost", "warn") : document.createTextNode(rupees(m.effectiveCost))]),
-        el("td", null, [el("button", { class: "btn danger small", type: "button", text: "Delete", onclick: function (ev) {
-          if (confirm("Delete master SKU " + m.code + "? Its site SKUs become unmapped.")) act(ev.target, function () { return skuSave("DELETE", "/skus/master", { code: m.code }, "Deleted " + m.code + "."); });
-        } })])
-      ]), el("tr", null, [el("td", { colspan: "6" }, [mappedRows(m)])]));
-    });
-    var empty = !skuData.masters.some(function (m) { return m.productId === p.id; });
-    return el("section", { class: "card", style: "margin-top:16px" }, [
-      el("div", { class: "row" }, [
-        el("label", null, ["Product", field(p.name, "Product name", {}, function (v) { return saveProductWith(p, { name: v }); })]),
-        el("label", null, ["Category", field(p.category, "Category of " + p.name, {}, function (v) { return saveProductWith(p, { category: v }); })]),
-        el("label", null, ["Variety", field(p.variety, "Variety of " + p.name, {}, function (v) { return saveProductWith(p, { variety: v }); })]),
-        el("label", null, ["Cost (₹)", field(p.cost, "Cost of " + p.name, { type: "number", min: "0", step: "0.01", placeholder: "not set" }, function (v) { return saveProductWith(p, { cost: v }); })]),
-        el("button", { class: "btn secondary small", type: "button", text: "+ Master SKU", onclick: function () { openNewMaster([], p); } }),
-        empty ? el("button", { class: "btn danger small", type: "button", text: "Delete product", onclick: function (ev) { act(ev.target, function () { return skuSave("DELETE", "/skus/product", { id: p.id }, "Deleted."); }); } }) : null
-      ]),
-      rows.length ? el("div", { class: "scroll", style: "margin-top:12px" }, [el("table", null, [
-        el("thead", null, [el("tr", null, ["Master SKU", "Colour", "Combo parts", "Own cost", "Cost used", ""].map(function (h) { return el("th", { text: h }); }))]),
-        el("tbody", null, rows)])]) : null
-    ]);
+  function showSkuView(view) {
+    $all("[data-skuview]").forEach(function (x) { var on = x.dataset.skuview === view; x.setAttribute("aria-selected", String(on)); x.className = "btn small" + (on ? "" : " secondary"); });
+    $all("[data-skupanel]").forEach(function (x) { x.hidden = x.dataset.skupanel !== view; });
   }
-  function renderProducts() {
-    var query = $("#sku-psearch").value.trim().toLowerCase(), box = $("#sku-products");
-    // Lists left open stay open across a save.
-    var open = new Set($all("#sku-products details[open]").map(function (d) { return d.dataset.code; }));
-    var cards = [];
-    skuData.products.forEach(function (p) {
-      var whole = !query || [p.name, p.variety, p.category].join(" ").toLowerCase().indexOf(query) >= 0;
-      var masters = skuData.masters.filter(function (m) {
-        if (m.productId !== p.id) return false;
-        if (whole) return true;
-        var skus = skuData.skus.filter(function (s) { return s.master === m.code; }).map(function (s) { return s.sku; });
-        return [m.code, m.colour].concat(skus).join(" ").toLowerCase().indexOf(query) >= 0;
+  $("#msku-unlinked-all").addEventListener("click", function () { $("#sku-show").value = "unmapped"; showSkuView("list"); renderSkuList(); });
+  $("#msku-search").addEventListener("input", function () { if (skuData) renderMasters(); });
+  ["#msku-platform", "#msku-firm"].forEach(function (id) { $(id).addEventListener("change", function () { if (skuData) renderMasters(); }); });
+  $("#msku-new").addEventListener("click", function () { if (skuData) openNewMaster([]); });
+
+  /* Edit panel. */
+  function openMaster(code) {
+    var m = findMaster(code);
+    if (!m) return;
+    mskuEditing = m.code; mskuLinkPlatform = ""; mskuLinksAll = false;
+    var f = $("#msku-edit-form").elements, select = $("#msku-edit-product");
+    $("#msku-edit-title").textContent = "Edit " + m.code;
+    select.replaceChildren.apply(select, skuData.products.map(function (p) { return el("option", { value: String(p.id), text: productName(p) }); })
+      .concat([el("option", { value: "new", text: "+ New product…" })]));
+    f.code.value = m.code; select.value = String(m.productId);
+    f.newProduct.value = ""; f.newVariety.value = "";
+    f.colour.value = m.colour; f.type.value = m.type; f.components.value = partsText(m);
+    f.cost.value = m.cost == null ? "" : m.cost;
+    f.productCost.value = m.product && m.product.cost != null ? m.product.cost : "";
+    f.productCost.dataset.for = String(m.productId);
+    $("#msku-linker").hidden = true; $("#msku-link-search").value = ""; $("#msku-links-search").value = "";
+    syncEditForm(); renderLinks();
+    if (!$("#msku-edit").open) $("#msku-edit").showModal();
+  }
+  function editedProduct() {
+    var v = $("#msku-edit-product").value;
+    return skuData.products.find(function (p) { return String(p.id) === v; });
+  }
+  function syncEditForm() {
+    var f = $("#msku-edit-form").elements, isNew = f.productId.value === "new", p = editedProduct();
+    $all(".msku-newprod").forEach(function (x) { x.hidden = !isNew; });
+    $all(".msku-combo").forEach(function (x) { x.hidden = f.type.value !== "combo"; });
+    // Picking another product shows its cost.
+    if (f.productCost.dataset.for !== f.productId.value) { f.productCost.value = p && p.cost != null ? p.cost : ""; f.productCost.dataset.for = f.productId.value; }
+    var n = linkedTo(mskuEditing).length, note = [];
+    var code = f.code.value.trim().toUpperCase();
+    if (code && code !== mskuEditing && n) note.push("Renaming moves its " + plural(n, "seller SKU", "seller SKUs") + " to " + code + ".");
+    if (p) {
+      var others = skuData.masters.filter(function (x) { return x.productId === p.id && x.code !== mskuEditing; }).length;
+      if (others) note.push("Product cost is shared with " + p.name + "'s other " + plural(others, "master SKU", "master SKUs") + ".");
+    }
+    $("#msku-edit-note").textContent = note.join(" ");
+  }
+  function skuLine(s, extra) {
+    return el("div", null, [el("div", { class: "name", text: s.sku }),
+      el("div", { class: "sub", text: [s.platform, s.firm, s.price == null ? null : rupees(s.price), plural(s.orders, "order", "orders"), extra].filter(Boolean).join(" · ") })]);
+  }
+  function renderLinks() {
+    var all = linkedTo(mskuEditing), query = $("#msku-links-search").value.trim().toLowerCase(), counts = {};
+    all.forEach(function (s) { counts[s.platform] = (counts[s.platform] || 0) + 1; });
+    var platforms = Object.keys(counts).sort();
+    if (mskuLinkPlatform && !counts[mskuLinkPlatform]) mskuLinkPlatform = "";
+    $("#msku-links-title").textContent = "Seller SKUs (" + all.length + ")";
+    var chips = platforms.length > 1 ? [["", "All " + all.length]].concat(platforms.map(function (k) { return [k, k + " " + counts[k]]; })) : [];
+    $("#msku-link-platforms").replaceChildren.apply($("#msku-link-platforms"), chips.map(function (c) {
+      return el("button", { class: "chip", type: "button", "aria-pressed": String(mskuLinkPlatform === c[0]), text: c[1], onclick: function () { mskuLinkPlatform = c[0]; mskuLinksAll = false; renderLinks(); } });
+    }));
+    $("#msku-links-search").hidden = all.length < 8;
+    var list = all.filter(function (s) {
+      return (!mskuLinkPlatform || s.platform === mskuLinkPlatform) && (!query || [s.sku, s.firm, s.product].join(" ").toLowerCase().indexOf(query) >= 0);
+    });
+    var shown = mskuLinksAll ? list : list.slice(0, 20), box = $("#msku-links");
+    box.replaceChildren.apply(box, shown.map(function (s) {
+      return el("div", { class: "msku-item" }, [skuLine(s),
+        el("button", { class: "linkbtn unlink", type: "button", text: "Unlink", "aria-label": "Unlink " + s.sku, onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })]);
+    }));
+    if (!all.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: "No seller SKUs linked yet. Use + Link SKUs." }));
+    else if (!list.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: "Nothing matches." }));
+    $("#msku-links-more").hidden = shown.length >= list.length;
+    $("#msku-links-more").textContent = "Show all " + list.length;
+  }
+  function renderLinker() {
+    if ($("#msku-linker").hidden) return;
+    var query = $("#msku-link-search").value.trim().toLowerCase(), code = mskuEditing.toUpperCase();
+    var list = skuData.skus.filter(function (s) {
+      if (s.master && s.master.toUpperCase() === code) return false;
+      // Typing also finds SKUs linked elsewhere, to move them here.
+      return query ? [s.sku, s.product, s.firm, s.platform].join(" ").toLowerCase().indexOf(query) >= 0 : !s.master;
+    }).sort(function (a, b) { return (b.suggestion === mskuEditing) - (a.suggestion === mskuEditing) || b.orders - a.orders; }).slice(0, 12);
+    var box = $("#msku-link-results");
+    box.replaceChildren.apply(box, list.map(function (s) {
+      return el("div", { class: "msku-item" }, [skuLine(s, s.master ? "now on " + s.master : s.suggestion === mskuEditing ? "suggested" : null),
+        el("button", { class: "btn secondary small", type: "button", text: s.master ? "Move here" : "Link", onclick: function (ev) { act(ev.target, function () { return mapTo([s], mskuEditing); }); } })]);
+    }));
+    if (!list.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: query ? "No seller SKU matches." : "Every seller SKU is linked. Type to find one linked elsewhere." }));
+  }
+  /** After a save the lists are read again; an open panel shows the new links and keeps what is typed. */
+  function refreshEdit() {
+    if (!$("#msku-edit").open) return;
+    if (!findMaster(mskuEditing)) { $("#msku-edit").close(); return; }
+    renderLinks(); renderLinker();
+  }
+  $("#msku-edit-form").addEventListener("input", function (ev) { if (["code", "productId", "type"].indexOf(ev.target.name) >= 0) syncEditForm(); });
+  $("#msku-edit-form").addEventListener("change", function (ev) { if (["productId", "type"].indexOf(ev.target.name) >= 0) syncEditForm(); });
+  $("#msku-links-search").addEventListener("input", function () { mskuLinksAll = false; renderLinks(); });
+  $("#msku-links-more").addEventListener("click", function () { mskuLinksAll = true; renderLinks(); });
+  $("#msku-link-open").addEventListener("click", function () { var box = $("#msku-linker"); box.hidden = !box.hidden; renderLinker(); if (!box.hidden) $("#msku-link-search").focus(); });
+  $("#msku-link-search").addEventListener("input", renderLinker);
+  ["#msku-edit-close", "#msku-edit-cancel"].forEach(function (id) { $(id).addEventListener("click", function () { $("#msku-edit").close(); }); });
+  $all("dialog.sheet, dialog.box-dialog").forEach(function (d) {
+    d.addEventListener("click", function (ev) { if (ev.target === d) d.close(); });
+    $all("[data-close]", d).forEach(function (b) { b.addEventListener("click", function () { d.close(); }); });
+  });
+  $("#msku-edit-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var f = ev.target.elements, m = findMaster(mskuEditing);
+    act($("#msku-save"), async function () {
+      if (!m) throw new Error("This master SKU no longer exists.");
+      var isNew = f.productId.value === "new", p = editedProduct(), code = f.code.value.trim().toUpperCase();
+      if (!code) throw new Error("Enter a master SKU code.");
+      if (isNew && !f.newProduct.value.trim()) throw new Error("Enter the new product's name.");
+      if (f.type.value === "combo" && !f.components.value.trim()) throw new Error("Enter the combo parts, or set Type to Single.");
+      await api("POST", "/skus/master", {
+        oldCode: m.code, code: code, product: isNew ? f.newProduct.value.trim() : p.name, variety: isNew ? f.newVariety.value.trim() : p.variety,
+        colour: f.colour.value.trim(), components: f.type.value === "combo" ? f.components.value : "", cost: f.cost.value, productCost: isNew ? f.productCost.value : ""
       });
-      if (whole || masters.length) {
-        var card = productCard(p, masters);
-        $all("details", card).forEach(function (d, i) { d.dataset.code = d.closest("tr").previousElementSibling.querySelector("code").textContent; d.open = open.has(d.dataset.code); });
-        cards.push(card);
+      if (!isNew && p && String(p.cost == null ? "" : p.cost) !== f.productCost.value.trim()) {
+        await api("POST", "/skus/product", { id: p.id, name: p.name, category: p.category, variety: p.variety, cost: f.productCost.value.trim() });
       }
+      $("#msku-edit").close();
+      toast("Saved " + code + ".");
+      await loadSkus();
     });
-    box.replaceChildren.apply(box, cards);
-    if (!cards.length) box.append(el("section", { class: "card hint", style: "margin-top:16px", text: query ? "Nothing matches." : "No products yet. Add one above, or import from meesho-pnl." }));
+  });
+  $("#msku-delete").addEventListener("click", function (ev) {
+    var n = linkedTo(mskuEditing).length;
+    if (!confirm("Delete master SKU " + mskuEditing + "?" + (n ? " Its " + plural(n, "seller SKU becomes", "seller SKUs become") + " not linked." : ""))) return;
+    var code = mskuEditing;
+    act(ev.target, async function () { await api("DELETE", "/skus/master", { code: code }); $("#msku-edit").close(); toast("Deleted " + code + "."); await loadSkus(); });
+  });
+
+  /* Export. */
+  function csvCell(v) { v = v == null ? "" : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function downloadCsv(name, rows) {
+    var csv = "﻿" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+    var a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
+  function masterSheet(masters) {
+    return [["Master SKU", "Product", "Variety", "Category", "Colour", "Combo parts", "Own cost", "Product cost", "Cost used", "Seller SKUs", "Orders"]].concat(masters.map(function (m) {
+      var p = m.product || {}, linked = linkedTo(m.code);
+      return [m.code, p.name, p.variety, p.category, m.colour, partsText(m), m.cost, p.cost, m.effectiveCost, linked.length, linked.reduce(function (a, s) { return a + s.orders; }, 0)];
+    }));
+  }
+  function linkSheet(skus) {
+    return [["Platform", "Firm", "Seller SKU", "Master SKU", "Selling price", "Orders", "Product title", "Cost"]].concat(skus.map(function (s) {
+      var m = s.master ? findMaster(s.master) : null;
+      return [s.platform, s.firm, s.sku, s.master, s.price, s.orders, s.product, m ? m.effectiveCost : null];
+    }));
+  }
+  function exportChoice() {
+    var f = $("#msku-export-form").elements, unlinked = f.rows.value === "unlinked" ? f.rows : null;
+    var onlyMasters = f.what.value === "masters";
+    $all("#msku-export-form input[name=rows][value=unlinked]").forEach(function (x) { x.disabled = onlyMasters; if (onlyMasters && x.checked) f.rows.value = "all"; });
+  }
+  $("#msku-export-open").addEventListener("click", function () {
+    if (!skuData) return;
+    $("#msku-export-mcount").textContent = "One row per master SKU (" + skuData.masters.length + " rows)";
+    $("#msku-export-lcount").textContent = "One row per seller SKU (" + skuData.skus.length + " rows). Fill the Master SKU column to link many at once.";
+    exportChoice();
+    $("#msku-export").showModal();
+  });
+  $("#msku-export-form").addEventListener("change", exportChoice);
+  $("#msku-export-cancel").addEventListener("click", function () { $("#msku-export").close(); });
+  $("#msku-export-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var f = ev.target.elements, what = f.what.value, rows = f.rows.value, day = new Date().toISOString().slice(0, 10);
+    var sellerView = !$("[data-skupanel=list]").hidden;
+    var masters = rows === "shown" && !sellerView ? mskuShownList : skuData.masters;
+    var skus = rows === "unlinked" ? skuData.skus.filter(function (s) { return !s.master; })
+      : rows === "shown" ? (sellerView ? skuMatches() : [].concat.apply([], mskuShownList.map(function (m) { return linkedTo(m.code); })))
+      : skuData.skus;
+    if (what !== "links") downloadCsv("master-skus-" + day + ".csv", masterSheet(masters));
+    if (what !== "masters") setTimeout(function () { downloadCsv("seller-sku-links-" + day + ".csv", linkSheet(skus)); }, what === "both" ? 400 : 0);
+    $("#msku-export").close();
+  });
+
+  /* Import: read the file, show what changes, save on request. */
+  function readCsv(text) {
+    var rows = [], row = [], value = "", quoted = false;
+    text = text.replace(/^﻿/, "");
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (quoted) { if (c !== '"') value += c; else if (text[i + 1] === '"') { value += c; i++; } else quoted = false; }
+      else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(value); value = ""; }
+      else if (c === "\n") { row.push(value); rows.push(row); row = []; value = ""; }
+      else if (c !== "\r") value += c;
+    }
+    if (value || row.length) { row.push(value); rows.push(row); }
+    return rows;
+  }
+  $("#msku-import-open").addEventListener("click", function () {
+    mskuImport = null;
+    $("#msku-import-file").value = ""; $("#sku-import").reset();
+    $("#msku-import-pick").hidden = false; $("#msku-import-check").hidden = true;
+    $("#msku-import").showModal();
+  });
+  $("#msku-import-file").addEventListener("change", function (ev) {
+    var input = ev.target, file = input.files[0];
+    if (!file) return;
+    act(input, async function () {
+      var rows = readCsv(await file.text());
+      var r = await api("POST", "/skus/sheet", { rows: rows, apply: false });
+      mskuImport = { name: file.name, rows: rows, result: r };
+      $("#msku-import-same").checked = false;
+      $("#msku-import-pick").hidden = true; $("#msku-import-check").hidden = false;
+      renderImportCheck();
+    });
+  });
+  var IMPORT_LOOK = { "new": ["New", "ok"], changed: ["Changed", "info"], same: ["No change", "muted"], error: ["Skipped", "bad"] };
+  function renderImportCheck() {
+    var r = mskuImport.result, by = { "new": [], changed: [], same: [], error: [] };
+    r.rows.forEach(function (x) { by[x.status].push(x); });
+    var masters = r.kind === "masters";
+    $("#msku-import-about").textContent = mskuImport.name + " · read as " + (masters ? "Master SKUs and their costs" : "Seller SKU links") + " · " + plural(r.rows.length, "row", "rows") + ". Nothing is saved until you press Save.";
+    $("#msku-import-keyhead").textContent = masters ? "Master SKU" : "Seller SKU";
+    var tiles = [["new", masters ? "New master SKUs" : "Newly linked"], ["changed", "Changed"], ["same", "No change"], ["error", "Can't be read"]];
+    $("#msku-import-tiles").replaceChildren.apply($("#msku-import-tiles"), tiles.map(function (t) {
+      var look = IMPORT_LOOK[t[0]][1];
+      return el("div", { style: "background:var(--" + (look === "muted" ? "code" : look + "-bg") + ");color:var(--" + (look === "muted" ? "muted" : look) + ")" }, [el("b", { text: String(by[t[0]].length) }), t[1]]);
+    }));
+    var showSame = $("#msku-import-same").checked, tb = $("#msku-import-table tbody");
+    tb.replaceChildren();
+    r.rows.filter(function (x) { return showSame || x.status !== "same"; }).forEach(function (x) {
+      var change = x.status === "error" ? [el("span", { style: "color:var(--bad)", text: x.message })]
+        : x.status === "same" ? ["—"]
+        : [].concat.apply([], x.changes.map(function (c, i) {
+          var sep = i ? " · " : null;
+          return c.field === "New" ? [sep, c.to] : [sep, c.field + " ", el("s", { style: "color:var(--muted)", text: c.from }), " → ", el("b", { text: c.to })];
+        }));
+      tb.append(el("tr", null, [el("td", { text: String(x.line) }), el("td", null, [el("b", { text: x.key || "—" })]),
+        el("td", null, [pill(IMPORT_LOOK[x.status][0], IMPORT_LOOK[x.status][1])]), el("td", null, change)]));
+    });
+    if (!tb.children.length) tb.append(el("tr", null, [el("td", { colspan: "4", class: "hint", text: "Every row matches what is saved." })]));
+    $("#msku-import-same-text").textContent = "Show the " + plural(by.same.length, "row", "rows") + " with no change";
+    var count = by["new"].length + by.changed.length, save = $("#msku-import-save");
+    save.textContent = count ? "Save " + plural(count, "change", "changes") : "Nothing to save";
+    save.disabled = !count;
+    $("#msku-import-bad").hidden = !by.error.length;
+    $("#msku-import-bad").textContent = "Download the " + plural(by.error.length, "skipped row", "skipped rows");
+  }
+  $("#msku-import-same").addEventListener("change", function () { if (mskuImport) renderImportCheck(); });
+  $("#msku-import-bad").addEventListener("click", function () {
+    var bad = mskuImport.result.rows.filter(function (x) { return x.status === "error"; });
+    downloadCsv("skipped-rows.csv", [mskuImport.rows[0].concat(["Problem"])].concat(bad.map(function (x) { return (mskuImport.rows[x.line - 1] || []).concat([x.message]); })));
+  });
+  $("#msku-import-save").addEventListener("click", function (ev) {
+    act(ev.target, async function () {
+      var r = await api("POST", "/skus/sheet", { rows: mskuImport.rows, apply: true });
+      var done = r.rows.filter(function (x) { return x.status === "new" || x.status === "changed"; }).length;
+      var skipped = r.rows.filter(function (x) { return x.status === "error"; }).length;
+      $("#msku-import").close();
+      toast("Saved " + plural(done, "change", "changes") + " from " + mskuImport.name + "." + (skipped ? " Skipped " + plural(skipped, "row", "rows") + "." : ""), skipped > 0);
+      await loadSkus();
+    });
+  });
 
   /* New master SKU. */
   function slug(v) { return v.toUpperCase().replace(/[^A-Z0-9]+/g, ""); }
@@ -3048,18 +3467,13 @@
       if (findMaster(data.code.trim())) throw new Error("Master SKU " + data.code.toUpperCase() + " already exists.");
       var r = await api("POST", "/skus/master", data);
       $("#sku-new").close();
-      if (skus.length) await mapTo(skus, r.code); else { toast("Created " + r.code + "."); await loadSkus(); }
+      if (skus.length) await mapTo(skus, r.code); else { toast("Created " + r.code + ". Link its seller SKUs here."); await loadSkus(); openMaster(r.code); }
     } catch (e) {
       if ($("#sku-new").open) $("#sku-new-note").textContent = e.message; else toast(e.message, true);
     } finally { button.disabled = false; }
   });
 
-  $all("[data-skuview]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      $all("[data-skuview]").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); x.className = "btn small" + (x === b ? "" : " secondary"); });
-      $all("[data-skupanel]").forEach(function (x) { x.hidden = x.dataset.skupanel !== b.dataset.skuview; });
-    });
-  });
+  $all("[data-skuview]").forEach(function (b) { b.addEventListener("click", function () { showSkuView(b.dataset.skuview); }); });
   $("#sku-range").replaceChildren.apply($("#sku-range"), SKU_RANGES.map(function (r) { return el("option", { value: r[0], text: r[1] }); }));
   $("#sku-range").addEventListener("change", function () {
     var value = this.value, range = SKU_RANGES.find(function (r) { return r[0] === value; });
@@ -3071,7 +3485,6 @@
   });
   ["#sku-show", "#sku-platform", "#sku-firm"].forEach(function (id) { $(id).addEventListener("change", function () { if (skuData) renderSkuList(); }); });
   $("#sku-search").addEventListener("input", function () { if (skuData) renderSkuList(); });
-  $("#sku-psearch").addEventListener("input", function () { if (skuData) renderProducts(); });
   $("#sku-all").addEventListener("change", function () {
     skuPicked.clear();
     if (this.checked) skuShown.forEach(function (s) { skuPicked.add(skuKey(s)); });
@@ -3086,77 +3499,13 @@
   });
   $("#sku-bulk-new").addEventListener("click", function () { openNewMaster(pickedSkus()); });
   $("#sku-bulk-unmap").addEventListener("click", function (ev) { act(ev.target, function () { return mapTo(pickedSkus(), ""); }); });
-  $("#sku-product-form").addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    act(ev.submitter, async function () {
-      await api("POST", "/skus/product", Object.fromEntries(new FormData(ev.target)));
-      ev.target.reset(); toast("Product added."); await loadSkus();
-    });
-  });
-
-  /* Mapping sheet. */
-  $("#sku-export").addEventListener("click", function () {
-    if (!skuData) return;
-    function cell(v) { v = v == null ? "" : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-    var rows = [["Platform", "Firm", "SKU", "Orders", "Product title", "Master SKU", "Cost", "Selling price"]].concat(skuData.skus.map(function (s) {
-      var m = s.master ? findMaster(s.master) : null;
-      return [s.platform, s.firm, s.sku, s.orders, s.product, s.master, m ? m.effectiveCost : null, s.price];
-    }));
-    var csv = "﻿" + rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n");
-    var a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "sku-mapping.csv" });
-    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  });
-  function readCsv(text) {
-    var rows = [], row = [], value = "", quoted = false;
-    text = text.replace(/^﻿/, "");
-    for (var i = 0; i < text.length; i++) {
-      var c = text[i];
-      if (quoted) { if (c !== '"') value += c; else if (text[i + 1] === '"') { value += c; i++; } else quoted = false; }
-      else if (c === '"') quoted = true;
-      else if (c === ",") { row.push(value); value = ""; }
-      else if (c === "\n") { row.push(value); rows.push(row); row = []; value = ""; }
-      else if (c !== "\r") value += c;
-    }
-    if (value || row.length) { row.push(value); rows.push(row); }
-    return rows;
-  }
-  $("#sku-csv").addEventListener("change", function (ev) {
-    var input = ev.target, file = input.files[0];
-    if (!file || !skuData) return;
-    act(input, async function () {
-      var rows = readCsv(await file.text());
-      input.value = "";
-      var head = (rows[0] || []).map(function (h) { return h.toLowerCase().replace(/[^a-z]/g, ""); });
-      var at = ["platform", "firm", "sku", "mastersku"].map(function (h) { return head.indexOf(h); });
-      if (at.some(function (i) { return i < 0; })) throw new Error("The CSV needs Platform, Firm, SKU and Master SKU columns.");
-      var byCode = new Map(), unknown = new Set(), count = 0;
-      rows.slice(1).forEach(function (r) {
-        var v = at.map(function (i) { return (r[i] || "").trim().replace(/^'(?=[=+\-@])/, ""); });
-        if (!v[0] || !v[1] || !v[2] || !v[3]) return;
-        var m = findMaster(v[3]);
-        if (!m) return unknown.add(v[3]);
-        var held = skuData.skus.find(function (s) { return s.platform === v[0] && s.firm === v[1] && s.sku.toLowerCase() === v[2].toLowerCase(); });
-        if (held && held.master === m.code) return;
-        if (!byCode.has(m.code)) byCode.set(m.code, []);
-        byCode.get(m.code).push({ platform: v[0], firm: v[1], sku: v[2] });
-        count++;
-      });
-      if (count && !confirm("Map " + count + " SKU(s) as written in " + file.name + "? This replaces their current mapping.")) return;
-      try {
-        for (var entry of byCode) {
-          for (var i = 0; i < entry[1].length; i += 500) await api("PUT", "/skus/map", { items: entry[1].slice(i, i + 500), code: entry[0] });
-        }
-      } finally { await loadSkus(); }
-      toast(count + " SKU(s) mapped." + (unknown.size ? " No such master SKU: " + Array.from(unknown).join(", ") + "." : ""), unknown.size > 0);
-    });
-  });
   $("#sku-import").addEventListener("submit", function (ev) {
     ev.preventDefault();
     act(ev.submitter, async function () {
       var data;
       try { data = JSON.parse(await $("#sku-file").files[0].text()); } catch (e) { throw new Error("That file is not JSON."); }
       var r = await api("POST", "/skus/import", data);
-      ev.target.reset();
+      ev.target.reset(); $("#msku-import").close();
       toast("Imported " + r.masters + " master SKUs and " + r.mapped + " mappings." + (r.skipped.length ? " No firm for: " + r.skipped.join(", ") + "." : ""), r.skipped.length > 0);
       await loadSkus();
     });
