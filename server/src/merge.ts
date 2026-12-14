@@ -60,6 +60,9 @@ export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRo
   for (const key of VALUE_FIELDS) {
     const v = patch[key];
     if (v === undefined || v === null || v === "") continue;
+    // Return and cancelled lists report a price of 0: that is "not shown", not a
+    // real price, so it never replaces one.
+    if (key === "price" && v === 0) continue;
     if (row[key] !== v) {
       (row as unknown as Record<string, unknown>)[key] = v;
       changed = true;
