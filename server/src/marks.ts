@@ -61,7 +61,7 @@ export const markOfOrder = (column: "mark" | "marked_at") =>
     : `(SELECT COALESCE(s.packed_at, s.label_at, s.stock_at) FROM order_steps s WHERE s.firm = orders.firm AND s.sub_order_id = orders.sub_order_id)`;
 
 /** The older Orders tab's Packed / In stock / No stock buttons, saved as steps (and logged). */
-export async function markOrder(db: D1Database, input: { firm?: string; subOrderId?: string; mark?: string | null }) {
+export async function markOrder(db: D1Database, input: { firm?: string; subOrderId?: string; mark?: string | null ; who?: string | null}) {
   const { firm, subOrderId } = input;
   const mark = input.mark || null;
   if (!firm || !subOrderId) throw new UserError("Say which order to mark.");
@@ -69,7 +69,7 @@ export async function markOrder(db: D1Database, input: { firm?: string; subOrder
   const row = await db.prepare("SELECT status, platform FROM orders WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId).first<{ status: string | null; platform: string | null }>();
   if (!row) throw new UserError("That order is not here any more. Refresh the page.");
   if (mark === "packed" && row.platform === "Meesho") throw new UserError(MEESHO_PACKS_ON_PORTAL);
-  if (mark === null && row.status === "Cancelled") return pulledFromPile(db, { firm, subOrderId }).then(() => ({ mark }));
+  if (mark === null && row.status === "Cancelled") return pulledFromPile(db, { firm, subOrderId, who: input.who }).then(() => ({ mark }));
   const at = new Date().toISOString();
   const upsert = (set: string, ...values: unknown[]) => [
     db.prepare("INSERT INTO order_steps (firm, sub_order_id) VALUES (?, ?) ON CONFLICT (firm, sub_order_id) DO NOTHING").bind(firm, subOrderId),
@@ -80,12 +80,13 @@ export async function markOrder(db: D1Database, input: { firm?: string; subOrder
     : mark === "instock" ? upsert("stock = 'in', stock_at = ?, packed_at = NULL", at)
     : mark === "nostock" ? upsert("stock = 'none', stock_at = ?, label_at = NULL, packed_at = NULL", at)
     : [db.prepare("DELETE FROM order_steps WHERE firm = ? AND sub_order_id = ?").bind(firm, subOrderId)];
-  await db.batch([...steps, logEvent(db, firm, subOrderId, mark ? "mark_" + mark : "mark_cleared", "orders tab", at)]);
+  await db.batch([...steps, logEvent(db, firm, subOrderId, mark ? "mark_" + mark : "mark_cleared", "orders tab", at, input.who)]);
   return { mark };
 }
 
-const logEvent = (db: D1Database, firm: string, subOrderId: string, event: string, source: string, at: string) =>
-  db.prepare("INSERT INTO order_events (firm, sub_order_id, event, source, at) VALUES (?, ?, ?, ?, ?)").bind(firm, subOrderId, event, source, at);
+/** who: the staff member's name, or "Admin"; left out for steps nobody pressed. */
+const logEvent = (db: D1Database, firm: string, subOrderId: string, event: string, source: string, at: string, who: string | null = null) =>
+  db.prepare("INSERT INTO order_events (firm, sub_order_id, event, source, at, who) VALUES (?, ?, ?, ?, ?, ?)").bind(firm, subOrderId, event, source, at, who);
 
 async function readOrder(db: D1Database, firm?: string, subOrderId?: string) {
   if (!firm || !subOrderId) throw new UserError("Say which order.");
@@ -98,7 +99,7 @@ async function readOrder(db: D1Database, firm?: string, subOrderId?: string) {
 }
 
 /** In stock or No stock: only before the label is scanned. */
-export async function setStock(db: D1Database, input: { firm?: string; subOrderId?: string; stock?: string }) {
+export async function setStock(db: D1Database, input: { firm?: string; subOrderId?: string; stock?: string ; who?: string | null}) {
   const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
   const stock = input.stock;
   if (stock !== "in" && stock !== "none") throw new UserError("Mark an order as in stock or no stock.");
@@ -111,7 +112,7 @@ export async function setStock(db: D1Database, input: { firm?: string; subOrderI
       .prepare(`INSERT INTO order_steps (firm, sub_order_id, stock, stock_at) VALUES (?, ?, ?, ?)
         ON CONFLICT (firm, sub_order_id) DO UPDATE SET stock = excluded.stock, stock_at = excluded.stock_at`)
       .bind(firm, subOrderId, stock, at),
-    logEvent(db, firm, subOrderId, stock === "in" ? "stock_in" : "stock_none", "button", at),
+    logEvent(db, firm, subOrderId, stock === "in" ? "stock_in" : "stock_none", "button", at, input.who),
   ]);
   return { stage: stock === "in" ? "stock" : "hold" };
 }
@@ -120,7 +121,7 @@ export async function setStock(db: D1Database, input: { firm?: string; subOrderI
  * Needs a check, answered "found stock": the label is already printed, so the order goes
  * straight to Label (stock in, label done). Only from New or On hold.
  */
-export async function foundStock(db: D1Database, input: { firm?: string; subOrderId?: string }) {
+export async function foundStock(db: D1Database, input: { firm?: string; subOrderId?: string ; who?: string | null}) {
   const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
   if (stage !== "new" && stage !== "hold") throw new UserError("This order is not waiting for a stock check any more. Refresh the page.");
   const at = new Date().toISOString();
@@ -129,7 +130,7 @@ export async function foundStock(db: D1Database, input: { firm?: string; subOrde
       .prepare(`INSERT INTO order_steps (firm, sub_order_id, stock, stock_at, label_at) VALUES (?, ?, 'in', ?, ?)
         ON CONFLICT (firm, sub_order_id) DO UPDATE SET stock = 'in', stock_at = excluded.stock_at, label_at = excluded.label_at, packed_at = NULL`)
       .bind(firm, subOrderId, at, at),
-    logEvent(db, firm, subOrderId, "found_stock", "button", at),
+    logEvent(db, firm, subOrderId, "found_stock", "button", at, input.who),
   ]);
   return { stage: "label" };
 }
@@ -138,7 +139,7 @@ export async function foundStock(db: D1Database, input: { firm?: string; subOrde
  * A manual move, by dragging a card on the board or "Move to" on a phone: any open order to New, On hold,
  * Stock, Label or Packed. Times already set are kept; later steps are cleared. Logged as a manual move.
  */
-export async function moveOrder(db: D1Database, input: { firm?: string; subOrderId?: string; to?: string }) {
+export async function moveOrder(db: D1Database, input: { firm?: string; subOrderId?: string; to?: string ; who?: string | null}) {
   const { firm, subOrderId, stage, platform } = await readOrder(db, input.firm, input.subOrderId);
   const sets: Record<string, string> = {
     new: "stock = NULL, stock_at = NULL, label_at = NULL, packed_at = NULL",
@@ -157,13 +158,13 @@ export async function moveOrder(db: D1Database, input: { firm?: string; subOrder
   await db.batch([
     db.prepare("INSERT INTO order_steps (firm, sub_order_id) VALUES (?, ?) ON CONFLICT (firm, sub_order_id) DO NOTHING").bind(firm, subOrderId),
     db.prepare(`UPDATE order_steps SET ${set} WHERE firm = ?1 AND sub_order_id = ?2`).bind(firm, subOrderId, ...(set.includes("?3") ? [at] : [])),
-    logEvent(db, firm, subOrderId, "moved_" + to, "manual", at),
+    logEvent(db, firm, subOrderId, "moved_" + to, "manual", at, input.who),
   ]);
   return { stage: to };
 }
 
 /** Steps an order back one stage: Pack -> Label -> Stock -> New. Logged. */
-export async function undoStep(db: D1Database, input: { firm?: string; subOrderId?: string }) {
+export async function undoStep(db: D1Database, input: { firm?: string; subOrderId?: string ; who?: string | null}) {
   const { firm, subOrderId, stage } = await readOrder(db, input.firm, input.subOrderId);
   const undo: Record<string, [string, string]> = {
     pack: ["packed_at = NULL", "undo_pack"],
@@ -176,19 +177,19 @@ export async function undoStep(db: D1Database, input: { firm?: string; subOrderI
   const at = new Date().toISOString();
   await db.batch([
     db.prepare(`UPDATE order_steps SET ${u[0]} WHERE firm = ? AND sub_order_id = ?`).bind(firm, subOrderId),
-    logEvent(db, firm, subOrderId, u[1], "button", at),
+    logEvent(db, firm, subOrderId, u[1], "button", at, input.who),
   ]);
   return { stage: ({ pack: "label", label: "stock", stock: "new", hold: "new" } as const)[stage as "pack"] };
 }
 
 /** A packed order that was cancelled has been taken out of the pickup pile. */
-export async function pulledFromPile(db: D1Database, input: { firm?: string; subOrderId?: string }) {
+export async function pulledFromPile(db: D1Database, input: { firm?: string; subOrderId?: string ; who?: string | null}) {
   const { firm, subOrderId } = input;
   if (!firm || !subOrderId) throw new UserError("Say which order.");
   const at = new Date().toISOString();
   await db.batch([
     db.prepare("UPDATE order_steps SET pulled_at = ? WHERE firm = ? AND sub_order_id = ?").bind(at, firm, subOrderId),
-    logEvent(db, firm, subOrderId, "pulled", "button", at),
+    logEvent(db, firm, subOrderId, "pulled", "button", at, input.who),
   ]);
   return { ok: true };
 }
@@ -354,7 +355,7 @@ export async function findLabel(db: D1Database, input: { code?: string }) {
  * A label scanned on the Label screen (step "label") or the Pack screen (step "pack").
  * Moves the order one stage when that is the next step; a repeat scan is logged and moves nothing.
  */
-export async function scanLabel(db: D1Database, input: { code?: string; step?: string }) {
+export async function scanLabel(db: D1Database, input: { code?: string; step?: string ; who?: string | null}) {
   const step: Step = input.step === "label" ? "label" : "pack";
   const { code, orders, byTracking } = await findLabel(db, input);
   const { outcome, move, repeat } = judge(orders, byTracking, step);
@@ -366,12 +367,12 @@ export async function scanLabel(db: D1Database, input: { code?: string; step?: s
         .prepare(`INSERT INTO order_steps (firm, sub_order_id, stock, stock_at, ${column}) VALUES (?, ?, 'in', ?, ?)
           ON CONFLICT (firm, sub_order_id) DO UPDATE SET ${column} = excluded.${column}`)
         .bind(l.firm, l.sub_order_id, at, at),
-      logEvent(db, l.firm, l.sub_order_id, step === "label" ? "label" : "packed", "scan", at),
+      logEvent(db, l.firm, l.sub_order_id, step === "label" ? "label" : "packed", "scan", at, input.who),
     ]),
-    ...repeat.map((l) => logEvent(db, l.firm, l.sub_order_id, step === "label" ? "repeat_label" : "repeat_pack", "scan", at)),
+    ...repeat.map((l) => logEvent(db, l.firm, l.sub_order_id, step === "label" ? "repeat_label" : "repeat_pack", "scan", at, input.who)),
     // A label scanned before its stock was checked goes to Needs a check on the board.
     ...(REFUSED.includes(outcome) ? orders.filter((l) => OPEN.includes(l.status)) : []).map((l) =>
-      logEvent(db, l.firm, l.sub_order_id, "refused_" + step, "scan", at),
+      logEvent(db, l.firm, l.sub_order_id, "refused_" + step, "scan", at, input.who),
     ),
   ];
   if (statements.length) await db.batch(statements);
@@ -385,22 +386,27 @@ export async function scanLabel(db: D1Database, input: { code?: string; step?: s
     orders: withStage,
     moved: move.map((l) => ({ firm: l.firm, subOrderId: l.sub_order_id })),
     counts: await stageCounts(db),
-    tally: await scanTally(db),
+    tally: await scanTally(db, Date.now(), input.who ?? null),
   };
 }
 
 const REFUSED: Outcome[] = ["nostock", "onhold", "nolabel"];
 
 /** Today's scans (India time): labels done, parcels packed, and scans that were refused or repeated. */
-export async function scanTally(db: D1Database, now = Date.now()) {
+export async function scanTally(db: D1Database, now = Date.now(), who: string | null = null) {
   const since = new Date(Math.floor((now + 330 * 60_000) / 86_400_000) * 86_400_000 - 330 * 60_000).toISOString();
   const row = await db
     .prepare(
       `SELECT SUM(event = 'label') AS label, SUM(event = 'packed') AS packed,
-         SUM(event IN ('refused_label', 'repeat_label')) AS labelRefused, SUM(event IN ('refused_pack', 'repeat_pack')) AS packRefused
-       FROM order_events WHERE source LIKE 'scan%' AND at >= ?`,
+         SUM(event IN ('refused_label', 'repeat_label')) AS labelRefused, SUM(event IN ('refused_pack', 'repeat_pack')) AS packRefused,
+         SUM(event = 'label' AND who = ?2 COLLATE NOCASE) AS myLabel, SUM(event = 'packed' AND who = ?2 COLLATE NOCASE) AS myPacked
+       FROM order_events WHERE source LIKE 'scan%' AND at >= ?1`,
     )
-    .bind(since)
+    .bind(since, who)
     .first<Record<string, number | null>>();
-  return { label: row?.label ?? 0, packed: row?.packed ?? 0, labelRefused: row?.labelRefused ?? 0, packRefused: row?.packRefused ?? 0 };
+  return {
+    label: row?.label ?? 0, packed: row?.packed ?? 0, labelRefused: row?.labelRefused ?? 0, packRefused: row?.packRefused ?? 0,
+    // The signed-in person's own scans today.
+    mine: who ? { label: row?.myLabel ?? 0, packed: row?.myPacked ?? 0 } : null,
+  };
 }

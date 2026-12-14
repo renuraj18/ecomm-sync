@@ -40,6 +40,10 @@ import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
 import { ordersReport } from "./reports.js";
 import { addStages, findLabel, foundStock, markOrder, moveOrder, packingSummary, pulledFromPile, scanLabel, setStock, undoStep } from "./marks.js";
 import { boardSummary, orderHistory } from "./board.js";
+import {
+  addStaff, cleanStaff, deleteStaff, listStaff, newStaffPin, PinError, signOutStaff, staffFromToken, staffLogin, staffLogout, staffMay, STAFF_TOKEN_PREFIX,
+  updateStaff, type Caller,
+} from "./staff.js";
 import { cameBackDay, dailyOrders } from "./daily.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
@@ -358,11 +362,44 @@ function serviceAccountEmail(env: Env): string | null {
 }
 
 async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Response> {
-  const token = bearer(req);
-  if (!env.ADMIN_TOKEN) return fail(500, "ADMIN_TOKEN is not set on the server. Run: npx wrangler secret put ADMIN_TOKEN");
-  if (!token || !(await sameSecret(token, env.ADMIN_TOKEN))) return fail(401, "Wrong admin password.");
   const p = url.pathname.replace(/^\/admin\/api/, "");
   const m = req.method;
+  // A staff member signs a phone in with their PIN; the only call that needs no password.
+  if (p === "/staff/login" && m === "POST") {
+    try {
+      const ctx = { ip: req.headers.get("cf-connecting-ip"), userAgent: req.headers.get("user-agent") };
+      return json(await staffLogin(env.DB, await body(req), ctx));
+    } catch (err) {
+      if (err instanceof PinError) return json({ error: err.message, lockedUntil: err.lockedUntil }, err.status);
+      throw err;
+    }
+  }
+  const token = bearer(req);
+  if (!env.ADMIN_TOKEN) return fail(500, "ADMIN_TOKEN is not set on the server. Run: npx wrangler secret put ADMIN_TOKEN");
+  let caller: Caller;
+  if (token?.startsWith(STAFF_TOKEN_PREFIX)) {
+    // Staff reach only the order board and scan station, and only what their switches allow.
+    const staff = await staffFromToken(env.DB, token);
+    if (!staff) return fail(401, "You were signed out. Enter your PIN again.");
+    if (p === "/staff/me" && m === "GET") return json({ role: "staff", ...staff });
+    if (p === "/staff/logout" && m === "POST") return json(await staffLogout(env.DB, token));
+    if (!staffMay(staff, m, p)) return fail(403, "Staff can't do this. Ask the owner.");
+    caller = { role: "staff", ...staff };
+  } else {
+    if (!token || !(await sameSecret(token, env.ADMIN_TOKEN))) return fail(401, "Wrong admin password.");
+    caller = { role: "admin", name: "Admin" };
+  }
+  /** The request body with who is pressing, for the order history. */
+  const step = async () => ({ ...(await body<Record<string, unknown>>(req)), who: caller.name });
+
+  if (p === "/staff/me" && m === "GET") return json({ role: "admin", name: "Admin", canStock: true, canMove: true });
+  if (p === "/staff/logout" && m === "POST") return json({ ok: true });
+  if (p === "/staff" && m === "GET") return json(await listStaff(env.DB));
+  if (p === "/staff" && m === "POST") return json(await addStaff(env.DB, await body(req)));
+  if (p === "/staff" && m === "PUT") return json(await updateStaff(env.DB, await body(req)));
+  if (p === "/staff" && m === "DELETE") return json(await deleteStaff(env.DB, await body(req)));
+  if (p === "/staff/pin" && m === "POST") return json(await newStaffPin(env.DB, await body(req)));
+  if (p === "/staff/signout" && m === "POST") return json(await signOutStaff(env.DB, await body(req)));
 
   if (p === "/overview" && m === "GET") {
     const firms = await listFirms(env.DB);
@@ -400,15 +437,15 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     const found = await findLabel(env.DB, await body(req));
     return json({ ...found, orders: addStages(found.orders) });
   }
-  if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await body(req)));
-  if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await body(req)));
+  if (p === "/packing/scan" && m === "POST") return json(await scanLabel(env.DB, await step()));
+  if (p === "/orders/mark" && m === "PUT") return json(await markOrder(env.DB, await step()));
   // The order board: stages, In stock / No stock, Found stock, one step back, a cancelled parcel out of the pile, and history.
-  if (p === "/board" && m === "GET") return json(await boardSummary(env.DB));
-  if (p === "/orders/stock" && m === "PUT") return json(await setStock(env.DB, await body(req)));
-  if (p === "/orders/found" && m === "POST") return json(await foundStock(env.DB, await body(req)));
-  if (p === "/orders/move" && m === "POST") return json(await moveOrder(env.DB, await body(req)));
-  if (p === "/orders/undo" && m === "POST") return json(await undoStep(env.DB, await body(req)));
-  if (p === "/orders/pulled" && m === "POST") return json(await pulledFromPile(env.DB, await body(req)));
+  if (p === "/board" && m === "GET") return json(await boardSummary(env.DB, Date.now(), caller.role === "staff" ? caller.name : null));
+  if (p === "/orders/stock" && m === "PUT") return json(await setStock(env.DB, await step()));
+  if (p === "/orders/found" && m === "POST") return json(await foundStock(env.DB, await step()));
+  if (p === "/orders/move" && m === "POST") return json(await moveOrder(env.DB, await step()));
+  if (p === "/orders/undo" && m === "POST") return json(await undoStep(env.DB, await step()));
+  if (p === "/orders/pulled" && m === "POST") return json(await pulledFromPile(env.DB, await step()));
   if (p === "/orders/history" && m === "GET") return json(await orderHistory(env.DB, url.searchParams.get("firm"), url.searchParams.get("id")));
   if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
   if (p === "/daily" && m === "GET") {
@@ -594,6 +631,7 @@ export default {
         await env.DB.prepare(`DELETE FROM sync_runs WHERE started_at < ? AND id NOT IN (${LATEST_RUN_IDS})`)
           .bind(new Date(Date.now() - KEEP_SYNC_RUNS_DAYS * 86_400_000).toISOString())
           .run();
+        await cleanStaff(env.DB);
       })(),
     );
   },

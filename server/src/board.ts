@@ -100,7 +100,7 @@ export function shapeBoard(rows: BoardRow[], today: string) {
 }
 
 /** Everything the board and the phone screens show. */
-export async function boardSummary(db: D1Database, now = Date.now()) {
+export async function boardSummary(db: D1Database, now = Date.now(), who: string | null = null) {
   const today = formatSheetDate(now);
   const [{ results }, firms, tally] = await Promise.all([
     db
@@ -115,7 +115,7 @@ export async function boardSummary(db: D1Database, now = Date.now()) {
       .bind(shippedSince(now))
       .all<BoardRow>(),
     listFirms(db),
-    scanTally(db, now),
+    scanTally(db, now, who),
   ]);
   return {
     date: today,
@@ -132,9 +132,9 @@ export async function orderHistory(db: D1Database, firm: string | null, subOrder
   const [order, { results }] = await Promise.all([
     db.prepare(`SELECT ${COLUMNS} FROM orders WHERE firm = ? AND sub_order_id = ?`).bind(firm, subOrderId).first<BoardRow>(),
     db
-      .prepare("SELECT event, source, at FROM order_events WHERE firm = ? AND sub_order_id = ? ORDER BY at, id")
+      .prepare("SELECT event, source, at, who FROM order_events WHERE firm = ? AND sub_order_id = ? ORDER BY at, id")
       .bind(firm, subOrderId)
-      .all<{ event: string; source: string; at: string }>(),
+      .all<{ event: string; source: string; at: string; who: string | null }>(),
   ]);
   if (!order) throw new UserError("That order is not here any more. Refresh the page.");
   const [shaped] = shapeBoard([order], formatSheetDate(Date.now())).orders;
