@@ -17,6 +17,14 @@ describe("mergeOrder", () => {
     const real = { ...o, status: "Shipped", statusRank: 3 };
     expect(mergeOrder(real, { subOrderId: "Y_1", status: "Ready to Ship" }).row.status).toBe("Shipped");
   });
+  it("never lets a 0 price from a return or cancelled list replace a real price", () => {
+    let o = mergeOrder(emptyOrder("F", "Z_1"), { subOrderId: "Z_1", status: "Shipped", price: 650 }).row;
+    const back = mergeOrder(o, { subOrderId: "Z_1", status: "Return in transit", price: 0 });
+    expect(back.row.price).toBe(650);
+    expect(back.row.status).toBe("Return in transit");
+    o = mergeOrder(emptyOrder("F", "Z_2"), { subOrderId: "Z_2", status: "Return in transit", price: 0 }).row;
+    expect(o.price).toBeNull();
+  });
   it("moves status forward only", () => {
     let o = emptyOrder("Key2Global", "X_1");
     o = mergeOrder(o, { subOrderId: "X_1", status: "Shipped", courier: "Valmo" }).row;

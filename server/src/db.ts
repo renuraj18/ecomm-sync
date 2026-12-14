@@ -298,7 +298,7 @@ export async function applyPatches(db: D1Database, firm: string, patches: OrderP
 }
 
 export async function applyPrices(db: D1Database, firm: string, prices: PricePatch[]): Promise<void> {
-  if (prices.length === 0) return;
+  if (prices.length === 0) return fillPrices(db, firm);
   const stmts = prices.map((p) =>
     db
       .prepare(
@@ -308,15 +308,26 @@ export async function applyPrices(db: D1Database, firm: string, prices: PricePat
       .bind(firm, p.sku, p.size, p.price, nowIso()),
   );
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
-  // Fill prices on orders that have none yet: same SKU, same size or a size-less price.
+  await fillPrices(db, firm);
+}
+
+/**
+ * Fills prices on Meesho orders that have none (blank or 0) from the prices
+ * already read off the inventory pages: same SKU, same size or a size-less
+ * price. Run after every capture, so an order that arrives after its SKU's
+ * price was read gets it straight away.
+ */
+export async function fillPrices(db: D1Database, firm: string): Promise<void> {
   await db
     .prepare(
-      `UPDATE orders SET dirty = 1, updated_at = ?, price = (
+      `UPDATE orders SET dirty = 1, updated_at = ?1, price = (
          SELECT p.price FROM prices p WHERE p.firm = orders.firm AND p.sku = orders.sku
            AND (p.size = COALESCE(orders.size, '') OR p.size = '') ORDER BY p.size = '' LIMIT 1)
-       WHERE firm = ? AND platform = 'Meesho' AND price IS NULL AND sku IN (SELECT sku FROM prices WHERE firm = ?)`,
+       WHERE firm = ?2 AND platform = 'Meesho' AND (price IS NULL OR price = 0)
+         AND EXISTS (SELECT 1 FROM prices p WHERE p.firm = orders.firm AND p.sku = orders.sku
+           AND (p.size = COALESCE(orders.size, '') OR p.size = ''))`,
     )
-    .bind(nowIso(), firm, firm)
+    .bind(nowIso(), firm)
     .run();
 }
 

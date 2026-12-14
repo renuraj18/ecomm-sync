@@ -91,13 +91,13 @@ async function body<T>(req: Request): Promise<T> {
 /* ---------------- extension API ---------------- */
 
 /** Prices are looked up only for orders placed in this many days, today included. */
-const PRICE_LOOKUP_DAYS = 3;
+const PRICE_LOOKUP_DAYS = 7;
 
 /**
- * SKUs of this firm's recent open orders (Pending or Ready to Ship, not written
- * to the sheet yet) that have no price, Pending first, leaving out ones searched
- * recently. Shipped, cancelled, returned and older orders are left alone, and
- * orders already in the sheet keep the price the sheet has.
+ * SKUs of this firm's recent orders (any status but Cancelled) that have no
+ * price and whose SKU has no saved price yet, Pending first, leaving out ones
+ * searched recently. Orders already written to the sheet are included: the
+ * price is saved in the app (the sheet keeps what it has, as before).
  */
 async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const { priceLookupsPerSync, priceRetryHours } = await getExtensionSettings(env.DB);
@@ -106,8 +106,9 @@ async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const days = Array.from({ length: PRICE_LOOKUP_DAYS }, (_, i) => formatSheetDate(Date.now() - i * 86_400_000));
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
-     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
-       AND o.status IN ('Pending', 'Ready to Ship') AND o.order_date IN (SELECT value FROM json_each(?4))
+     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND (o.price IS NULL OR o.price = 0) AND o.sku IS NOT NULL AND o.sku <> ''
+       AND o.status <> 'Cancelled' AND o.order_date IN (SELECT value FROM json_each(?4))
+       AND NOT EXISTS (SELECT 1 FROM prices p WHERE p.firm = ?1 AND p.sku = o.sku)
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
