@@ -1395,7 +1395,19 @@
     });
   });
   $("#reextract").addEventListener("click", function (ev) {
-    act(ev.target, async function () { var r = await api("POST", "/reextract"); toast("Read " + r.captures + " responses; " + r.ordersChanged + " orders changed."); await load(); loadCaptures(); });
+    // The server reads the saved responses a batch at a time, oldest first; ask for batches until it is done.
+    var button = ev.currentTarget, label = button.textContent;
+    act(button, async function () {
+      var after = 0, read = 0, changed = 0, r;
+      try {
+        do {
+          r = await api("POST", "/reextract?after=" + after + "&limit=50");
+          after = r.lastId; read += r.captures; changed += r.ordersChanged;
+          button.textContent = "Reading\u2026 " + read.toLocaleString("en-IN");
+        } while (!r.done);
+      } finally { button.textContent = label; }
+      toast("Read " + read.toLocaleString("en-IN") + " responses; " + changed + " orders changed."); await load(); loadCaptures();
+    });
   });
 
   var LIMIT = 5;
