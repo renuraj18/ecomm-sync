@@ -306,6 +306,19 @@
   .backrow .right { text-align: right; flex: none; max-width: 45%; }
   .backrow .charge { font-weight: 600; font-variant-numeric: tabular-nums; }
   @media (max-width: 560px) { .backtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* Orders tab: Missing prices. A row per order; on a phone the price box drops below. */
+  .mp-row { display: grid; grid-template-columns: 1.1fr 0.8fr 1.4fr 1.6fr 0.6fr 1.1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .mp-row.head { border-top: 0; font-size: 12px; color: var(--muted); padding-top: 0; }
+  .mp-row code { overflow-wrap: anywhere; }
+  .mp-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .mp-act input { width: 84px; }
+  .mp-note { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: -4px; }
+  @media (max-width: 760px) {
+    .mp-row { grid-template-columns: 1fr 1fr; }
+    .mp-row.head { display: none; }
+    .mp-act { grid-column: 1 / -1; justify-content: flex-start; }
+    .mp-act input { flex: 1; min-width: 0; }
+  }
   .ov2 .tabbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .ov2 .tabbar h2 { font-size: 22px; }
   .ov2 .tabbar > div:first-child:has(> .hint) { flex: 1 1 300px; }
@@ -622,6 +635,12 @@
         <h3></h3>
         <p class="hint">Cancelled after packing. Take these parcels out before the courier comes, then press Removed from pile.</p>
         <div class="orderlist"></div>
+      </section>
+      <section class="box" id="mp-box" hidden>
+        <div class="boxhead"><div><h3 id="mp-title">Missing prices</h3><p class="hint">Look up asks the extension to search Meesho for the SKU on its next sync. Or type the price and Save: it fills every blank order with that SKU and size.</p></div>
+          <div class="mp-act"><label class="hint"><input type="checkbox" id="mp-cancelled"> Show cancelled</label>
+            <button class="btn secondary small" type="button" id="mp-all">Look up all on next sync</button></div></div>
+        <div id="mp-list"></div>
       </section>
       <p class="hint" id="orders-summary" role="status"></p>
       <div id="orders-list" class="orderlist"></div>
@@ -2248,7 +2267,59 @@
   }
   async function loadOrdersTab() {
     try { ordersData = await api("GET", "/today/orders"); renderOrders(); stamp("orders"); } catch (e) { toast(e.message, true); }
+    loadMissingPrices();
   }
+
+  /* Orders tab, "Missing prices": orders with no price; look them up on the next sync or type one in. */
+  var missing = [];
+  async function loadMissingPrices() {
+    try {
+      missing = (await api("GET", "/orders/missing-prices" + ($("#mp-cancelled").checked ? "?cancelled=1" : ""))).orders;
+      renderMissingPrices();
+    } catch (e) { toast(e.message, true); }
+  }
+  function lookupItems(list) {
+    return list.filter(function (o) { return o.platform === "Meesho" && o.sku; }).map(function (o) { return { firm: o.firm, sku: o.sku }; });
+  }
+  async function queueLookups(list) {
+    var r = await api("POST", "/orders/price-lookups", { items: lookupItems(list) });
+    toast(r.queued === 1 ? "Queued. The next Meesho sync looks up this SKU." : "Queued " + r.queued + " SKUs for the next Meesho sync.");
+    await loadMissingPrices();
+  }
+  function renderMissingPrices() {
+    var box = $("#mp-box"), list = $("#mp-list");
+    box.hidden = missing.length === 0 && !$("#mp-cancelled").checked;
+    $("#mp-title").textContent = "Missing prices (" + missing.length + ")";
+    $("#mp-all").disabled = lookupItems(missing).length === 0;
+    list.replaceChildren(el("div", { class: "mp-row head" }, ["Firm", "Date", "Sub-order", "SKU", "Size", "Status", "Price"].map(function (h) { return el("span", { text: h }); })));
+    if (!missing.length) { list.append(el("p", { class: "hint", text: "Every order has a price." })); return; }
+    missing.forEach(function (o) {
+      var input = el("input", { type: "number", min: "1", step: "1", inputmode: "decimal", placeholder: "₹", "aria-label": "Price for " + o.subOrderId });
+      var save = el("button", { class: "btn small", type: "button", text: "Save", onclick: function (ev) {
+        act(ev.currentTarget, async function () {
+          if (!o.sku) throw new Error("This order has no SKU, so its price can't be saved.");
+          var r = await api("PUT", "/orders/price", { platform: o.platform, firm: o.firm, sku: o.sku, size: o.size || "", price: input.value });
+          toast("Saved. Filled " + r.filled + (r.filled === 1 ? " order." : " orders."));
+          await loadMissingPrices();
+        });
+      } });
+      var acts = [input, save];
+      if (o.platform === "Meesho" && o.sku) acts.push(el("button", { class: "btn secondary small", type: "button", text: "Look up", onclick: function (ev) {
+        act(ev.currentTarget, function () { return queueLookups([o]); });
+      } }));
+      var note = o.lookup === "queued" ? "Queued for the next Meesho sync."
+        : o.lookup === "notfound" ? "Looked up " + when(o.triedAt) + ", not found on Meesho. Type the price in, or look up again."
+        : o.platform !== "Meesho" ? o.platform + " prices can't be looked up. Type the price in." : "";
+      list.append(el("div", { class: "mp-row" }, [
+        el("span", { text: o.firm + " · " + o.platform }), el("span", { text: o.orderDate || "—" }),
+        el("code", { text: o.subOrderId }), el("code", { text: o.sku || "—" }), el("span", { text: o.size || "—" }),
+        el("span", { text: o.status || "—" }), el("div", { class: "mp-act" }, acts),
+        note ? el("div", { class: "mp-note", text: note }) : null
+      ]));
+    });
+  }
+  $("#mp-cancelled").addEventListener("change", function () { loadMissingPrices(); });
+  $("#mp-all").addEventListener("click", function (ev) { act(ev.currentTarget, function () { return queueLookups(missing); }); });
   async function loadReturnsTab() {
     try { returnsData = await api("GET", "/today/returns"); renderReturns(); stamp("returns"); } catch (e) { toast(e.message, true); }
     loadCameBack();
