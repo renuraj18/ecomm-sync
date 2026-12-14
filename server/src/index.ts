@@ -29,6 +29,7 @@ import { listedOrders, saveListed } from "./listed.js";
 import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
 import type { ClaimRow } from "./today.js";
 import { UserError } from "./errors.js";
+import { missingPrices, requestedSkus, requestLookups, saveOrderPrice } from "./missing-prices.js";
 import { formatSheetDate } from "./dates.js";
 import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
@@ -114,7 +115,9 @@ async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   )
     .bind(firm, since, priceLookupsPerSync, JSON.stringify(days))
     .all<{ sku: string }>();
-  return results.map((r) => r.sku);
+  // SKUs asked for from admin's Missing prices go first, whatever their date or status.
+  const asked = await requestedSkus(env.DB, firm, priceLookupsPerSync);
+  return [...new Set([...asked, ...results.map((r) => r.sku)])].slice(0, priceLookupsPerSync);
 }
 
 /** Everything an extension is told. configVersion changes whenever any of it does. */
@@ -428,6 +431,11 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/skus/master" && m === "DELETE") return json(await deleteMaster(env.DB, await body(req)));
   if (p === "/skus/product" && m === "POST") return json(await saveProduct(env.DB, await body(req)));
   if (p === "/skus/product" && m === "DELETE") return json(await deleteProduct(env.DB, await body(req)));
+  if (p === "/orders/missing-prices" && m === "GET") {
+    return json({ orders: await missingPrices(env.DB, url.searchParams.get("cancelled") === "1") });
+  }
+  if (p === "/orders/price-lookups" && m === "POST") return json(await requestLookups(env.DB, await body(req)));
+  if (p === "/orders/price" && m === "PUT") return json(await saveOrderPrice(env.DB, await body(req)));
   if (p === "/skus/price" && m === "PUT") return json(await setPrice(env.DB, await body(req)));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
