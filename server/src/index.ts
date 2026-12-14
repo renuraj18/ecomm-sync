@@ -43,7 +43,7 @@ import { boardSummary, orderHistory } from "./board.js";
 import { cameBackDay, dailyOrders } from "./daily.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
-  deleteMaster, deleteProduct, importMaster, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
+  deleteMaster, deleteProduct, importMaster, importSheet, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
 } from "./sku-master.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
@@ -421,6 +421,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   }
   if (p === "/skus" && m === "GET") return json(await skuOverview(env.DB));
   if (p === "/skus/import" && m === "POST") return json(await importMaster(env.DB, await body(req)));
+  if (p === "/skus/sheet" && m === "POST") return json(await importSheet(env.DB, await body(req)));
   if (p === "/skus/map" && m === "PUT") return json(await mapSkus(env.DB, await body(req)));
   if (p === "/skus/master" && m === "POST") return json(await saveMaster(env.DB, await body(req)));
   if (p === "/skus/master" && m === "DELETE") return json(await deleteMaster(env.DB, await body(req)));
