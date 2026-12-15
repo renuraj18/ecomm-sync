@@ -96,7 +96,7 @@ Order ids link to the seller site (`sellerPage` in `src/admin.html`). Amazon ope
 
 ## Orders missing from Flipkart's lists
 
-After pickup Flipkart can leave an order out of every list. An open Flipkart order that syncs have not seen for 45 minutes shows **Check on Flipkart** instead of an urgency, and is left out of the Overdue and due-for-pickup figures (`src/listed.ts`). Its status is not changed. Needs migration `0020_order_listed.sql` and the extension reloaded, so that unchanged lists are still sent.
+After pickup Flipkart can leave an order out of every list. A Ready to Ship Flipkart order that syncs have not seen on any list for 45 minutes has been picked up (Seller Hub shows it In Transit), so it is marked **Shipped** provisionally, like Meesho and Amazon orders that leave their ready lists; a later Ready to Ship read moves it back, and a cancellation or a real In Transit / Completed read replaces it. A Pending order not seen for 45 minutes keeps its status and shows **Check on Flipkart** instead of an urgency, and is left out of the Overdue and due-for-pickup figures (`src/listed.ts`). Needs migration `0020_order_listed.sql` and the extension reloaded, so that unchanged lists are still sent.
 
 ## Return charts
 

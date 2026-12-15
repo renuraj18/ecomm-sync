@@ -25,7 +25,7 @@ import {
   type Device,
 } from "./db.js";
 import { findProblems } from "./alerts.js";
-import { listedOrders, saveListed } from "./listed.js";
+import { listedOrders, markUnlistedShipped, saveListed } from "./listed.js";
 import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
 import { readListings, saveListings, setListing, topSkus } from "./listings.js";
 import type { ClaimRow } from "./today.js";
@@ -259,6 +259,8 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     await env.DB.prepare("UPDATE captures SET orders_found = ? WHERE id = ?").bind(patches.length, id).run();
   }
   await saveListed(env.DB, device.firm, listed, wholeList, new Date().toISOString());
+  // Picked-up Flipkart orders leave every list for hours before In Transit shows them.
+  if (wholeList) ordersChanged += await markUnlistedShipped(env.DB, device.firm, new Date().toISOString());
   // After every patch, so orders on the list are already marked as on it.
   for (const [platform, ids] of completeLists(ready)) {
     ordersChanged += await markLeftReady(env.DB, device.firm, platform, ids);
