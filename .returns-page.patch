@@ -1,0 +1,533 @@
+From 6324334fbbe9754832cec10b10fb82a546145b44 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 04:39:48 +0000
+Subject: [PATCH] Returns tab: every return in one list, like the Orders tab
+
+Stages (Coming back, Late, Came back, Lost or claim, All), customer / courier (RTO)
+filter, search and camera scan, and a table with return type and reason, status,
+raised, expected-back and came-back dates, tracking, price and return charge.
+Cards on a phone. Export as CSV. The old charts, day-by-day Came back list and
+claim details are folded below and load when opened. New endpoint /returns/list.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016vVnSGCnQe26UZs8A3zuNa
+---
+ server/src/admin.html            | 249 ++++++++++++++++++++++++++++++-
+ server/src/index.ts              |   2 +
+ server/src/returns-list.ts       | 131 ++++++++++++++++
+ server/test/returns-list.test.ts |  49 ++++++
+ 4 files changed, 428 insertions(+), 3 deletions(-)
+ create mode 100644 server/src/returns-list.ts
+ create mode 100644 server/test/returns-list.test.ts
+
+diff --git a/server/src/admin.html b/server/src/admin.html
+index 867275c..eb5c91f 100644
+--- a/server/src/admin.html
++++ b/server/src/admin.html
+@@ -534,6 +534,54 @@
+   #photo img { display: block; max-width: 100%; max-height: 76vh; margin: 0 auto; border-radius: 8px; }
+   #photo p { margin: 8px 0 0; font-size: 13px; }
+   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
++  /* Returns tab: a table on a computer, one card per return on a phone. */
++  .retkinds { display: flex; flex-wrap: wrap; gap: 8px; }
++  .retkinds button { font: inherit; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
++  .retkinds button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
++  .retkinds button[data-kind=""][aria-pressed="true"] { background: var(--fg); color: var(--panel); outline: 0; }
++  .rk-customer { background: var(--info-bg) !important; color: var(--info) !important; }
++  .rk-rto { background: var(--warn-bg) !important; color: var(--warn) !important; }
++  .rk-other { background: var(--code) !important; color: var(--muted) !important; }
++  .rkind { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
++  .retwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
++  .rettable { width: 100%; min-width: 1080px; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
++  .rettable th, .rettable td { text-align: left; vertical-align: top; padding: 10px; border-bottom: 1px solid var(--line); }
++  .rettable thead th { background: var(--side); font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
++  .rettable tbody tr:last-child td { border-bottom: 0; }
++  .rettable .num { text-align: right; white-space: nowrap; }
++  .rettable .sub { color: var(--muted); font-size: 12.5px; }
++  .rettable .prod { display: flex; gap: 10px; min-width: 200px; }
++  .rettable .prod b { overflow-wrap: anywhere; }
++  .rettable .prod .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
++  .rettable .prod .phone-only { display: none; }
++  .rettable .c-raised { white-space: nowrap; }
++  .rettable .c-order { min-width: 170px; }
++  .rettable .c-order .orderlink { word-break: break-all; }
++  .rettable .charged { color: var(--bad); font-weight: 600; }
++  .rettable .none { color: var(--muted); }
++  .rettable code { font-size: 12.5px; overflow-wrap: anywhere; }
++  .rettable .phone-only { display: none; }
++  .retmore { margin-top: 8px; }
++  .retmore > summary { cursor: pointer; font-weight: 600; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
++  .retmore[open] > summary { margin-bottom: 16px; }
++  .retmore[open] { display: flex; flex-direction: column; gap: 16px; }
++  @media (max-width: 760px) {
++    .retwrap { border: 0; background: none; overflow: visible; }
++    .rettable, .rettable tbody { display: block; min-width: 0; }
++    .rettable thead { display: none; }
++    .rettable tbody tr { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; row-gap: 4px; align-items: center;
++      grid-template-areas: "prod prod price" "type status charge" "raised back back" "order order order" "track track track";
++      padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
++    .rettable td { display: block; padding: 0; border: 0 !important; }
++    .rettable .c-prod { grid-area: prod; } .rettable .c-price { grid-area: price; align-self: start; font-weight: 600; font-size: 15px; }
++    .rettable .c-type { grid-area: type; } .rettable .c-status { grid-area: status; } .rettable .c-charge { grid-area: charge; }
++    .rettable .c-raised { grid-area: raised; color: var(--muted); font-size: 12.5px; } .rettable .c-raised::before { content: "Raised "; }
++    .rettable .c-back { grid-area: back; font-size: 12.5px; } .rettable .c-order { grid-area: order; } .rettable .c-track { grid-area: track; }
++    .rettable .c-charge::before { content: "charge "; color: var(--muted); font-weight: 400; font-size: 12px; }
++    .rettable .c-type .sub { display: none; }
++    .rettable .phone-only { display: block !important; }
++    .rettable .c-track:empty, .rettable .c-back:empty { display: none; }
++  }
+ </style>
+ </head>
+ <body>
+@@ -664,8 +712,59 @@
+ 
+     <div data-panel="returns" hidden>
+       <div class="ov2">
+-      <div class="tabbar"><div><h2>Returns and claims</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="returns-updated"></span></p></div>
++      <div class="tabbar"><div><h2>Returns</h2><p class="hint">Every return and claim from Meesho, Flipkart and Amazon. <span id="returns-updated"></span></p></div>
++        <button class="btn secondary" type="button" id="returns-export">Export</button>
+         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
++      <div class="stages" id="ret-stages" role="group" aria-label="Return stage">
++        <button type="button" data-stage="coming" aria-pressed="true">Coming back <b></b></button>
++        <button type="button" data-stage="late" aria-pressed="false">Late <b></b></button>
++        <button type="button" data-stage="back" aria-pressed="false">Came back <b></b></button>
++        <button type="button" data-stage="lost" aria-pressed="false">Lost or claim <b></b></button>
++        <button type="button" data-stage="all" aria-pressed="false">All <b></b></button>
++      </div>
++      <div class="retkinds" id="ret-kinds" role="group" aria-label="Who sent it back">
++        <button type="button" data-kind="" aria-pressed="true">All types</button>
++        <button type="button" data-kind="customer" class="rk-customer" aria-pressed="false">Customer return <span></span></button>
++        <button type="button" data-kind="rto" class="rk-rto" aria-pressed="false">Courier return (RTO) <span></span></button>
++        <button type="button" data-kind="other" class="rk-other" aria-pressed="false">Not said <span></span></button>
++      </div>
++      <div class="row">
++        <label>Search, or scan a return parcel <span class="searchwrap"><input id="ret-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"><button class="searchcam" type="button" id="ret-camera" data-icon aria-label="Scan with camera" title="Scan with camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
++        <label>Marketplace <select id="ret-platform">
++          <option value="">All marketplaces</option>
++          <option value="Meesho">Meesho</option>
++          <option value="Flipkart">Flipkart</option>
++          <option value="Amazon">Amazon</option>
++        </select></label>
++        <label>Firm <select id="ret-firm">
++          <option value="">All firms</option>
++        </select></label>
++        <label>Product <select id="ret-product">
++          <option value="">All products</option>
++          <option value="Shirts">Shirts</option>
++          <option value="Sarees">Sarees</option>
++          <option value="Combos">Combos</option>
++          <option value="Other">Other</option>
++        </select></label>
++        <label>Raised <select id="ret-days">
++          <option value="">Any time</option>
++          <option value="7">Last 7 days</option>
++          <option value="30">Last 30 days</option>
++          <option value="90">Last 90 days</option>
++        </select></label>
++      </div>
++      <video id="ret-video" class="scanvideo" muted playsinline hidden></video>
++      <p class="hint" id="ret-summary" role="status"></p>
++      <div class="retwrap">
++        <table class="rettable">
++          <thead><tr><th scope="col">Product</th><th scope="col">Order</th><th scope="col">Return type</th><th scope="col">Status</th><th scope="col">Raised</th><th scope="col">Back by / came back</th><th scope="col">Tracking</th><th scope="col" class="num">Price</th><th scope="col" class="num">Charge</th></tr></thead>
++          <tbody id="ret-rows"></tbody>
++        </table>
++      </div>
++      <p class="hint" id="ret-empty" hidden></p>
++      <button class="btn secondary small more-btn" type="button" id="ret-more-rows" hidden></button>
++      <details class="retmore" id="ret-more">
++        <summary>Charts, day-by-day "Came back" and claim details</summary>
+       <div class="kpis" id="ret-kpis"></div>
+       <section class="box" id="back-box">
+         <div class="boxhead"><div><h3>Came back</h3><p class="hint">Returns that reached you on this day, by the site's own date. Add these pieces back to stock.</p></div>
+@@ -705,6 +804,7 @@
+           <div id="ov-other"></div>
+         </section>
+       </div>
++      </details>
+       </div>
+     </div>
+ 
+@@ -1398,7 +1498,7 @@
+       // Ready for a USB scanner; not on touch screens, where it would raise the keyboard.
+       if (matchMedia("(pointer: fine)").matches) $("#orders-search").focus();
+     }
+-    if (name === "returns") loadReturnsTab();
++    if (name === "returns") { loadReturnsList(); if ($("#ret-more").open) loadReturnsTab(); }
+     if (name === "staff") act(null, loadStaff);
+     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+   }
+@@ -2264,6 +2364,147 @@
+     }));
+   }
+ 
++  /* Returns tab: every return, as a table (cards on a phone). Stages and filters work like the Orders tab. */
++  var retData = null, RET_PAGE = 50;
++  var retView = { stage: "coming", kind: "", all: false };
++  var RET_KIND = { customer: ["Customer", "rk-customer"], rto: ["Courier (RTO)", "rk-rto"], other: ["Not said", "rk-other"] };
++  var RET_STAGES = {
++    coming: function (x) { return x.stage === "coming"; },
++    late: function (x) { return x.late != null; },
++    back: function (x) { return x.stage === "back"; },
++    lost: function (x) { return x.stage === "lost"; },
++    all: function () { return true; }
++  };
++  // 30-Nov-2026 as 30 Nov (with the year when it isn't this year).
++  function shortDay(d) {
++    if (!d) return "";
++    var p = d.split("-"), year = retData && retData.date ? retData.date.slice(-4) : "";
++    // Only an earlier year is spelled out; a January date in December is plainly next month.
++    return String(Number(p[0])) + " " + p[1] + (p[2] && year && Number(p[2]) < Number(year) ? " " + p[2] : "");
++  }
++  function daysAgo(d) {
++    var t = Date.parse(String(d).replace(/-/g, " ") + " UTC"), now = Date.parse(String(retData.date).replace(/-/g, " ") + " UTC");
++    return isNaN(t) || isNaN(now) ? null : Math.round((now - t) / 864e5);
++  }
++  function retStatus(x) {
++    if (x.late != null) return [x.expected_date ? "Late · " + x.late + (x.late === 1 ? " day" : " days") : "Late · raised " + x.late + " days ago", "bad",
++      x.expected_date ? "Was expected back by " + shortDay(x.expected_date) : "No expected date given; raised " + x.late + " days ago"];
++    var s = x.status || "";
++    if (s === "Return requested") return ["Requested", "muted", "The customer asked to return it; not picked up yet"];
++    if (s === "Return in transit") return ["In transit", "info", ""];
++    if (s === "Returned") return ["Came back", "ok", ""];
++    if (s === "Return lost") return ["Lost", "bad", ""];
++    if (/^Claim/.test(s)) return [s, /rejected/i.test(s) ? "bad" : /approved/i.test(s) ? "ok" : "warn", ""];
++    return [s || "Return", "muted", ""];
++  }
++  function retBack(x) {
++    if (x.received_date) return el("span", null, [document.createTextNode("Came back "), el("b", { text: shortDay(x.received_date) })]);
++    if (x.stage === "back") return el("span", { text: "Came back" });
++    if (x.stage === "coming" && x.expected_date) return el("span", null, [document.createTextNode("Back by "), el("b", { text: shortDay(x.expected_date) })]);
++    return null;
++  }
++  function retRow(x) {
++    var name = x.product || x.sku || "Unnamed product", k = RET_KIND[x.kind], st = retStatus(x);
++    var reason = x.reason || (x.kind === "other" ? x.platform + " doesn't say" : "");
++    return el("tr", null, [
++      el("td", { class: "c-prod" }, [el("div", { class: "prod" }, [thumb(x.image, name), el("div", null, [
++        el("b", { text: [x.sku || "No SKU", x.size, x.qty > 1 ? "Qty " + x.qty : ""].filter(Boolean).join(" · ") }),
++        el("div", { class: "sub", text: name + (x.master ? " · Master " + x.master : "") }),
++        reason ? el("div", { class: "sub phone-only", text: reason }) : null
++      ])])]),
++      el("td", { class: "c-order" }, [orderLink(x), el("div", { class: "sub", text: x.platform + " · " + x.firm })]),
++      el("td", { class: "c-type" }, [el("span", { class: "rkind " + k[1], text: k[0] }), reason ? el("div", { class: "sub", text: reason }) : null]),
++      el("td", { class: "c-status" }, [el("span", { class: "pill " + st[1], text: st[0], title: st[2] })]),
++      el("td", { class: "c-raised", text: x.raised_date ? shortDay(x.raised_date) : "—" }),
++      el("td", { class: "c-back" }, [retBack(x)]),
++      el("td", { class: "c-track" }, x.awb ? [el("code", { text: x.awb }), x.courier ? el("div", { class: "sub", text: x.courier }) : null] : []),
++      el("td", { class: "c-price num" }, [x.value ? document.createTextNode(money(x.value)) : el("span", { class: "pill warn", text: "No price", title: "Fill it in the Missing prices box on the Sync tab" })]),
++      el("td", { class: "c-charge num" + (x.charge ? " charged" : x.charge == null ? " none" : "") , text: x.charge == null ? "—" : money(x.charge),
++        title: x.charge == null ? x.platform + " doesn't give the return charge" : "" })
++    ]);
++  }
++  function retMatches(x, ignoreKind) {
++    var find = $("#ret-search").value.trim().toLowerCase(), days = Number($("#ret-days").value || 0);
++    if (!ignoreKind && retView.kind && x.kind !== retView.kind) return false;
++    if ($("#ret-platform").value && x.platform !== $("#ret-platform").value) return false;
++    if ($("#ret-firm").value && x.firm !== $("#ret-firm").value) return false;
++    if ($("#ret-product").value && categoryOf(x) !== $("#ret-product").value) return false;
++    if (days) { var ago = x.raised_date ? daysAgo(x.raised_date) : null; if (ago == null || ago > days) return false; }
++    return !find || [x.sub_order_id, x.sku, x.awb, x.product, x.firm, x.master].join(" ").toLowerCase().indexOf(find) >= 0;
++  }
++  function renderReturnsList() {
++    if (!retData) return;
++    var all = retData.returns;
++    var firms = $("#ret-firm"), had = firms.value;
++    var names = all.map(function (x) { return x.firm; }).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort();
++    if (firms.options.length - 1 !== names.length) {
++      firms.replaceChildren.apply(firms, [el("option", { value: "", text: "All firms" })].concat(names.map(function (f) { return el("option", { value: f, text: f }); })));
++      firms.value = had;
++    }
++    $all("#ret-stages button").forEach(function (b) {
++      b.setAttribute("aria-pressed", String(b.dataset.stage === retView.stage));
++      var n = all.filter(function (x) { return RET_STAGES[b.dataset.stage](x) && retMatches(x); }).length;
++      $("b", b).textContent = n;
++      b.classList.toggle("late", b.dataset.stage === "late" && n > 0);
++    });
++    var inStage = all.filter(function (x) { return RET_STAGES[retView.stage](x) && retMatches(x, true); });
++    $all("#ret-kinds button").forEach(function (b) {
++      b.setAttribute("aria-pressed", String(b.dataset.kind === retView.kind));
++      var span = $("span", b);
++      if (span) span.textContent = "· " + inStage.filter(function (x) { return x.kind === b.dataset.kind; }).length;
++    });
++    var list = inStage.filter(function (x) { return !retView.kind || x.kind === retView.kind; });
++    retView.shown = list;
++    var count = function (k) { return list.filter(function (x) { return x.kind === k; }).length; };
++    var value = list.reduce(function (n, x) { return n + (x.value || 0); }, 0), charges = list.reduce(function (n, x) { return n + (x.charge || 0); }, 0);
++    var unpricedN = list.filter(function (x) { return !x.value; }).length;
++    $("#ret-summary").textContent = list.length ? [plural(list.length, "return", "returns"), money(value) + " order value" + (unpricedN ? " (" + unpricedN + " without a price)" : ""),
++      money(charges) + " return charges", count("customer") + " customer, " + count("rto") + " courier, " + count("other") + " not said"].join(" · ") : "";
++    var rows = $("#ret-rows"), shown = retView.all ? list : list.slice(0, RET_PAGE);
++    rows.replaceChildren.apply(rows, shown.map(retRow));
++    $(".retwrap").hidden = !list.length;
++    var empty = $("#ret-empty");
++    empty.hidden = !!list.length;
++    empty.textContent = { coming: "No returns on their way.", late: "No late returns.", back: "No returns came back yet.", lost: "No lost returns or claims.", all: "No returns yet." }[retView.stage];
++    if (!list.length && (retView.kind || $("#ret-search").value || $("#ret-platform").value || $("#ret-firm").value || $("#ret-product").value || $("#ret-days").value)) empty.textContent = "No returns here match.";
++    var more = $("#ret-more-rows");
++    more.hidden = list.length <= RET_PAGE;
++    more.textContent = retView.all ? "Show fewer" : "Show all " + list.length;
++    more.setAttribute("aria-expanded", String(retView.all));
++  }
++  async function loadReturnsList() {
++    try { retData = await api("GET", "/returns/list"); renderReturnsList(); stamp("returns"); } catch (e) { toast(e.message, true); }
++  }
++  $("#ret-stages").addEventListener("click", function (ev) {
++    var b = ev.target.closest("button"); if (!b) return;
++    retView.stage = b.dataset.stage; retView.all = false; renderReturnsList();
++  });
++  $("#ret-kinds").addEventListener("click", function (ev) {
++    var b = ev.target.closest("button"); if (!b) return;
++    retView.kind = b.dataset.kind; retView.all = false; renderReturnsList();
++  });
++  $("#ret-search").addEventListener("input", function () { retView.all = false; renderReturnsList(); });
++  ["#ret-platform", "#ret-firm", "#ret-product", "#ret-days"].forEach(function (id) {
++    $(id).addEventListener("change", function () { retView.all = false; renderReturnsList(); });
++  });
++  $("#ret-more-rows").addEventListener("click", function () { retView.all = !retView.all; renderReturnsList(); });
++  // A scanned parcel: its code goes in the search box and the list narrows to it, whatever the stage.
++  cameraButton($("#ret-camera"), $("#ret-video"), function (code) {
++    stopCamera();
++    $("#ret-search").value = code; retView.stage = "all"; retView.kind = ""; retView.all = false; renderReturnsList();
++  });
++  $("#returns-export").addEventListener("click", function () {
++    var list = retView.shown || [];
++    if (!list.length) { toast("No returns to export.", true); return; }
++    downloadCsv("returns-" + (retData.date || "") + ".csv", [["Marketplace", "Firm", "Order ID", "SKU", "Size", "Qty", "Product", "Return type", "Reason", "Status", "Raised", "Expected back", "Came back", "Courier", "Tracking", "Price (Rs)", "Return charge (Rs)"]]
++      .concat(list.map(function (x) {
++        return [x.platform, x.firm, x.sub_order_id, x.sku, x.size, x.qty, x.product, RET_KIND[x.kind][0], x.reason, retStatus(x)[0], x.raised_date, x.expected_date, x.received_date, x.courier, x.awb,
++          x.value == null ? "" : x.value, x.charge == null ? "" : x.charge];
++      })));
++  });
++  // The charts, the day-by-day list and claim details load the first time they are opened.
++  $("#ret-more").addEventListener("toggle", function () { if (this.open && !returnsData) loadReturnsTab(); });
++
+   /* Returns tab. */
+   function renderReturns() {
+     var r = returnsData; if (!r) return;
+@@ -2409,7 +2650,9 @@
+   $("#back-day").addEventListener("change", function (ev) { if (ev.target.value) { backDay = ev.target.value; loadCameBack(); } });
+   $("#overview-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOverview); refreshBrowsers(); });
+   $("#orders-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOrdersTab); });
+-  $("#returns-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadReturnsTab); });
++  $("#returns-refresh").addEventListener("click", function (ev) {
++    act(ev.currentTarget, function () { return Promise.all([loadReturnsList(), $("#ret-more").open ? loadReturnsTab() : null]); });
++  });
+ 
+   /* The Packing tab: a barcode scanner types the code and presses Enter, or the camera reads it. */
+   // The Packing tab is the packing table (the second scan). The Order board also has the label desk.
+diff --git a/server/src/index.ts b/server/src/index.ts
+index f60b995..5da60e0 100644
+--- a/server/src/index.ts
++++ b/server/src/index.ts
+@@ -47,6 +47,7 @@ import {
+   updateStaff, type Caller,
+ } from "./staff.js";
+ import { cameBackDay, dailyOrders } from "./daily.js";
++import { returnsList } from "./returns-list.js";
+ import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
+ import {
+   deleteMaster, deleteProduct, importMaster, importSheet, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
+@@ -437,6 +438,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
+   if (p === "/today" && m === "GET") return json(await overviewSummary(env.DB));
+   if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
+   if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
++  if (p === "/returns/list" && m === "GET") return json(await returnsList(env.DB));
+   if (p === "/returns/came-back" && m === "GET") return json(await cameBackDay(env.DB, url.searchParams.get("day")));
+   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
+   // Looks a label up without marking anything.
+diff --git a/server/src/returns-list.ts b/server/src/returns-list.ts
+new file mode 100644
+index 0000000..809b969
+--- /dev/null
++++ b/server/src/returns-list.ts
+@@ -0,0 +1,131 @@
++/**
++ * The Returns tab's list: every return and claim, one row each, with who sent it back
++ * (customer or courier), its stage, price, return charge and the dates it was raised,
++ * is expected back and came back.
++ */
++import { IMAGE_OF_ORDER } from "./images.js";
++import { formatSheetDate } from "./dates.js";
++import { MASTER_OF_ORDER } from "./sku-master.js";
++import { dayNumber, IS_RETURN, VALUE } from "./today.js";
++
++/** A return with no expected date counts as late this many days after it was raised. */
++export const LATE_AFTER_DAYS = 20;
++/** The most rows the tab shows; newest first. */
++const MAX_ROWS = 3000;
++
++const IS_CLAIM = "(status LIKE 'Claim%' OR claim_status IS NOT NULL OR claim_raised = 'Yes')";
++
++export type ReturnKind = "customer" | "rto" | "other";
++export type ReturnStage = "coming" | "back" | "lost";
++
++export interface ReturnRow {
++  platform: string;
++  firm: string;
++  sub_order_id: string;
++  sku: string | null;
++  product: string | null;
++  size: string | null;
++  qty: number | null;
++  status: string | null;
++  return_type: string | null;
++  value: number | null;
++  courier_return_charge: number | null;
++  customer_return_charge: number | null;
++  courier: string | null;
++  awb: string | null;
++  image: string | null;
++  master: string | null;
++  claim_status: string | null;
++  raised_date: string | null;
++  expected_date: string | null;
++  received_date: string | null;
++}
++
++// Amazon's return reason codes, in words.
++const AMAZON_REASONS: Record<string, string> = {
++  "AMZ-PG-APP-STYLE": "Didn't like the style",
++  "AMZ-PG-BAD-DESC": "Not as described",
++  "CR-QUALITY_UNACCEPTABLE": "Quality not good",
++  "CR-MISSING_PARTS": "Parts missing",
++  "CR-SWITCHEROO": "Different item sent back",
++  "CR-UNWANTED_ITEM": "Doesn't want it anymore",
++  "CR-DAMAGED_BY_CARRIER": "Damaged in transit",
++  "CR-DEFECTIVE": "Defective",
++  "NOT_AS_PHOTO": "Not as in the photo",
++  "DID_NOT_LIKE_COLOR": "Didn't like the colour",
++  "POOR_FIT": "Poor fit",
++  "TOO_SMALL": "Too small",
++  "TOO_LARGE": "Too large",
++};
++
++export function kindOf(returnType: string | null): ReturnKind {
++  if (returnType?.startsWith("Customer return")) return "customer";
++  if (returnType?.startsWith("Courier return")) return "rto";
++  return "other";
++}
++
++/** The customer's reason in a few words: Amazon codes in words, Meesho's "(different color / size)" detail dropped. */
++export function reasonOf(returnType: string | null): string | null {
++  const kind = kindOf(returnType);
++  if (kind === "rto") return "Not delivered";
++  if (kind !== "customer") return null;
++  const m = /^Customer return\s*\((.*)\)$/.exec(returnType!.trim());
++  if (!m) return null;
++  const reasons = m[1]!.split(/\s*,\s*/).map((r) => AMAZON_REASONS[r.trim()] ?? r.trim().replace(/\s*\([^)]*\)?$/, ""));
++  return [...new Set(reasons.filter(Boolean))].join(", ") || null;
++}
++
++export function stageOf(status: string | null): ReturnStage {
++  if (status === "Returned") return "back";
++  if (status === "Return lost" || status?.startsWith("Claim")) return "lost";
++  return "coming";
++}
++
++/** Days late for a return still on its way: past the expected day, or long after it was raised when no day is known. */
++export function lateDays(r: Pick<ReturnRow, "status" | "expected_date" | "raised_date">, today: string): number | null {
++  if (stageOf(r.status) !== "coming") return null;
++  const now = dayNumber(today);
++  if (now === null) return null;
++  const expected = dayNumber(r.expected_date);
++  if (expected !== null) return now > expected ? now - expected : null;
++  const raised = dayNumber(r.raised_date);
++  return raised !== null && now - raised > LATE_AFTER_DAYS ? now - raised : null;
++}
++
++export function shapeReturn(r: ReturnRow, today: string) {
++  const charge = r.courier_return_charge === null && r.customer_return_charge === null
++    ? null
++    : (r.courier_return_charge ?? 0) + (r.customer_return_charge ?? 0);
++  const { courier_return_charge, customer_return_charge, ...rest } = r;
++  return {
++    ...rest,
++    kind: kindOf(r.return_type),
++    reason: reasonOf(r.return_type),
++    stage: stageOf(r.status),
++    late: lateDays(r, today),
++    charge,
++  };
++}
++
++export async function returnsList(db: D1Database, now = Date.now()) {
++  const today = formatSheetDate(now);
++  const { results } = await db
++    .prepare(
++      `SELECT platform, orders.firm AS firm, orders.sub_order_id AS sub_order_id, sku, product, size, qty, status, return_type, ${VALUE} AS value,
++         courier_return_charge, customer_return_charge, courier, awb, claim_status,
++         ${IMAGE_OF_ORDER} AS image, ${MASTER_OF_ORDER} AS master,
++         r.date AS raised_date, e.date AS expected_date, rc.date AS received_date
++       FROM orders
++         LEFT JOIN order_returns r ON r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id
++         LEFT JOIN order_expected e ON e.firm = orders.firm AND e.sub_order_id = orders.sub_order_id
++         LEFT JOIN order_received rc ON rc.firm = orders.firm AND rc.sub_order_id = orders.sub_order_id
++       WHERE (${IS_RETURN} OR ${IS_CLAIM}) AND status IS NOT 'Cancelled'
++       ORDER BY orders.updated_at DESC LIMIT ${MAX_ROWS}`,
++    )
++    .all<ReturnRow>();
++  const rows = results.map((r) => shapeReturn(r, today));
++  // Newest raised first; returns with no raised day go last.
++  const day = (d: string | null) => dayNumber(d) ?? -1;
++  rows.sort((a, b) => day(b.raised_date) - day(a.raised_date) || a.sub_order_id.localeCompare(b.sub_order_id));
++  return { date: today, lateAfterDays: LATE_AFTER_DAYS, returns: rows };
++}
+diff --git a/server/test/returns-list.test.ts b/server/test/returns-list.test.ts
+new file mode 100644
+index 0000000..96ea8d6
+--- /dev/null
++++ b/server/test/returns-list.test.ts
+@@ -0,0 +1,49 @@
++import { describe, expect, it } from "vitest";
++import { kindOf, lateDays, reasonOf, shapeReturn, stageOf, type ReturnRow } from "../src/returns-list.js";
++
++const TODAY = "15-Dec-2026";
++
++describe("returns list", () => {
++  it("tells customer returns from courier returns", () => {
++    expect(kindOf("Customer return (Have size / fit related issues)")).toBe("customer");
++    expect(kindOf("Courier return (RTO)")).toBe("rto");
++    expect(kindOf(null)).toBe("other");
++  });
++
++  it("puts reasons in a few words", () => {
++    expect(reasonOf("Customer return (Received wrong product (different color / size / product))")).toBe("Received wrong product");
++    expect(reasonOf("Customer return (AMZ-PG-APP-STYLE)")).toBe("Didn't like the style");
++    expect(reasonOf("Customer return (CR-QUALITY_UNACCEPTABLE)")).toBe("Quality not good");
++    expect(reasonOf("Customer return (SOME_NEW_CODE)")).toBe("SOME_NEW_CODE");
++    expect(reasonOf("Customer return")).toBeNull();
++    expect(reasonOf("Courier return (RTO)")).toBe("Not delivered");
++    expect(reasonOf(null)).toBeNull();
++  });
++
++  it("puts each status in a stage", () => {
++    expect(stageOf("Return in transit")).toBe("coming");
++    expect(stageOf("Return requested")).toBe("coming");
++    expect(stageOf("Returned")).toBe("back");
++    expect(stageOf("Return lost")).toBe("lost");
++    expect(stageOf("Claim open")).toBe("lost");
++  });
++
++  it("counts a return late after its expected day, or long after it was raised", () => {
++    expect(lateDays({ status: "Return in transit", expected_date: "12-Dec-2026", raised_date: null }, TODAY)).toBe(3);
++    expect(lateDays({ status: "Return in transit", expected_date: "08-Jan-2027", raised_date: "01-Nov-2026" }, TODAY)).toBeNull();
++    expect(lateDays({ status: "Return requested", expected_date: null, raised_date: "24-Nov-2026" }, TODAY)).toBe(21);
++    expect(lateDays({ status: "Return requested", expected_date: null, raised_date: "05-Dec-2026" }, TODAY)).toBeNull();
++    expect(lateDays({ status: "Returned", expected_date: "01-Dec-2026", raised_date: null }, TODAY)).toBeNull();
++  });
++
++  it("adds up the charge, and keeps it empty when the site gave none", () => {
++    const row: ReturnRow = {
++      platform: "Meesho", firm: "F", sub_order_id: "1", sku: "S", product: null, size: "M", qty: 1, status: "Returned",
++      return_type: "Customer return (Have size / fit related issues)", value: 650, courier_return_charge: null, customer_return_charge: 157,
++      courier: "Valmo", awb: "VLR1", image: null, master: null, claim_status: null, raised_date: "30-Nov-2026", expected_date: null, received_date: "08-Dec-2026",
++    };
++    expect(shapeReturn(row, TODAY)).toMatchObject({ kind: "customer", reason: "Have size / fit related issues", stage: "back", late: null, charge: 157 });
++    expect(shapeReturn({ ...row, customer_return_charge: null }, TODAY).charge).toBeNull();
++    expect(shapeReturn({ ...row, return_type: "Courier return (RTO)", customer_return_charge: null, courier_return_charge: 0 }, TODAY).charge).toBe(0);
++  });
++});
+-- 
+2.43.0
+

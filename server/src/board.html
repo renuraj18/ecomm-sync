@@ -29,6 +29,29 @@
   #login { max-width: 420px; margin: 12vh auto; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; display: grid; gap: 12px; }
   #login h1 { margin: 0; font-size: 22px; }
   #login input { height: 48px; border: 1px solid var(--line2); border-radius: 10px; padding: 0 12px; width: 100%; }
+  /* Staff PIN pad */
+  #pin { max-width: 360px; margin: 0 auto; padding: max(48px, env(safe-area-inset-top)) 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-height: 100vh; box-sizing: border-box; }
+  #pin .logo { width: 56px; height: 56px; border-radius: 16px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; }
+  #pin .logo svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #pin h1 { margin: 8px 0 0; font-size: 24px; line-height: 1.2; }
+  #pin p { margin: 0; color: var(--muted); }
+  #pin .dots { display: flex; gap: 18px; margin: 28px 0 6px; }
+  #pin .dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #9aa0ab; box-sizing: border-box; }
+  #pin .dots span.on { background: var(--ink); border-color: var(--ink); }
+  #pin .dots.shake { animation: shake .35s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+  #pin #pin-msg { min-height: 22px; font-size: 14px; font-weight: 700; color: var(--red); margin: 0 0 14px; }
+  #pin #pin-msg.ok { color: var(--go); }
+  #pin .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
+  #pin .keys button { height: 68px; border-radius: 14px; border: 1px solid var(--line2); background: var(--panel); font-size: 26px; font-weight: 600; }
+  #pin .keys button:active { background: var(--line); }
+  #pin .keys button.soft { font-size: 16px; background: var(--lane); border-color: var(--lane); }
+  #pin .keys button:disabled { opacity: .4; }
+  #pin .foot { margin-top: auto; padding-top: 24px; font-size: 13px; color: var(--soft); display: flex; flex-direction: column; gap: 10px; }
+  #pin .foot button { border: 0; background: none; color: var(--blue); font-weight: 700; font-size: 14px; min-height: 44px; }
+  .me { display: inline-flex; align-items: center; gap: 8px; background: var(--blue-bg); color: var(--blue); border-radius: 999px; padding: 6px 12px 6px 6px; font-size: 14px; font-weight: 700; flex: none; max-width: 40vw; }
+  .me b { width: 28px; height: 28px; border-radius: 50%; background: var(--blue); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex: none; }
+  .me span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Frame: phone first. The nav is a bar at the bottom; on wide screens it moves to the top. */
   #app { min-height: 100vh; display: flex; flex-direction: column; }
@@ -225,19 +248,38 @@
 </style>
 </head>
 <body>
+<!-- Staff sign in with their own PIN; the owner can still use the admin password. -->
+<div id="pin" hidden>
+  <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg></div>
+  <h1>Scan station</h1>
+  <p>Enter your staff PIN</p>
+  <div class="dots" id="pin-dots" role="img" aria-label="0 of 4 digits entered"><span></span><span></span><span></span><span></span></div>
+  <p id="pin-msg" role="status" aria-live="polite"></p>
+  <div class="keys" id="pin-keys">
+    <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+    <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+    <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+    <button type="button" class="soft" data-key="clear">Clear</button><button type="button" data-key="0">0</button><button type="button" class="soft" data-key="back" aria-label="Delete">&#9003;</button>
+  </div>
+  <div class="foot">
+    <span>This phone stays signed in for 30 days.<br>Forgot your PIN? Ask the owner.</span>
+    <button type="button" id="use-password">Owner? Use admin password</button>
+  </div>
+</div>
 <form id="login" hidden>
   <h1>Order board</h1>
   <p style="margin:0;color:var(--muted)">Enter the admin password.</p>
   <input id="login-token" type="password" autocomplete="current-password" aria-label="Admin password" required>
   <button class="btn ink" type="submit">Open</button>
+  <button class="btn" type="button" id="use-pin">Staff? Use your PIN</button>
 </form>
 
 <div id="app" hidden>
   <header class="top">
-    <a class="iconbtn" href="/admin" aria-label="Back to admin" title="Back to admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <a class="iconbtn" id="back-admin" href="/admin" aria-label="Back to admin" title="Back to admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
     <div class="grow">
       <h1 id="title">Orders</h1>
-      <div class="sub"><a href="/daily">Daily orders</a></div>
+      <div class="sub" id="daily-link"><a href="/daily">Daily orders</a></div>
       <div class="sub" id="subtitle">Loading…</div>
     </div>
     <nav class="views" aria-label="Screens">
@@ -245,6 +287,8 @@
       <button type="button" data-view="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Scan</button>
       <button type="button" data-view="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg>To do<span class="badge" id="todo-badge" hidden></span></button>
     </nav>
+    <span class="me" id="me" hidden><b id="me-initial"></b><span id="me-name"></span></span>
+    <button class="iconbtn" type="button" id="lock-btn" aria-label="Lock: sign this phone out" title="Lock: sign this phone out" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
     <button class="iconbtn" type="button" id="refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button>
   </header>
 
@@ -312,8 +356,12 @@
 (function () {
   "use strict";
   var KEY = "sds-admin-token";
+  // A staff member's sign-in is kept on the phone for 30 days; the admin password only for this tab.
+  var STAFF_KEY = "sds-staff-token", DEVICE_KEY = "sds-device";
   var token = null;
-  try { token = sessionStorage.getItem(KEY); } catch (e) {}
+  try { token = localStorage.getItem(STAFF_KEY) || sessionStorage.getItem(KEY); } catch (e) {}
+  // Who is signed in: { role: "staff" | "admin", name, canStock, canMove }.
+  var me = null;
   var data = null;
   var view = { name: "orders", stage: "new", filter: "all", firm: "", partner: "", picking: false, picked: new Set(), showAll: {} };
   // The scan station opens on Find order, which only looks orders up; staff pick a desk to move orders.
@@ -343,7 +391,7 @@
       body: body ? JSON.stringify(body) : undefined
     });
     var out = await res.json().catch(function () { return {}; });
-    if (res.status === 401) { lock(); throw new Error(out.error || "Wrong admin password."); }
+    if (res.status === 401) { lock(out.error); throw new Error(out.error || "Wrong admin password."); }
     if (!res.ok) throw new Error(out.error || "Request failed (" + res.status + ").");
     return out;
   }
@@ -356,16 +404,103 @@
     if (button) button.disabled = true;
     try { await fn(); } catch (e) { toast(e.message, true); } finally { if (button) button.disabled = false; }
   }
-  function lock() {
-    token = null; try { sessionStorage.removeItem(KEY); } catch (e) {}
-    $("#app").hidden = true; $("#login").hidden = false; $("#login-token").focus();
+  function forget() {
+    token = null; me = null;
+    try { sessionStorage.removeItem(KEY); localStorage.removeItem(STAFF_KEY); } catch (e) {}
+  }
+  // Signed out: back to the PIN pad (or the password box, for the owner), with why.
+  function lock(why) {
+    var wasAdmin = !!token && token.indexOf("st_") !== 0;
+    forget(); stopCamera();
+    $("#app").hidden = true;
+    if (wasAdmin) { $("#pin").hidden = true; $("#login").hidden = false; $("#login-token").focus(); return; }
+    $("#login").hidden = true; $("#pin").hidden = false;
+    pinEntry = ""; showPin(); pinMsg(why && !/password/i.test(why) ? why : "");
   }
   $("#login").addEventListener("submit", function (ev) {
     ev.preventDefault();
     token = $("#login-token").value.trim();
-    try { sessionStorage.setItem(KEY, token); } catch (e) {}
+    try { localStorage.removeItem(STAFF_KEY); sessionStorage.setItem(KEY, token); } catch (e) {}
     start();
   });
+  $("#use-password").addEventListener("click", function () { $("#pin").hidden = true; $("#login").hidden = false; $("#login-token").focus(); });
+  $("#use-pin").addEventListener("click", function () { $("#login").hidden = true; $("#pin").hidden = false; });
+
+  /* ---------- staff PIN pad ---------- */
+  var pinEntry = "", pinBusy = false, pinTimer = null;
+  function deviceId() {
+    var id = null;
+    try { id = localStorage.getItem(DEVICE_KEY); } catch (e) {}
+    if (!id) {
+      id = "p-" + Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      try { localStorage.setItem(DEVICE_KEY, id); } catch (e) {}
+    }
+    return id;
+  }
+  function showPin() {
+    $all("#pin-dots span").forEach(function (d, i) { d.classList.toggle("on", i < pinEntry.length); });
+    $("#pin-dots").setAttribute("aria-label", pinEntry.length + " of 4 digits entered");
+  }
+  function pinMsg(text, ok) { var m = $("#pin-msg"); m.textContent = text || ""; m.className = ok ? "ok" : ""; }
+  function pinKeys(on) { $all("#pin-keys button").forEach(function (b) { b.disabled = !on; }); }
+  // Locked after too many wrong PINs: count down, then open the keys again.
+  function pinLocked(until, text) {
+    clearInterval(pinTimer);
+    pinKeys(false);
+    function tick() {
+      var s = Math.ceil((Date.parse(until) - Date.now()) / 1000);
+      if (!(s > 0)) { clearInterval(pinTimer); pinKeys(true); pinMsg(""); return; }
+      pinMsg("Too many wrong PINs. Try again in " + Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2) + ".");
+    }
+    if (until) { tick(); pinTimer = setInterval(tick, 1000); } else pinMsg(text);
+  }
+  async function sendPin() {
+    pinBusy = true; pinKeys(false); pinMsg("");
+    try {
+      var res = await fetch("/admin/api/staff/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: pinEntry, device: deviceId() }) });
+      var out = await res.json().catch(function () { return {}; });
+      if (res.ok) {
+        token = out.token;
+        try { sessionStorage.removeItem(KEY); localStorage.setItem(STAFF_KEY, token); } catch (e) {}
+        pinMsg("Welcome, " + out.staff.name + ".", true);
+        pinEntry = ""; showPin(); pinKeys(true);
+        await start();
+        return;
+      }
+      pinEntry = ""; showPin();
+      $("#pin-dots").classList.remove("shake"); void $("#pin-dots").offsetWidth; $("#pin-dots").classList.add("shake");
+      if (navigator.vibrate) try { navigator.vibrate([120, 60, 120]); } catch (e) {}
+      if (res.status === 429) pinLocked(out.lockedUntil, out.error); else { pinKeys(true); pinMsg(out.error || "Could not sign in. Try again."); }
+    } catch (e) {
+      pinEntry = ""; showPin(); pinKeys(true); pinMsg("No internet. Try again.");
+    } finally { pinBusy = false; }
+  }
+  $("#pin-keys").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-key]");
+    if (!b || b.disabled || pinBusy) return;
+    var k = b.dataset.key;
+    if (k === "clear") pinEntry = "";
+    else if (k === "back") pinEntry = pinEntry.slice(0, -1);
+    else if (pinEntry.length < 4) pinEntry += k;
+    showPin();
+    if (pinEntry.length === 4) sendPin();
+  });
+  // A keyboard works too, for a scanner phone with keys or a laptop.
+  document.addEventListener("keydown", function (ev) {
+    if ($("#pin").hidden || pinBusy || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var b = /^\d$/.test(ev.key) ? $('#pin-keys [data-key="' + ev.key + '"]') : ev.key === "Backspace" ? $('#pin-keys [data-key="back"]') : null;
+    if (b && !b.disabled) { ev.preventDefault(); b.click(); }
+  });
+  $("#lock-btn").addEventListener("click", function (ev) {
+    var b = ev.currentTarget;
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; toast("Tap the lock again to sign this phone out."); setTimeout(function () { b.dataset.sure = ""; }, 4000); return; }
+    var t = token;
+    fetch("/admin/api/staff/logout", { method: "POST", headers: { authorization: "Bearer " + t } }).catch(function () {});
+    lock("Signed out.");
+  });
+  // What this person may press: staff only what their switches allow.
+  function mayStock() { return !me || me.canStock; }
+  function mayMove() { return !me || me.canMove; }
 
   /* ---------- words and links ---------- */
   var STAGES = [
@@ -485,12 +620,13 @@
       act(b, async function () { await api("POST", "/orders/pulled", { firm: o.firm, subOrderId: o.sub_order_id }); toast("Taken off the list."); await load(); });
     } })]);
     if (o.check) return el("div", { class: "acts" }, [
-      el("button", { class: "btn go", type: "button", text: "Found stock", title: "Stock is here: the order moves to Label", onclick: function (ev) {
+      mayStock() && el("button", { class: "btn go", type: "button", text: "Found stock", title: "Stock is here: the order moves to Label", onclick: function (ev) {
         var b = ev.currentTarget;
         act(b, async function () { await api("POST", "/orders/found", { firm: o.firm, subOrderId: o.sub_order_id }); toast("Moved to Label. Take it to the packing table."); await load(); });
       } }),
       el("a", { class: "btn stop", href: sellerPage(o), target: "_blank", rel: "noopener noreferrer", text: "Cancel on " + o.platform, onclick: function () { copy(o.sub_order_id); } })
     ]);
+    if ((o.stage === "new" || o.stage === "hold") && !mayStock()) return null;
     if (o.stage === "new") {
       if (view.picking) return el("label", { class: "pick" }, [el("input", { type: "checkbox", checked: view.picked.has(key(o)), onchange: function (ev) {
         if (ev.target.checked) view.picked.add(key(o)); else view.picked.delete(key(o));
@@ -506,7 +642,7 @@
     return null;
   }
   var OPEN_STAGES = ["new", "hold", "stock", "label", "pack"];
-  function canMove(o) { return OPEN_STAGES.indexOf(o.stage) >= 0 && !o.pull; }
+  function canMove(o) { return mayMove() && OPEN_STAGES.indexOf(o.stage) >= 0 && !o.pull; }
   async function moveTo(o, to) {
     await api("POST", "/orders/move", { firm: o.firm, subOrderId: o.sub_order_id, to: to });
     toast((o.sku || o.sub_order_id) + " moved to " + STAGE_NAME[to] + ".");
@@ -651,7 +787,7 @@
         } }, [
         el("div", { class: "lh" }, [el("h2", { text: (i + 1) + ". " + s[1] }), el("b", { text: String(list.length) })]),
         el("p", { text: s[2] }),
-        s[0] === "new" && list.length > 1 ? pickBar() : null,
+        s[0] === "new" && list.length > 1 && mayStock() ? pickBar() : null,
         cardsOf("lane-" + s[0], list, EMPTY[s[0]])
       ]);
     }));
@@ -711,7 +847,7 @@
     } else {
       var list = q ? byDue(hits) : byDue(inStage(view.stage));
       var parts = [
-        !q && view.stage === "new" && list.length > 1 ? pickBar() : null,
+        !q && view.stage === "new" && list.length > 1 && mayStock() ? pickBar() : null,
         !q && view.stage === "check" ? el("p", { class: "empty", text: "Label downloaded or scanned, but stock was never confirmed. Keep the label in the hold tray until you choose." }) : null,
         cardsOf("phone-" + (q ? "search" : view.stage), list, q ? "No match." : EMPTY[view.stage])
       ].filter(Boolean);
@@ -808,7 +944,7 @@
         }))) : null,
         el("h3", { style: "margin:4px 0 0;font-size:15px", text: "History" }),
         r.events.length ? el("div", { class: "history" }, r.events.map(function (e) {
-          return el("div", { class: /refused|repeat/.test(e.event) ? "bad" : "" }, [document.createTextNode(EVENTS[e.event] || e.event), el("time", { text: dayTime(e.at) + " · " + e.source })]);
+          return el("div", { class: /refused|repeat/.test(e.event) ? "bad" : "" }, [document.createTextNode(EVENTS[e.event] || e.event), el("time", { text: dayTime(e.at) + " · " + e.source + (e.who ? " · by " + e.who : "") })]);
         })) : el("p", { class: "empty", text: "Nothing done on this order yet." }),
         el("div", { class: "acts" }, [
           undoable ? el("button", { class: "btn", type: "button", text: "Undo last step", onclick: function (ev) {
@@ -937,7 +1073,8 @@
   function renderTally() {
     if (!data) return;
     var t = data.tally;
-    $("#tally").textContent = desk === "find" ? "Looking up only" : desk === "pack" ? "Today: " + t.packed + " packed · " + t.packRefused + " refused" : "Today: " + t.label + " labels · " + t.labelRefused + " refused";
+    var mine = t.mine ? (desk === "pack" ? " · You: " + t.mine.packed : " · You: " + t.mine.label) : "";
+    $("#tally").textContent = desk === "find" ? "Looking up only" : desk === "pack" ? "Today: " + t.packed + " packed · " + t.packRefused + " refused" + mine : "Today: " + t.label + " labels · " + t.labelRefused + " refused" + mine;
   }
   function outcomeText(r, o) {
     var lbl = desk === "label";
@@ -1040,7 +1177,17 @@
   }
   async function start() {
     if (!token) { lock(); return; }
-    $("#login").hidden = true; $("#app").hidden = false;
+    try { me = await api("GET", "/staff/me"); } catch (e) {
+      // A wrong password or an ended sign-in has already gone back to the sign-in screen.
+      if (token) toast(e.message, true);
+      if (!token) return;
+    }
+    var staff = me ? me.role === "staff" : token.indexOf("st_") === 0;
+    $("#login").hidden = true; $("#pin").hidden = true; $("#app").hidden = false;
+    // Staff see only the board and scan station: no way back to admin, their name, and a lock.
+    $("#back-admin").hidden = staff; $("#daily-link").hidden = staff;
+    $("#me").hidden = !staff || !me; $("#lock-btn").hidden = !staff;
+    if (staff && me) { $("#me-name").textContent = me.name; $("#me-initial").textContent = me.name.charAt(0).toUpperCase(); }
     setDesk(desk);
     var first = (location.hash || "").slice(1);
     showView(["orders", "scan", "todo"].indexOf(first) >= 0 ? first : "orders");

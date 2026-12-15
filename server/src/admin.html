@@ -78,6 +78,16 @@
   nav [data-tab="extension"] svg { color: light-dark(#0092b8, #22d3ee); }
   nav [data-tab="devices"] svg { color: light-dark(#4f39f6, #a5b4fc); }
   nav [data-tab="firms"] svg { color: light-dark(#b57600, #fcd34d); }
+  nav [data-tab="staff"] svg { color: light-dark(#2b45b0, #93a8ff); }
+  .staff-wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .staff-wrap > .card { flex: 999 1 560px; min-width: 0; }
+  .staff-wrap > #staff-edit { flex: 1 1 320px; max-width: 440px; }
+  #staff-edit form { display: grid; gap: 14px; }
+  #staff-edit fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+  #staff-edit legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  #staff-edit input[type=checkbox] { width: 18px; height: 18px; }
+  .newpin { border: 1px solid var(--ok); background: var(--ok-bg); border-radius: 8px; padding: 12px 14px; }
+  .newpin .paircode { padding: 4px 0; letter-spacing: .3em; }
   nav [data-tab="sheet"] svg { color: light-dark(#009689, #2dd4bf); }
   nav [data-tab="activity"] svg { color: light-dark(#f54a00, #ff8a4c); }
   /* Stock, payments and ads. */
@@ -537,6 +547,7 @@
         <button role="tab" data-tab="sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg>Sync</button>
         <button role="tab" data-tab="extension"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Sync settings</button>
         <button role="tab" data-tab="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Browsers</button>
+        <button role="tab" data-tab="staff"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg>Staff</button>
         <button role="tab" data-tab="firms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg>Firms</button>
         <button role="tab" data-tab="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg>Google Sheet</button>
         <button role="tab" data-tab="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Activity</button>
@@ -993,6 +1004,56 @@
       </section>
     </div>
 
+    <!-- Staff: people who sign in to the order board and scan station with a PIN -->
+    <div data-panel="staff" hidden>
+      <div class="staff-wrap">
+        <section class="card">
+          <div class="row" style="justify-content:space-between;align-items:flex-start">
+            <div style="flex:1 1 300px">
+              <h2>Staff</h2>
+              <p class="hint">People who sign in to the <a href="/board">order board and scan station</a> with their own 4-digit PIN. They can't open these admin pages. A phone stays signed in for 30 days, and order history shows who did each step.</p>
+            </div>
+            <button class="btn" id="staff-add" type="button">Add staff</button>
+          </div>
+          <div class="scroll"><table id="staff-table"><thead><tr><th>Name</th><th>Can do</th><th>Phones signed in</th><th>Last step</th><th>Today</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+        </section>
+        <section class="card" id="staff-edit" hidden>
+          <h2 id="staff-edit-title">Add staff</h2>
+          <div class="newpin" id="staff-pin" hidden>
+            <p class="hint" style="margin:0" id="staff-pin-for"></p>
+            <span class="paircode code" id="staff-pin-code"></span>
+            <p class="hint" style="margin:0">Shown only now. Tell them, then close this. If it's lost, make a new PIN.</p>
+          </div>
+          <form id="staff-form">
+            <label>Name <input id="staff-name" maxlength="40" required autocomplete="off"></label>
+            <fieldset>
+              <legend>Can do</legend>
+              <label class="inline"><input type="checkbox" checked disabled> Scan labels and pack</label>
+              <label class="inline"><input type="checkbox" id="staff-stock"> Mark In stock / No stock</label>
+              <label class="inline"><input type="checkbox" id="staff-move"> Move orders between columns</label>
+            </fieldset>
+            <div id="staff-more" hidden style="display:grid;gap:10px">
+              <div>
+                <p style="margin:0 0 4px;font-weight:600;font-size:13px">PIN</p>
+                <div class="row" style="align-items:center"><span class="hint" style="margin:0;flex:1">The PIN is never shown again after it's made.</span><button class="btn secondary small" type="button" id="staff-newpin">New PIN</button></div>
+              </div>
+              <div>
+                <p style="margin:0 0 4px;font-weight:600;font-size:13px">Phones signed in</p>
+                <div id="staff-phones" class="hint" style="margin:0"></div>
+                <button class="btn secondary small" type="button" id="staff-signout" style="margin-top:6px">Sign out all phones</button>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn" type="submit" id="staff-save">Save</button>
+              <button class="btn secondary" type="button" id="staff-cancel">Close</button>
+              <span style="flex:1"></span>
+              <button class="btn danger" type="button" id="staff-toggle" hidden>Turn off</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+
     <!-- Devices -->
     <div data-panel="devices" hidden>
       <section class="card">
@@ -1267,8 +1328,95 @@
       if (matchMedia("(pointer: fine)").matches) $("#orders-search").focus();
     }
     if (name === "returns") loadReturnsTab();
+    if (name === "staff") act(null, loadStaff);
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
+
+  /* ---------- Staff tab ---------- */
+  var staffList = [], staffEditing = null;
+  async function loadStaff() {
+    staffList = (await api("GET", "/staff")).staff;
+    var tb = $("#staff-table tbody"); tb.replaceChildren();
+    staffList.forEach(function (p) {
+      var can = [pill("Scan", p.active ? "info" : "muted")];
+      if (p.canStock) can.push(" ", pill("Stock", p.active ? "info" : "muted"));
+      if (p.canMove) can.push(" ", pill("Move", p.active ? "info" : "muted"));
+      tb.append(el("tr", null, [
+        el("td", null, [el("strong", { text: p.name })]),
+        el("td", null, can),
+        el("td", { text: String(p.phones.length) }),
+        el("td", { text: when(p.lastStepAt) }),
+        el("td", { text: p.today.labels || p.today.packed ? p.today.labels + " labels · " + p.today.packed + " packed" : "—" }),
+        el("td", null, [p.active ? pill("On", "ok") : pill("Off", "bad")]),
+        el("td", null, [button("Edit", "secondary", function () { editStaff(p); })])
+      ]));
+    });
+    if (!staffList.length) tb.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: "No staff yet. Add someone to give them a PIN." })]));
+    if (staffEditing) { var again = staffList.find(function (p) { return p.id === staffEditing.id; }); if (again) editStaff(again, true); }
+  }
+  function showNewPin(name, pin) {
+    $("#staff-pin-for").textContent = "New PIN for " + name;
+    $("#staff-pin-code").textContent = pin;
+    $("#staff-pin").hidden = false;
+  }
+  function editStaff(p, keepPin) {
+    staffEditing = p;
+    $("#staff-edit").hidden = false;
+    if (!keepPin) $("#staff-pin").hidden = true;
+    $("#staff-edit-title").textContent = p ? "Edit " + p.name : "Add staff";
+    $("#staff-name").value = p ? p.name : "";
+    $("#staff-stock").checked = p ? p.canStock : true;
+    $("#staff-move").checked = p ? p.canMove : false;
+    $("#staff-more").hidden = !p;
+    $("#staff-toggle").hidden = !p;
+    $("#staff-save").textContent = p ? "Save" : "Add and make PIN";
+    if (p) {
+      $("#staff-toggle").textContent = p.active ? "Turn off" : "Turn on";
+      $("#staff-toggle").className = p.active ? "btn danger" : "btn green";
+      $("#staff-phones").replaceChildren.apply($("#staff-phones"), p.phones.length ? p.phones.map(function (x) {
+        return el("div", { text: (x.device || "Phone") + " · since " + when(x.since) + " · last used " + when(x.lastSeenAt) });
+      }) : [document.createTextNode("None")]);
+      $("#staff-signout").disabled = !p.phones.length;
+    }
+    if (!keepPin) $("#staff-name").focus();
+  }
+  $("#staff-add").addEventListener("click", function () { editStaff(null); });
+  $("#staff-cancel").addEventListener("click", function () { staffEditing = null; $("#staff-edit").hidden = true; $("#staff-pin").hidden = true; });
+  $("#staff-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    act($("#staff-save"), async function () {
+      var fields = { name: $("#staff-name").value, canStock: $("#staff-stock").checked, canMove: $("#staff-move").checked };
+      if (staffEditing) {
+        await api("PUT", "/staff", Object.assign({ id: staffEditing.id }, fields));
+        toast("Saved.");
+        await loadStaff();
+      } else {
+        var r = await api("POST", "/staff", fields);
+        staffEditing = { id: r.id };
+        await loadStaff();
+        showNewPin(r.name, r.pin);
+      }
+    });
+  });
+  $("#staff-newpin").addEventListener("click", function (ev) {
+    var b = ev.currentTarget, p = staffEditing;
+    if (!p) return;
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again: old PIN stops working"; setTimeout(function () { b.dataset.sure = ""; b.textContent = "New PIN"; }, 5000); return; }
+    b.dataset.sure = ""; b.textContent = "New PIN";
+    act(b, async function () { var r = await api("POST", "/staff/pin", { id: p.id }); showNewPin(p.name, r.pin); });
+  });
+  $("#staff-signout").addEventListener("click", function (ev) {
+    var p = staffEditing;
+    act(ev.currentTarget, async function () { await api("POST", "/staff/signout", { id: p.id }); toast("All of " + p.name + "'s phones are signed out."); await loadStaff(); });
+  });
+  $("#staff-toggle").addEventListener("click", function (ev) {
+    var p = staffEditing;
+    act(ev.currentTarget, async function () {
+      await api("PUT", "/staff", { id: p.id, active: !p.active });
+      toast(p.active ? p.name + " is turned off and signed out." : p.name + " can sign in again.");
+      await loadStaff();
+    });
+  });
 
   async function load() {
     // Order figures load with their tab (showTab), not here.

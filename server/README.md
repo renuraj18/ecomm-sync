@@ -70,7 +70,7 @@ The server starts in **review mode**: it keeps orders but does not write to the 
 
 ## Order board (phones and desktop)
 
-Open **/board** (or **Order board** in the admin tabs). It uses the same admin password and is built for phones: Orders, Scan and To do along the bottom. Every open order is in one stage, kept in `order_steps` with each step logged in `order_events` (`src/marks.ts`, `src/board.ts`, migration `0027_order_board.sql`):
+Open **/board** (or **Order board** in the admin tabs). Staff sign in there with their own 4-digit PIN from the admin **Staff** tab (a phone stays signed in for 30 days; they reach only the board and scan station, and each step is logged with their name: `src/staff.ts`, migration `0029_staff.sql`). The owner can still use the admin password. It is built for phones: Orders, Scan and To do along the bottom. Every open order is in one stage, kept in `order_steps` with each step logged in `order_events` (`src/marks.ts`, `src/board.ts`, migration `0027_order_board.sql`):
 
 - **New**: every order starts here. Press **In stock** or **No stock** (No stock puts it **On hold** until **Back in stock**).
 - **Stock**: print the label (see **Labels to print**), then scan it at the **Label desk** (first scan).

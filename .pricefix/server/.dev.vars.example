@@ -1,0 +1,2 @@
+ADMIN_TOKEN=change-me-local-only
+# Add the Google key with: pnpm dev:key path/to/service-account.json

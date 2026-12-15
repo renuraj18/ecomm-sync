@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ecomm Sync</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { width: 320px; padding: 14px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) { .bar > span { transition: width .4s ease; } }
+  .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .btn.stop { background: transparent; border-color: var(--bad); color: var(--bad); }
+  .small { font-size: 12px; }
+  .platforms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .platforms li { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 12px; }
+  .platforms .muted { font-size: 12px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="stack">
+  <div class="row">
+    <h1>Ecomm Sync</h1>
+    <a href="options.html" target="_blank" id="settings">Settings</a>
+  </div>
+
+  <div id="unpaired" class="stack" hidden>
+    <p class="muted">This Chrome profile is not paired with your Ecomm Sync server. If it was paired before, the extension was probably removed and added again, which clears its settings.</p>
+    <p class="muted small">On the admin page, open Browsers and click <strong>New code</strong> on this profile's row (or make a new code), then enter it here.</p>
+    <button class="btn" id="pair" type="button">Pair this browser</button>
+  </div>
+
+  <div id="paired" class="stack" hidden>
+    <p><strong id="firm"></strong></p>
+    <ul class="platforms" id="platforms"></ul>
+    <div class="box">
+      <dl>
+        <dt>Sheet tab</dt><dd id="tab"></dd>
+        <dt>Auto sync</dt><dd id="auto"></dd>
+      </dl>
+    </div>
+
+    <div class="box" id="progress-box" hidden aria-live="polite">
+      <div class="row">
+        <h2 style="margin:0" id="p-title">Syncing</h2>
+        <span class="muted small" id="p-elapsed"></span>
+      </div>
+      <div class="bar" role="progressbar" aria-label="Sync progress" aria-valuemin="0" id="p-bar-wrap"><span id="p-bar"></span></div>
+      <p id="p-page"></p>
+      <p class="muted small" id="p-phase"></p>
+      <p class="muted small" id="p-orders"></p>
+    </div>
+
+    <div class="box" id="last-box">
+      <h2>Last sync</h2>
+      <p id="last" class="muted">Not run yet.</p>
+    </div>
+    <div class="box" id="counts-box" hidden>
+      <h2>On the server</h2>
+      <p id="counts" class="muted"></p>
+    </div>
+    <p class="err" id="error" hidden></p>
+    <p id="repair" hidden><a href="options.html" target="_blank">Pair again</a></p>
+    <div class="stack" id="sync-buttons" style="gap:6px">
+      <button class="btn" id="sync" type="button">Sync recent orders</button>
+      <button class="btn secondary" id="sync-full" type="button">Full sync (all platforms)</button>
+      <p class="muted small" id="full-note"></p>
+    </div>
+    <button class="btn stop" id="stop" type="button" hidden>Stop</button>
+    <p class="muted small" id="hint"><strong>Sync recent orders</strong> reads open and newly changed orders on Meesho, Flipkart and Amazon. <strong>Full sync</strong> reads every page. Only platforms set up for this firm are read. Nothing is accepted, packed or changed, and you can close this window while it runs.</p>
+  </div>
+
+  <p class="muted small" id="versions"></p>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

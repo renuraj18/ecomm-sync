@@ -1,0 +1,22 @@
+{
+  // Ecomm Sync server: receives Meesho panel data from the Chrome
+  // extension, keeps it in D1 and writes it to the Google Sheet.
+  // Sheet, firms, devices and extension settings are edited on /admin.
+  "name": "ecomm-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ecomm-sync",
+      // Replace with the id printed by: npx wrangler d1 create ecomm-sync
+      "database_id": "a77f4318-b696-498d-8411-2ade5eaf85ab",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Secrets (set with `npx wrangler secret put <NAME>`):
+  //   ADMIN_TOKEN                   – the admin page password (long random string)
+  //   GOOGLE_SERVICE_ACCOUNT_JSON   – the service account key file contents
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true }
+}

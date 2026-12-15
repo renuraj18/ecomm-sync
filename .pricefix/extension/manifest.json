@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Ecomm Sync",
+  "version": "0.8.3",
+  "description": "Sends your Meesho, Flipkart and Amazon seller orders, returns, claims, stock, payment and ad figures to your Ecomm Sync server.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*", "https://advertising.amazon.in/*"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*", "https://advertising.amazon.in/*"],
+      "js": ["hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://supplier.meesho.com/*", "https://seller.flipkart.com/*", "https://sellercentral.amazon.in/*", "https://advertising.amazon.in/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Ecomm Sync",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "options_page": "options.html"
+}

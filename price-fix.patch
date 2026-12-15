@@ -1,0 +1,136 @@
+From 681d905a65697f77e779ccfb406baa63217b3e75 Mon Sep 17 00:00:00 2001
+From: renuraj <renuraj18@gmail.com>
+Date: Mon, 14 Dec 2026 03:56:20 +0000
+Subject: [PATCH] Fill missing Meesho order prices
+
+- A price of 0 (return and cancelled lists) no longer replaces a real price.
+- Prices already read from inventory fill orders after every capture, so an
+  order that arrives after its SKU's price was read gets it at once; blank and
+  0 prices are both filled.
+- Price lookups now cover the last 7 days, any status but Cancelled, and
+  orders already in the sheet, for SKUs with no saved price.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016vVnSF18QnTC5vwALPqEb1
+---
+ server/src/db.ts               | 21 ++++++++++++++++-----
+ server/src/index.ts            | 15 ++++++++-------
+ server/src/merge.ts            |  3 +++
+ server/test/merge-plan.test.ts |  8 ++++++++
+ 4 files changed, 35 insertions(+), 12 deletions(-)
+
+diff --git a/server/src/db.ts b/server/src/db.ts
+index b74b8fa..7d0ec64 100644
+--- a/server/src/db.ts
++++ b/server/src/db.ts
+@@ -298,7 +298,7 @@ export async function applyPatches(db: D1Database, firm: string, patches: OrderP
+ }
+ 
+ export async function applyPrices(db: D1Database, firm: string, prices: PricePatch[]): Promise<void> {
+-  if (prices.length === 0) return;
++  if (prices.length === 0) return fillPrices(db, firm);
+   const stmts = prices.map((p) =>
+     db
+       .prepare(
+@@ -308,15 +308,26 @@ export async function applyPrices(db: D1Database, firm: string, prices: PricePat
+       .bind(firm, p.sku, p.size, p.price, nowIso()),
+   );
+   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+-  // Fill prices on orders that have none yet: same SKU, same size or a size-less price.
++  await fillPrices(db, firm);
++}
++
++/**
++ * Fills prices on Meesho orders that have none (blank or 0) from the prices
++ * already read off the inventory pages: same SKU, same size or a size-less
++ * price. Run after every capture, so an order that arrives after its SKU's
++ * price was read gets it straight away.
++ */
++export async function fillPrices(db: D1Database, firm: string): Promise<void> {
+   await db
+     .prepare(
+-      `UPDATE orders SET dirty = 1, updated_at = ?, price = (
++      `UPDATE orders SET dirty = 1, updated_at = ?1, price = (
+          SELECT p.price FROM prices p WHERE p.firm = orders.firm AND p.sku = orders.sku
+            AND (p.size = COALESCE(orders.size, '') OR p.size = '') ORDER BY p.size = '' LIMIT 1)
+-       WHERE firm = ? AND platform = 'Meesho' AND price IS NULL AND sku IN (SELECT sku FROM prices WHERE firm = ?)`,
++       WHERE firm = ?2 AND platform = 'Meesho' AND (price IS NULL OR price = 0)
++         AND EXISTS (SELECT 1 FROM prices p WHERE p.firm = orders.firm AND p.sku = orders.sku
++           AND (p.size = COALESCE(orders.size, '') OR p.size = ''))`,
+     )
+-    .bind(nowIso(), firm, firm)
++    .bind(nowIso(), firm)
+     .run();
+ }
+ 
+diff --git a/server/src/index.ts b/server/src/index.ts
+index dc9a092..ddf2fac 100644
+--- a/server/src/index.ts
++++ b/server/src/index.ts
+@@ -95,13 +95,13 @@ async function body<T>(req: Request): Promise<T> {
+ /* ---------------- extension API ---------------- */
+ 
+ /** Prices are looked up only for orders placed in this many days, today included. */
+-const PRICE_LOOKUP_DAYS = 3;
++const PRICE_LOOKUP_DAYS = 7;
+ 
+ /**
+- * SKUs of this firm's recent open orders (Pending or Ready to Ship, not written
+- * to the sheet yet) that have no price, Pending first, leaving out ones searched
+- * recently. Shipped, cancelled, returned and older orders are left alone, and
+- * orders already in the sheet keep the price the sheet has.
++ * SKUs of this firm's recent orders (any status but Cancelled) that have no
++ * price and whose SKU has no saved price yet, Pending first, leaving out ones
++ * searched recently. Orders already written to the sheet are included: the
++ * price is saved in the app (the sheet keeps what it has, as before).
+  */
+ async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
+   const { priceLookupsPerSync, priceRetryHours } = await getExtensionSettings(env.DB);
+@@ -110,8 +110,9 @@ async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
+   const days = Array.from({ length: PRICE_LOOKUP_DAYS }, (_, i) => formatSheetDate(Date.now() - i * 86_400_000));
+   const { results } = await env.DB.prepare(
+     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
+-     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
+-       AND o.status IN ('Pending', 'Ready to Ship') AND o.order_date IN (SELECT value FROM json_each(?4))
++     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND (o.price IS NULL OR o.price = 0) AND o.sku IS NOT NULL AND o.sku <> ''
++       AND o.status <> 'Cancelled' AND o.order_date IN (SELECT value FROM json_each(?4))
++       AND NOT EXISTS (SELECT 1 FROM prices p WHERE p.firm = ?1 AND p.sku = o.sku)
+        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
+      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
+   )
+diff --git a/server/src/merge.ts b/server/src/merge.ts
+index 5ad68f5..117b9bd 100644
+--- a/server/src/merge.ts
++++ b/server/src/merge.ts
+@@ -60,6 +60,9 @@ export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRo
+   for (const key of VALUE_FIELDS) {
+     const v = patch[key];
+     if (v === undefined || v === null || v === "") continue;
++    // Return and cancelled lists report a price of 0: that is "not shown", not a
++    // real price, so it never replaces one.
++    if (key === "price" && v === 0) continue;
+     if (row[key] !== v) {
+       (row as unknown as Record<string, unknown>)[key] = v;
+       changed = true;
+diff --git a/server/test/merge-plan.test.ts b/server/test/merge-plan.test.ts
+index 693139c..8f57eab 100644
+--- a/server/test/merge-plan.test.ts
++++ b/server/test/merge-plan.test.ts
+@@ -17,6 +17,14 @@ describe("mergeOrder", () => {
+     const real = { ...o, status: "Shipped", statusRank: 3 };
+     expect(mergeOrder(real, { subOrderId: "Y_1", status: "Ready to Ship" }).row.status).toBe("Shipped");
+   });
++  it("never lets a 0 price from a return or cancelled list replace a real price", () => {
++    let o = mergeOrder(emptyOrder("F", "Z_1"), { subOrderId: "Z_1", status: "Shipped", price: 650 }).row;
++    const back = mergeOrder(o, { subOrderId: "Z_1", status: "Return in transit", price: 0 });
++    expect(back.row.price).toBe(650);
++    expect(back.row.status).toBe("Return in transit");
++    o = mergeOrder(emptyOrder("F", "Z_2"), { subOrderId: "Z_2", status: "Return in transit", price: 0 }).row;
++    expect(o.price).toBeNull();
++  });
+   it("moves status forward only", () => {
+     let o = emptyOrder("Key2Global", "X_1");
+     o = mergeOrder(o, { subOrderId: "X_1", status: "Shipped", courier: "Valmo" }).row;
+-- 
+2.43.0
+
