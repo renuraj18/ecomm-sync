@@ -2148,7 +2148,7 @@
         el("span", { class: "pill bad", text: r.labels.notDownloaded + " not downloaded", title: "Meesho orders placed today whose label is not downloaded" }),
         r.labels.unread ? el("span", { class: "pill muted", text: r.labels.unread + " not read yet", title: "Meesho orders whose label state has not been read from the Ready to Ship tab" }) : null
       ])),
-      kpi("Cancelled orders", total("cancelled"), total("cancelledValue"), note("Cancelled yesterday and today", total("cancelledUnpriced")), "", "orders:cancelled:", null,
+      kpi("Cancelled orders", total("cancelled"), total("cancelledValue"), note("Cancelled today", total("cancelledUnpriced")), "", "orders:cancelled:", null,
         // These parcels are still in the pickup pile.
         el("span", { class: "newbadges" }, [packCounts(r.packed.cancelled, Math.max(0, total("cancelled") - r.packed.cancelled)), r.packed.cancelled ? el("span", { class: "packed pulled", text: r.packed.cancelled + " packed \u2014 remove" }) : null])),
       kpi("Returns", c.rto.inTransit + c.customer.inTransit, null, "In transit \u00b7 " + (c.rto.delivered + c.customer.delivered) + " delivered", "", "ov-rto",
@@ -2289,7 +2289,7 @@
       overdue: open.filter(FILTERS.overdue),
       today: open.filter(FILTERS.duepickup),
       "new": placed,
-      // Cancelled yesterday and today, whatever their order date.
+      // Cancelled today, whatever their order date.
       cancelled: newestFirst(r.cancelledRecent || []),
       all: newestFirst(open.concat(placed.filter(function (o) { return !byKey.has(key(o)); })))
     };
@@ -2327,7 +2327,7 @@
     });
     if (!list.length) {
       box.append(el("p", { class: "hint", text: find || ordersView.show || ordersView.mark ? "No orders here match."
-        : { pack: "Nothing left to pack.", pickup: "Nothing packed yet. Scan a slip on the Packing tab.", overdue: "No overdue orders.", today: "Nothing to be picked up today.", "new": "No orders placed today have been read yet.", cancelled: "No orders cancelled yesterday or today.", all: "No open orders." }[ordersView.stage] }));
+        : { pack: "Nothing left to pack.", pickup: "Nothing packed yet. Scan a slip on the Packing tab.", overdue: "No overdue orders.", today: "Nothing to be picked up today.", "new": "No orders placed today have been read yet.", cancelled: "No orders cancelled today.", all: "No open orders." }[ordersView.stage] }));
     }
     if (list.length > STAGE_SIZE) {
       box.append(el("button", { class: "btn secondary small more-btn", type: "button", "aria-expanded": String(ordersView.all),

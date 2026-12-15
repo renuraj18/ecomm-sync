@@ -233,10 +233,10 @@ const IST_OFFSET_MS = 330 * 60 * 1000;
 
 /**
  * The start of the cancellation window: midnight India time at the start of
- * yesterday, so the list covers yesterday and today. As the sync stores times (ISO, UTC).
+ * today, so the list covers today's cancellations only (Renu, 15 Dec). As the sync stores times (ISO, UTC).
  */
 export function cancelledSince(now: number): string {
-  return new Date(startOfDayIst(now) - DAY_MS).toISOString();
+  return new Date(startOfDayIst(now)).toISOString();
 }
 
 /** Midnight India time at the start of today, as epoch milliseconds. */
@@ -281,7 +281,7 @@ export async function ordersSummary(db: D1Database, now = Date.now()) {
          WHERE s.packed_at IS NOT NULL AND s.pulled_at IS NULL AND orders.status = 'Cancelled' ORDER BY s.packed_at DESC LIMIT 100`,
       )
       .all<Record<string, string | number | null>>(),
-    // Cancelled in the last week, whatever their order date: the Cancelled tab lists these.
+    // Cancelled today, whatever their order date: the Cancelled tab lists these.
     db
       .prepare(
         `SELECT firm, platform, sub_order_id, sku, product, size, qty, price, ${VALUE} AS value, status, order_date, dispatch_date, awb, updated_at, ${MASTER_OF_ORDER} AS master, ${IMAGE_OF_ORDER} AS image,
