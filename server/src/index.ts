@@ -27,6 +27,7 @@ import {
 import { findProblems } from "./alerts.js";
 import { listedOrders, saveListed } from "./listed.js";
 import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
+import { readListings, saveListings, setListing, topSkus } from "./listings.js";
 import type { ClaimRow } from "./today.js";
 import { UserError } from "./errors.js";
 import { missingPrices, requestedSkus, requestLookups, saveOrderPrice } from "./missing-prices.js";
@@ -226,6 +227,8 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     // Saved even when the response is already stored: unchanged figures are still current.
     const facts = readFacts(apiUrl, c.pageUrl, parseJsonSafe(c.text));
     await saveFacts(env.DB, device.firm, facts, new Date().toISOString());
+    // The catalog ID / FSN / ASIN of each seller SKU in it, for the SKU master.
+    await saveListings(env.DB, device.firm, readListings(c.pageUrl, parseJsonSafe(c.text)), new Date().toISOString());
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,
@@ -474,6 +477,8 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/orders/price-lookups" && m === "POST") return json(await requestLookups(env.DB, await body(req)));
   if (p === "/orders/price" && m === "PUT") return json(await saveOrderPrice(env.DB, await body(req)));
   if (p === "/skus/price" && m === "PUT") return json(await setPrice(env.DB, await body(req)));
+  if (p === "/skus/listing" && m === "PUT") return json(await setListing(env.DB, await body(req)));
+  if (p === "/skus/top" && m === "GET") return json(await topSkus(env.DB, Object.fromEntries(url.searchParams)));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
     const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
@@ -561,6 +566,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       if (parsed === null) continue;
       const { patches, prices } = extract(parsed, c.page_url);
       await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
+      await saveListings(env.DB, c.firm, readListings(c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);
       await savePackets(env.DB, c.firm, patches, c.created_at);
       await applyPrices(env.DB, c.firm, prices);

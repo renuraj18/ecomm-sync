@@ -492,6 +492,27 @@
   .msku-tiles div { border-radius: 10px; padding: 10px 12px; font-size: 12px; font-weight: 600; }
   .msku-tiles b { display: block; font-size: 22px; }
   .msku-note { background: var(--code); border-radius: 8px; padding: 8px 10px; margin: 0; }
+  /* Marketplace IDs (Meesho catalog ID, Flipkart FSN, Amazon ASIN) and Top performers. */
+  .idtags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .idtag { font-size: 11.5px; background: var(--code); color: var(--fg); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+  .idtag b { font-weight: 600; color: var(--muted); margin-right: 3px; }
+  .idbox { width: 176px; flex: none; font-size: 13px; letter-spacing: -.2px; }
+  .idbox.typed { border-color: var(--accent); }
+  .top-list { display: grid; gap: 10px; margin-top: 12px; }
+  .top-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+  .top-head { display: flex; gap: 10px; align-items: flex-start; }
+  .top-rank { font-weight: 700; color: var(--muted); min-width: 24px; }
+  .top-head .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .top-head .mcode { font-weight: 700; }
+  .top-head .sub, .top-id .sub { font-size: 12px; color: var(--muted); }
+  .top-figs { text-align: right; font-size: 13px; white-space: nowrap; }
+  .top-figs b { font-size: 16px; display: block; }
+  .top-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-left: 34px; }
+  .top-id code { font-size: 14px; font-weight: 600; }
+  .top-id .btn { min-height: 36px; }
+  .top-tools { align-items: end; }
+  .top-tools > label { flex: 0 1 150px; }
+  @media (max-width: 760px) { .top-id { padding-left: 0; } .top-tools > label { flex: 1 1 130px; } .idbox { width: 120px; } }
   @media (max-width: 760px) {
     dialog.sheet { margin: auto 0 0; width: 100vw; max-width: 100vw; height: 92dvh; border-radius: 18px 18px 0 0; }
     #msku-table thead { display: none; }
@@ -811,6 +832,7 @@
       <div class="row" role="tablist" aria-label="SKU views" style="margin:14px 0 12px">
         <button class="btn small" type="button" role="tab" data-skuview="masters" aria-selected="true">Master SKUs</button>
         <button class="btn secondary small" type="button" role="tab" data-skuview="list" aria-selected="false">Seller SKUs <span class="pill warn" id="sku-unmapped"></span></button>
+        <button class="btn secondary small" type="button" role="tab" data-skuview="top" aria-selected="false">Top performers</button>
       </div>
 
       <div data-skupanel="masters">
@@ -855,6 +877,30 @@
           <datalist id="sku-codes"></datalist>
           <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
           <p class="hint" id="sku-more"></p>
+        </section>
+      </div>
+
+      <div data-skupanel="top" hidden>
+        <section class="card">
+          <p class="hint" style="margin-top:0">Master SKUs with the most orders lately (cancelled orders aren't counted), leaving out those with too many returns. Each shows the IDs to run ads on: the Meesho catalog ID, Flipkart FSN and Amazon ASIN. IDs fill in by themselves as the extension syncs; type one in a master SKU's edit panel if it's missing.</p>
+          <div class="row top-tools">
+            <label>Last <select id="top-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label>
+            <label>Returns at most <select id="top-returns"><option value="10">10%</option><option value="20">20%</option><option value="30" selected>30%</option><option value="50">50%</option><option value="100">Any</option></select></label>
+            <label>Show top <select id="top-limit"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option></select></label>
+            <label>Platform <select id="top-platform"><option value="">All platforms</option><option>Meesho</option><option>Flipkart</option><option>Amazon</option></select></label>
+            <label>Firm <select id="top-firm"><option value="">All firms</option></select></label>
+            <div class="row">
+              <button class="btn secondary" id="top-copy" type="button">Copy IDs</button>
+              <button class="btn" id="top-export" type="button">Export for ads</button>
+            </div>
+          </div>
+          <p class="hint" id="top-summary" style="margin-bottom:0"></p>
+          <div class="top-list" id="top-list"></div>
+        </section>
+        <section class="card" id="top-unlinked-box" hidden>
+          <h3 style="margin:0">Selling well, not linked to a master SKU</h3>
+          <p class="hint" style="margin:2px 0 0">Link these on Seller SKUs so they count with their master SKU.</p>
+          <div class="top-list" id="top-unlinked"></div>
         </section>
       </div>
 
@@ -3264,9 +3310,13 @@
       select.replaceChildren.apply(select, [el("option", { value: "", text: f[2] })].concat(values.map(function (v) { return el("option", { value: v, text: v }); })));
       select.value = values.indexOf(was) >= 0 ? was : "";
     });
+    var topFirm = $("#top-firm"), wasFirm = topFirm.value, firms = Array.from(new Set(skuData.skus.map(function (s) { return s.firm; }))).sort();
+    topFirm.replaceChildren.apply(topFirm, [el("option", { value: "", text: "All firms" })].concat(firms.map(function (v) { return el("option", { value: v, text: v }); })));
+    topFirm.value = firms.indexOf(wasFirm) >= 0 ? wasFirm : "";
     renderSkuList();
     renderMasters();
     refreshEdit();
+    if (!$("[data-skupanel=top]").hidden) act(null, loadTop);
   }
 
   function skuMatches() {
@@ -3298,7 +3348,8 @@
       input.addEventListener("change", function () { act(input, function () { return mapTo([s], input.value.trim()); }); });
       var m = s.master ? findMaster(s.master) : null, cost = m ? m.effectiveCost : null;
       tb.append(el("tr", null, [
-        el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("code", { text: s.sku })])]),
+        el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("div", null, [el("code", { text: s.sku }),
+          s.listingId ? el("div", { class: "sub", text: ID_NAMES[s.platform] + " " + s.listingId }) : null])])]),
         el("td", null, [input,
           s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null,
           s.master ? null : el("button", { class: "btn secondary small", type: "button", text: "New…", onclick: function () { openNewMaster([s]); } })]),
@@ -3368,7 +3419,7 @@
         el("td", { class: "num mskudesk" }, [cost == null ? pill("No cost", "warn") : document.createTextNode(rupees(cost))]),
         el("td", { class: "num mskudesk", text: rupees(st.price) }),
         el("td", { class: "num mskuright" }, [profit == null ? (cost == null && window.innerWidth <= 760 ? pill("No cost", "warn") : document.createTextNode("—")) : el("span", { class: "profit" + (profit < 0 ? " neg" : ""), text: rupees(profit) + (window.innerWidth <= 760 ? " / pc" : "") })]),
-        el("td", { class: "counts" }, [st.skus.length ? document.createTextNode(counts || "None on this platform or firm") : pill("None linked", "bad")]),
+        el("td", { class: "counts" }, [st.skus.length ? document.createTextNode(counts || "None on this platform or firm") : pill("None linked", "bad"), idTags(st.scoped)]),
         el("td", { class: "num mskudesk", text: String(st.orders) }),
         el("td", { class: "mskuphone", text: [cost == null ? null : "Cost " + rupees(cost), st.price == null ? null : "sells at " + rupees(st.price), plural(st.orders, "order", "orders")].filter(Boolean).join(" · ") })
       ]));
@@ -3389,11 +3440,104 @@
   function showSkuView(view) {
     $all("[data-skuview]").forEach(function (x) { var on = x.dataset.skuview === view; x.setAttribute("aria-selected", String(on)); x.className = "btn small" + (on ? "" : " secondary"); });
     $all("[data-skupanel]").forEach(function (x) { x.hidden = x.dataset.skupanel !== view; });
+    if (view === "top") act(null, loadTop);
   }
   $("#msku-unlinked-all").addEventListener("click", function () { $("#sku-show").value = "unmapped"; showSkuView("list"); renderSkuList(); });
   $("#msku-search").addEventListener("input", function () { if (skuData) renderMasters(); });
   ["#msku-platform", "#msku-firm"].forEach(function (id) { $(id).addEventListener("change", function () { if (skuData) renderMasters(); }); });
   $("#msku-new").addEventListener("click", function () { if (skuData) openNewMaster([]); });
+
+  /* Marketplace IDs: the Meesho catalog ID, Flipkart FSN and Amazon ASIN of each seller SKU. */
+  var ID_NAMES = { Meesho: "Catalog ID", Flipkart: "FSN", Amazon: "ASIN" };
+  var ID_SHORT = { Meesho: "Meesho", Flipkart: "FK", Amazon: "AMZ" };
+  /** One tag per different ID among these seller SKUs; at most 3, then "+n more". */
+  function idTags(skus) {
+    var seen = {}, tags = [];
+    skus.forEach(function (s) { var k = s.platform + " " + s.listingId; if (s.listingId && !seen[k]) { seen[k] = 1; tags.push(s); } });
+    if (!tags.length) return null;
+    var shown = tags.slice(0, 3).map(function (s) { return el("span", { class: "idtag", title: s.platform + " " + ID_NAMES[s.platform] }, [el("b", { text: ID_SHORT[s.platform] }), s.listingId]); });
+    if (tags.length > 3) shown.push(el("span", { class: "idtag", text: "+" + (tags.length - 3) + " more" }));
+    return el("div", { class: "idtags" }, shown);
+  }
+  function idBox(s) {
+    var input = el("input", { class: "idbox" + (s.listingTyped ? " typed" : ""), placeholder: ID_NAMES[s.platform] || "ID", autocomplete: "off",
+      "aria-label": (ID_NAMES[s.platform] || "ID") + " of " + s.sku, title: s.listingTyped ? "Typed by you. Clear it to use the one the sync reads." : s.listingId ? "Read from " + s.platform : "Not read yet: type it, or it fills in after a sync" });
+    input.value = s.listingId || "";
+    input.addEventListener("click", function (ev) { ev.stopPropagation(); });
+    input.addEventListener("change", function () {
+      act(input, function () { return skuSave("PUT", "/skus/listing", { platform: s.platform, firm: s.firm, sku: s.sku, listingId: input.value }, input.value.trim() ? ID_NAMES[s.platform] + " saved." : ID_NAMES[s.platform] + " cleared."); });
+    });
+    return input;
+  }
+  function copyText(text, what) {
+    if (!navigator.clipboard) return toast("Copying isn't allowed here. Select the text and copy it.", true);
+    navigator.clipboard.writeText(text).then(function () { toast(what + " copied."); }, function () { toast("Couldn't copy. Select the text and copy it.", true); });
+  }
+
+  /* Top performers. */
+  var topData = null;
+  async function loadTop() {
+    var q = new URLSearchParams({ days: $("#top-days").value, maxReturns: $("#top-returns").value, limit: $("#top-limit").value, platform: $("#top-platform").value, firm: $("#top-firm").value });
+    topData = await api("GET", "/skus/top?" + q.toString());
+    renderTop();
+  }
+  function idLine(a) {
+    var name = ID_NAMES[a.platform] || "ID";
+    return el("div", { class: "top-id" }, [
+      el("span", { class: "idtag" }, [el("b", { text: ID_SHORT[a.platform] || a.platform }), name]),
+      a.listingId ? el("code", { text: a.listingId }) : pill("No " + name + " yet", "warn"),
+      a.listingId ? el("button", { class: "btn secondary small", type: "button", text: "Copy", "aria-label": "Copy " + name + " " + a.listingId, onclick: function () { copyText(a.listingId, a.platform + " " + name); } }) : null,
+      el("span", { class: "sub", text: [a.firm, a.skus.length > 1 ? plural(a.skus.length, "SKU", "SKUs") : a.skus[0], plural(a.orders, "order", "orders")].join(" · ") })
+    ]);
+  }
+  function topFigs(r) {
+    return el("div", { class: "top-figs" }, [el("b", { text: String(r.orders) }), document.createTextNode(r.orders === 1 ? "order" : "orders"),
+      el("div", { class: "sub", text: r.returnPct + "% returned" })]);
+  }
+  function renderTop() {
+    if (!topData) return;
+    var t = topData, box = $("#top-list");
+    $("#top-summary").textContent = "Orders from " + t.from + " to " + t.to + ". " + plural(t.masters.length, "master SKU", "master SKUs") + " shown" +
+      (t.hiddenForReturns ? "; " + plural(t.hiddenForReturns, "more is", "more are") + " left out for returns above " + t.maxReturns + "%." : ".") +
+      (t.masters.some(function (m) { return m.ads.some(function (a) { return !a.listingId; }); }) ? " A missing ID fills in after the next full sync, or type it in the master SKU." : "");
+    box.replaceChildren.apply(box, t.masters.map(function (m, i) {
+      var open = function () { openMaster(m.code); };
+      return el("div", { class: "top-card" }, [
+        el("div", { class: "top-head" }, [el("span", { class: "top-rank", text: String(i + 1) }), thumb(m.image, m.code),
+          el("div", { class: "grow" }, [el("button", { class: "linkbtn mcode", type: "button", text: m.code, onclick: open, style: "padding:0;color:var(--fg)" }),
+            el("div", { class: "sub", text: [m.product, m.colour].filter(Boolean).join(" · ") })]),
+          topFigs(m)])
+      ].concat(m.ads.map(idLine)));
+    }));
+    if (!t.masters.length) box.append(el("p", { class: "hint", text: "No master SKU had orders in these days. Try more days, or link seller SKUs to master SKUs." }));
+    $("#top-unlinked-box").hidden = !t.unlinked.length;
+    $("#top-unlinked").replaceChildren.apply($("#top-unlinked"), t.unlinked.map(function (s) {
+      return el("div", { class: "top-card" }, [
+        el("div", { class: "top-head" }, [thumb(s.image, s.sku), el("div", { class: "grow" }, [el("code", { text: s.sku }), el("div", { class: "sub", text: [s.platform, s.firm, s.product].filter(Boolean).join(" · ") })]), topFigs(s)]),
+        idLine({ platform: s.platform, firm: s.firm, listingId: s.listingId, skus: [s.sku], orders: s.orders })
+      ]);
+    }));
+  }
+  function topRows() {
+    var rows = [];
+    topData.masters.forEach(function (m, i) {
+      m.ads.forEach(function (a) { rows.push([i + 1, m.code, m.product, m.colour, a.platform, a.firm, ID_NAMES[a.platform], a.listingId || "", a.skus.join("; "), a.orders, a.returns, m.orders, m.returnPct + "%"]); });
+    });
+    topData.unlinked.forEach(function (s) { rows.push(["", "", s.product, "", s.platform, s.firm, ID_NAMES[s.platform], s.listingId || "", s.sku, s.orders, s.returns, "", s.returnPct + "%"]); });
+    return rows;
+  }
+  $("#top-export").addEventListener("click", function () {
+    if (!topData) return;
+    downloadCsv("top-skus-for-ads-" + new Date().toISOString().slice(0, 10) + ".csv",
+      [["Rank", "Master SKU", "Product", "Colour", "Site", "Firm", "ID type", "ID", "Seller SKUs", "Orders (this ID)", "Returns (this ID)", "Master SKU orders", "Master SKU returns"]].concat(topRows()));
+  });
+  $("#top-copy").addEventListener("click", function () {
+    if (!topData) return;
+    var seen = {}, ids = topRows().map(function (r) { return r[7]; }).filter(function (id) { if (!id || seen[id]) return false; seen[id] = 1; return true; });
+    if (!ids.length) return toast("None of these have an ID yet.", true);
+    copyText(ids.join("\n"), plural(ids.length, "ID", "IDs"));
+  });
+  ["#top-days", "#top-returns", "#top-limit", "#top-platform", "#top-firm"].forEach(function (id) { $(id).addEventListener("change", function () { act(null, loadTop); }); });
 
   /* Edit panel. */
   function openMaster(code) {
@@ -3453,7 +3597,7 @@
     });
     var shown = mskuLinksAll ? list : list.slice(0, 20), box = $("#msku-links");
     box.replaceChildren.apply(box, shown.map(function (s) {
-      return el("div", { class: "msku-item" }, [skuLine(s),
+      return el("div", { class: "msku-item" }, [skuLine(s), idBox(s),
         el("button", { class: "linkbtn unlink", type: "button", text: "Unlink", "aria-label": "Unlink " + s.sku, onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })]);
     }));
     if (!all.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: "No seller SKUs linked yet. Use + Link SKUs." }));

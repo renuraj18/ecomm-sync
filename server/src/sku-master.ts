@@ -1,6 +1,7 @@
 import { listFirms } from "./config.js";
 import { UserError } from "./errors.js";
 import { SITES } from "./sites.js";
+import { listingFinder, readListingRows } from "./listings.js";
 
 /**
  * The SKU master: products with a cost, master SKUs under them, and the
@@ -121,8 +122,9 @@ async function readMaster(db: D1Database) {
 
 /** Everything the SKUs tab shows: the master SKUs, and every SKU seen on orders or mapped. */
 export async function skuOverview(db: D1Database) {
-  const [{ products, masters }, { results: typed }, { results: skus }] = await Promise.all([
+  const [{ products, masters }, listingRows, { results: typed }, { results: skus }] = await Promise.all([
     readMaster(db),
+    readListingRows(db),
     db.prepare("SELECT platform, firm, sku, price FROM sku_price").all<{ platform: string; firm: string; sku: string; price: number }>(),
     db.prepare(
       `WITH seen AS (
@@ -149,6 +151,7 @@ export async function skuOverview(db: D1Database) {
   ]);
   const key = (s: { platform: string; firm: string; sku: string }) => `${s.platform}\n${s.firm}\n${s.sku.toLowerCase()}`;
   const own = new Map(typed.map((t) => [key(t), t.price]));
+  const findListing = listingFinder(listingRows);
   return {
     products,
     masters: masters.map((m) => ({
@@ -163,6 +166,9 @@ export async function skuOverview(db: D1Database) {
       /** The price from orders or inventory, and whether a typed one replaces it. */
       seenPrice: s.price ?? null,
       typed: own.has(key(s)),
+      /** The Meesho catalog ID, Flipkart FSN or Amazon ASIN; listingTyped when typed on this tab. */
+      listingId: findListing(s)?.id ?? null,
+      listingTyped: findListing(s)?.typed ?? false,
       suggestion: s.master ? null : suggest(s, skus, masters, products),
     })),
   };
