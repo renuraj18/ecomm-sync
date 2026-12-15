@@ -657,12 +657,6 @@
         <p class="hint">Cancelled after packing. Take these parcels out before the courier comes, then press Removed from pile.</p>
         <div class="orderlist"></div>
       </section>
-      <section class="box" id="mp-box" hidden>
-        <div class="boxhead"><div><h3 id="mp-title">Missing prices</h3><p class="hint">Look up asks the extension to search Meesho for the SKU on its next sync. Or type the price and Save: it fills every blank order with that SKU and size.</p></div>
-          <div class="mp-act"><label class="hint"><input type="checkbox" id="mp-cancelled"> Show cancelled</label>
-            <button class="btn secondary small" type="button" id="mp-all">Look up all on next sync</button></div></div>
-        <div id="mp-list"></div>
-      </section>
       <p class="hint" id="orders-summary" role="status"></p>
       <div id="orders-list" class="orderlist"></div>
       </div>
@@ -733,6 +727,17 @@
           </div>
         </div>
         <div class="scroll" style="margin-top:12px"><table id="sync-table"><thead><tr><th>Browser</th><th>State</th><th>Extension</th><th>Last sync</th><th>Last full sync</th><th>Settings</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" id="mp-box" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2 id="mp-title">Missing prices</h2>
+            <p class="hint" style="margin:0">Look up asks the extension to search Meesho for the SKU on its next sync. Or type the price and Save: it fills every blank order with that SKU and size.</p>
+          </div>
+          <div class="mp-act"><label class="hint"><input type="checkbox" id="mp-cancelled"> Show cancelled</label>
+            <button class="btn secondary small" type="button" id="mp-all">Look up all on next sync</button></div>
+        </div>
+        <div id="mp-list" style="margin-top:12px"></div>
       </section>
     </div>
 
@@ -1386,6 +1391,7 @@
     if (name === "reports") act(null, loadReport);
     if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); readyToScan(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
+    if (name === "sync") loadMissingPrices();
     if (name === "overview") loadOverview();
     if (name === "orders") {
       loadOrdersTab();
@@ -2313,7 +2319,6 @@
   }
   async function loadOrdersTab() {
     try { ordersData = await api("GET", "/today/orders"); renderOrders(); stamp("orders"); } catch (e) { toast(e.message, true); }
-    loadMissingPrices();
   }
 
   /* Orders tab, "Missing prices": orders with no price; look them up on the next sync or type one in. */
@@ -2333,8 +2338,7 @@
     await loadMissingPrices();
   }
   function renderMissingPrices() {
-    var box = $("#mp-box"), list = $("#mp-list");
-    box.hidden = missing.length === 0 && !$("#mp-cancelled").checked;
+    var list = $("#mp-list");
     $("#mp-title").textContent = "Missing prices (" + missing.length + ")";
     $("#mp-all").disabled = lookupItems(missing).length === 0;
     list.replaceChildren(el("div", { class: "mp-row head" }, ["Firm", "Date", "Sub-order", "SKU", "Size", "Status", "Price"].map(function (h) { return el("span", { text: h }); })));
