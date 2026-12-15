@@ -27,8 +27,10 @@ import {
 import { findProblems } from "./alerts.js";
 import { listedOrders, saveListed } from "./listed.js";
 import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
+import { readListings, saveListings, setListing, topSkus } from "./listings.js";
 import type { ClaimRow } from "./today.js";
 import { UserError } from "./errors.js";
+import { missingPrices, requestedSkus, requestLookups, saveOrderPrice } from "./missing-prices.js";
 import { formatSheetDate } from "./dates.js";
 import { extract, parseJsonSafe } from "./extract.js";
 import { parseServiceAccount } from "./google.js";
@@ -45,6 +47,7 @@ import {
   updateStaff, type Caller,
 } from "./staff.js";
 import { cameBackDay, dailyOrders } from "./daily.js";
+import { returnsList } from "./returns-list.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, importSheet, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
@@ -95,13 +98,13 @@ async function body<T>(req: Request): Promise<T> {
 /* ---------------- extension API ---------------- */
 
 /** Prices are looked up only for orders placed in this many days, today included. */
-const PRICE_LOOKUP_DAYS = 3;
+const PRICE_LOOKUP_DAYS = 7;
 
 /**
- * SKUs of this firm's recent open orders (Pending or Ready to Ship, not written
- * to the sheet yet) that have no price, Pending first, leaving out ones searched
- * recently. Shipped, cancelled, returned and older orders are left alone, and
- * orders already in the sheet keep the price the sheet has.
+ * SKUs of this firm's recent orders (any status but Cancelled) that have no
+ * price and whose SKU has no saved price yet, Pending first, leaving out ones
+ * searched recently. Orders already written to the sheet are included: the
+ * price is saved in the app (the sheet keeps what it has, as before).
  */
 async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const { priceLookupsPerSync, priceRetryHours } = await getExtensionSettings(env.DB);
@@ -110,14 +113,17 @@ async function skusNeedingPrice(env: Env, firm: string): Promise<string[]> {
   const days = Array.from({ length: PRICE_LOOKUP_DAYS }, (_, i) => formatSheetDate(Date.now() - i * 86_400_000));
   const { results } = await env.DB.prepare(
     `SELECT o.sku, MIN(o.status_rank) AS r, MAX(o.updated_at) AS u FROM orders o
-     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND o.price IS NULL AND o.synced_at IS NULL AND o.sku IS NOT NULL AND o.sku <> ''
-       AND o.status IN ('Pending', 'Ready to Ship') AND o.order_date IN (SELECT value FROM json_each(?4))
+     WHERE o.firm = ?1 AND o.platform = 'Meesho' AND (o.price IS NULL OR o.price = 0) AND o.sku IS NOT NULL AND o.sku <> ''
+       AND o.status <> 'Cancelled' AND o.order_date IN (SELECT value FROM json_each(?4))
+       AND NOT EXISTS (SELECT 1 FROM prices p WHERE p.firm = ?1 AND p.sku = o.sku)
        AND NOT EXISTS (SELECT 1 FROM price_lookups l WHERE l.firm = ?1 AND l.sku = o.sku AND l.tried_at > ?2)
      GROUP BY o.sku ORDER BY r ASC, u DESC LIMIT ?3`,
   )
     .bind(firm, since, priceLookupsPerSync, JSON.stringify(days))
     .all<{ sku: string }>();
-  return results.map((r) => r.sku);
+  // SKUs asked for from admin's Missing prices go first, whatever their date or status.
+  const asked = await requestedSkus(env.DB, firm, priceLookupsPerSync);
+  return [...new Set([...asked, ...results.map((r) => r.sku)])].slice(0, priceLookupsPerSync);
 }
 
 /** Everything an extension is told. configVersion changes whenever any of it does. */
@@ -222,6 +228,8 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     // Saved even when the response is already stored: unchanged figures are still current.
     const facts = readFacts(apiUrl, c.pageUrl, parseJsonSafe(c.text));
     await saveFacts(env.DB, device.firm, facts, new Date().toISOString());
+    // The catalog ID / FSN / ASIN of each seller SKU in it, for the SKU master.
+    await saveListings(env.DB, device.firm, readListings(c.pageUrl, parseJsonSafe(c.text)), new Date().toISOString());
     const id = await storeCapture(env.DB, {
       firm: device.firm,
       deviceId: device.id,
@@ -430,6 +438,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/today" && m === "GET") return json(await overviewSummary(env.DB));
   if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
   if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
+  if (p === "/returns/list" && m === "GET") return json(await returnsList(env.DB));
   if (p === "/returns/came-back" && m === "GET") return json(await cameBackDay(env.DB, url.searchParams.get("day")));
   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
   // Looks a label up without marking anything.
@@ -464,7 +473,14 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/skus/master" && m === "DELETE") return json(await deleteMaster(env.DB, await body(req)));
   if (p === "/skus/product" && m === "POST") return json(await saveProduct(env.DB, await body(req)));
   if (p === "/skus/product" && m === "DELETE") return json(await deleteProduct(env.DB, await body(req)));
+  if (p === "/orders/missing-prices" && m === "GET") {
+    return json({ orders: await missingPrices(env.DB, url.searchParams.get("cancelled") === "1") });
+  }
+  if (p === "/orders/price-lookups" && m === "POST") return json(await requestLookups(env.DB, await body(req)));
+  if (p === "/orders/price" && m === "PUT") return json(await saveOrderPrice(env.DB, await body(req)));
   if (p === "/skus/price" && m === "PUT") return json(await setPrice(env.DB, await body(req)));
+  if (p === "/skus/listing" && m === "PUT") return json(await setListing(env.DB, await body(req)));
+  if (p === "/skus/top" && m === "GET") return json(await topSkus(env.DB, Object.fromEntries(url.searchParams)));
   if (p === "/browsers" && m === "GET") return json(await browsersOverview(env));
   if (p === "/commands" && m === "POST") {
     const { type, deviceId } = await body<{ type?: string; deviceId?: string }>(req);
@@ -552,6 +568,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       if (parsed === null) continue;
       const { patches, prices } = extract(parsed, c.page_url);
       await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
+      await saveListings(env.DB, c.firm, readListings(c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);
       await savePackets(env.DB, c.firm, patches, c.created_at);
       await applyPrices(env.DB, c.firm, prices);

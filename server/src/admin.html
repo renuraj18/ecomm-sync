@@ -306,6 +306,19 @@
   .backrow .right { text-align: right; flex: none; max-width: 45%; }
   .backrow .charge { font-weight: 600; font-variant-numeric: tabular-nums; }
   @media (max-width: 560px) { .backtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* Orders tab: Missing prices. A row per order; on a phone the price box drops below. */
+  .mp-row { display: grid; grid-template-columns: 1.1fr 0.8fr 1.4fr 1.6fr 0.6fr 1.1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .mp-row.head { border-top: 0; font-size: 12px; color: var(--muted); padding-top: 0; }
+  .mp-row code { overflow-wrap: anywhere; }
+  .mp-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .mp-act input { width: 84px; }
+  .mp-note { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: -4px; }
+  @media (max-width: 760px) {
+    .mp-row { grid-template-columns: 1fr 1fr; }
+    .mp-row.head { display: none; }
+    .mp-act { grid-column: 1 / -1; justify-content: flex-start; }
+    .mp-act input { flex: 1; min-width: 0; }
+  }
   .ov2 .tabbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .ov2 .tabbar h2 { font-size: 22px; }
   .ov2 .tabbar > div:first-child:has(> .hint) { flex: 1 1 300px; }
@@ -479,6 +492,27 @@
   .msku-tiles div { border-radius: 10px; padding: 10px 12px; font-size: 12px; font-weight: 600; }
   .msku-tiles b { display: block; font-size: 22px; }
   .msku-note { background: var(--code); border-radius: 8px; padding: 8px 10px; margin: 0; }
+  /* Marketplace IDs (Meesho catalog ID, Flipkart FSN, Amazon ASIN) and Top performers. */
+  .idtags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .idtag { font-size: 11.5px; background: var(--code); color: var(--fg); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+  .idtag b { font-weight: 600; color: var(--muted); margin-right: 3px; }
+  .idbox { width: 176px; flex: none; font-size: 13px; letter-spacing: -.2px; }
+  .idbox.typed { border-color: var(--accent); }
+  .top-list { display: grid; gap: 10px; margin-top: 12px; }
+  .top-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+  .top-head { display: flex; gap: 10px; align-items: flex-start; }
+  .top-rank { font-weight: 700; color: var(--muted); min-width: 24px; }
+  .top-head .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .top-head .mcode { font-weight: 700; }
+  .top-head .sub, .top-id .sub { font-size: 12px; color: var(--muted); }
+  .top-figs { text-align: right; font-size: 13px; white-space: nowrap; }
+  .top-figs b { font-size: 16px; display: block; }
+  .top-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-left: 34px; }
+  .top-id code { font-size: 14px; font-weight: 600; }
+  .top-id .btn { min-height: 36px; }
+  .top-tools { align-items: end; }
+  .top-tools > label { flex: 0 1 150px; }
+  @media (max-width: 760px) { .top-id { padding-left: 0; } .top-tools > label { flex: 1 1 130px; } .idbox { width: 120px; } }
   @media (max-width: 760px) {
     dialog.sheet { margin: auto 0 0; width: 100vw; max-width: 100vw; height: 92dvh; border-radius: 18px 18px 0 0; }
     #msku-table thead { display: none; }
@@ -500,6 +534,54 @@
   #photo img { display: block; max-width: 100%; max-height: 76vh; margin: 0 auto; border-radius: 8px; }
   #photo p { margin: 8px 0 0; font-size: 13px; }
   @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
+  /* Returns tab: a table on a computer, one card per return on a phone. */
+  .retkinds { display: flex; flex-wrap: wrap; gap: 8px; }
+  .retkinds button { font: inherit; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  .retkinds button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .retkinds button[data-kind=""][aria-pressed="true"] { background: var(--fg); color: var(--panel); outline: 0; }
+  .rk-customer { background: var(--info-bg) !important; color: var(--info) !important; }
+  .rk-rto { background: var(--warn-bg) !important; color: var(--warn) !important; }
+  .rk-other { background: var(--code) !important; color: var(--muted) !important; }
+  .rkind { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .retwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  .rettable { width: 100%; min-width: 1080px; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+  .rettable th, .rettable td { text-align: left; vertical-align: top; padding: 10px; border-bottom: 1px solid var(--line); }
+  .rettable thead th { background: var(--side); font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+  .rettable tbody tr:last-child td { border-bottom: 0; }
+  .rettable .num { text-align: right; white-space: nowrap; }
+  .rettable .sub { color: var(--muted); font-size: 12.5px; }
+  .rettable .prod { display: flex; gap: 10px; min-width: 200px; }
+  .rettable .prod b { overflow-wrap: anywhere; }
+  .rettable .prod .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rettable .prod .phone-only { display: none; }
+  .rettable .c-raised { white-space: nowrap; }
+  .rettable .c-order { min-width: 170px; }
+  .rettable .c-order .orderlink { word-break: break-all; }
+  .rettable .charged { color: var(--bad); font-weight: 600; }
+  .rettable .none { color: var(--muted); }
+  .rettable code { font-size: 12.5px; overflow-wrap: anywhere; }
+  .rettable .phone-only { display: none; }
+  .retmore { margin-top: 8px; }
+  .retmore > summary { cursor: pointer; font-weight: 600; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .retmore[open] > summary { margin-bottom: 16px; }
+  .retmore[open] { display: flex; flex-direction: column; gap: 16px; }
+  @media (max-width: 760px) {
+    .retwrap { border: 0; background: none; overflow: visible; }
+    .rettable, .rettable tbody { display: block; min-width: 0; }
+    .rettable thead { display: none; }
+    .rettable tbody tr { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; row-gap: 4px; align-items: center;
+      grid-template-areas: "prod prod price" "type status charge" "raised back back" "order order order" "track track track";
+      padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .rettable td { display: block; padding: 0; border: 0 !important; }
+    .rettable .c-prod { grid-area: prod; } .rettable .c-price { grid-area: price; align-self: start; font-weight: 600; font-size: 15px; }
+    .rettable .c-type { grid-area: type; } .rettable .c-status { grid-area: status; } .rettable .c-charge { grid-area: charge; }
+    .rettable .c-raised { grid-area: raised; color: var(--muted); font-size: 12.5px; } .rettable .c-raised::before { content: "Raised "; }
+    .rettable .c-back { grid-area: back; font-size: 12.5px; } .rettable .c-order { grid-area: order; } .rettable .c-track { grid-area: track; }
+    .rettable .c-charge::before { content: "charge "; color: var(--muted); font-weight: 400; font-size: 12px; }
+    .rettable .c-type .sub { display: none; }
+    .rettable .phone-only { display: block !important; }
+    .rettable .c-track:empty, .rettable .c-back:empty { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -630,8 +712,59 @@
 
     <div data-panel="returns" hidden>
       <div class="ov2">
-      <div class="tabbar"><div><h2>Returns and claims</h2><p class="hint">Loads when you open this tab or click Refresh. <span id="returns-updated"></span></p></div>
+      <div class="tabbar"><div><h2>Returns</h2><p class="hint">Every return and claim from Meesho, Flipkart and Amazon. <span id="returns-updated"></span></p></div>
+        <button class="btn secondary" type="button" id="returns-export">Export</button>
         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
+      <div class="stages" id="ret-stages" role="group" aria-label="Return stage">
+        <button type="button" data-stage="coming" aria-pressed="true">Coming back <b></b></button>
+        <button type="button" data-stage="late" aria-pressed="false">Late <b></b></button>
+        <button type="button" data-stage="back" aria-pressed="false">Came back <b></b></button>
+        <button type="button" data-stage="lost" aria-pressed="false">Lost or claim <b></b></button>
+        <button type="button" data-stage="all" aria-pressed="false">All <b></b></button>
+      </div>
+      <div class="retkinds" id="ret-kinds" role="group" aria-label="Who sent it back">
+        <button type="button" data-kind="" aria-pressed="true">All types</button>
+        <button type="button" data-kind="customer" class="rk-customer" aria-pressed="false">Customer return <span></span></button>
+        <button type="button" data-kind="rto" class="rk-rto" aria-pressed="false">Courier return (RTO) <span></span></button>
+        <button type="button" data-kind="other" class="rk-other" aria-pressed="false">Not said <span></span></button>
+      </div>
+      <div class="row">
+        <label>Search, or scan a return parcel <span class="searchwrap"><input id="ret-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"><button class="searchcam" type="button" id="ret-camera" data-icon aria-label="Scan with camera" title="Scan with camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+        <label>Marketplace <select id="ret-platform">
+          <option value="">All marketplaces</option>
+          <option value="Meesho">Meesho</option>
+          <option value="Flipkart">Flipkart</option>
+          <option value="Amazon">Amazon</option>
+        </select></label>
+        <label>Firm <select id="ret-firm">
+          <option value="">All firms</option>
+        </select></label>
+        <label>Product <select id="ret-product">
+          <option value="">All products</option>
+          <option value="Shirts">Shirts</option>
+          <option value="Sarees">Sarees</option>
+          <option value="Combos">Combos</option>
+          <option value="Other">Other</option>
+        </select></label>
+        <label>Raised <select id="ret-days">
+          <option value="">Any time</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </select></label>
+      </div>
+      <video id="ret-video" class="scanvideo" muted playsinline hidden></video>
+      <p class="hint" id="ret-summary" role="status"></p>
+      <div class="retwrap">
+        <table class="rettable">
+          <thead><tr><th scope="col">Product</th><th scope="col">Order</th><th scope="col">Return type</th><th scope="col">Status</th><th scope="col">Raised</th><th scope="col">Back by / came back</th><th scope="col">Tracking</th><th scope="col" class="num">Price</th><th scope="col" class="num">Charge</th></tr></thead>
+          <tbody id="ret-rows"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="ret-empty" hidden></p>
+      <button class="btn secondary small more-btn" type="button" id="ret-more-rows" hidden></button>
+      <details class="retmore" id="ret-more">
+        <summary>Charts, day-by-day "Came back" and claim details</summary>
       <div class="kpis" id="ret-kpis"></div>
       <section class="box" id="back-box">
         <div class="boxhead"><div><h3>Came back</h3><p class="hint">Returns that reached you on this day, by the site's own date. Add these pieces back to stock.</p></div>
@@ -671,6 +804,7 @@
           <div id="ov-other"></div>
         </section>
       </div>
+      </details>
       </div>
     </div>
 
@@ -693,6 +827,17 @@
           </div>
         </div>
         <div class="scroll" style="margin-top:12px"><table id="sync-table"><thead><tr><th>Browser</th><th>State</th><th>Extension</th><th>Last sync</th><th>Last full sync</th><th>Settings</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="card" id="mp-box" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2 id="mp-title">Missing prices</h2>
+            <p class="hint" style="margin:0">Look up asks the extension to search Meesho for the SKU on its next sync. Or type the price and Save: it fills every blank order with that SKU and size.</p>
+          </div>
+          <div class="mp-act"><label class="hint"><input type="checkbox" id="mp-cancelled"> Show cancelled</label>
+            <button class="btn secondary small" type="button" id="mp-all">Look up all on next sync</button></div>
+        </div>
+        <div id="mp-list" style="margin-top:12px"></div>
       </section>
     </div>
 
@@ -792,6 +937,7 @@
       <div class="row" role="tablist" aria-label="SKU views" style="margin:14px 0 12px">
         <button class="btn small" type="button" role="tab" data-skuview="masters" aria-selected="true">Master SKUs</button>
         <button class="btn secondary small" type="button" role="tab" data-skuview="list" aria-selected="false">Seller SKUs <span class="pill warn" id="sku-unmapped"></span></button>
+        <button class="btn secondary small" type="button" role="tab" data-skuview="top" aria-selected="false">Top performers</button>
       </div>
 
       <div data-skupanel="masters">
@@ -836,6 +982,30 @@
           <datalist id="sku-codes"></datalist>
           <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
           <p class="hint" id="sku-more"></p>
+        </section>
+      </div>
+
+      <div data-skupanel="top" hidden>
+        <section class="card">
+          <p class="hint" style="margin-top:0">Master SKUs with the most orders lately (cancelled orders aren't counted), leaving out those with too many returns. Each shows the IDs to run ads on: the Meesho catalog ID, Flipkart FSN and Amazon ASIN. IDs fill in by themselves as the extension syncs; type one in a master SKU's edit panel if it's missing.</p>
+          <div class="row top-tools">
+            <label>Last <select id="top-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label>
+            <label>Returns at most <select id="top-returns"><option value="10">10%</option><option value="20">20%</option><option value="30" selected>30%</option><option value="50">50%</option><option value="100">Any</option></select></label>
+            <label>Show top <select id="top-limit"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option></select></label>
+            <label>Platform <select id="top-platform"><option value="">All platforms</option><option>Meesho</option><option>Flipkart</option><option>Amazon</option></select></label>
+            <label>Firm <select id="top-firm"><option value="">All firms</option></select></label>
+            <div class="row">
+              <button class="btn secondary" id="top-copy" type="button">Copy IDs</button>
+              <button class="btn" id="top-export" type="button">Export for ads</button>
+            </div>
+          </div>
+          <p class="hint" id="top-summary" style="margin-bottom:0"></p>
+          <div class="top-list" id="top-list"></div>
+        </section>
+        <section class="card" id="top-unlinked-box" hidden>
+          <h3 style="margin:0">Selling well, not linked to a master SKU</h3>
+          <p class="hint" style="margin:2px 0 0">Link these on Seller SKUs so they count with their master SKU.</p>
+          <div class="top-list" id="top-unlinked"></div>
         </section>
       </div>
 
@@ -1321,13 +1491,14 @@
     if (name === "reports") act(null, loadReport);
     if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); readyToScan(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
+    if (name === "sync") loadMissingPrices();
     if (name === "overview") loadOverview();
     if (name === "orders") {
       loadOrdersTab();
       // Ready for a USB scanner; not on touch screens, where it would raise the keyboard.
       if (matchMedia("(pointer: fine)").matches) $("#orders-search").focus();
     }
-    if (name === "returns") loadReturnsTab();
+    if (name === "returns") { loadReturnsList(); if ($("#ret-more").open) loadReturnsTab(); }
     if (name === "staff") act(null, loadStaff);
     if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   }
@@ -2193,6 +2364,147 @@
     }));
   }
 
+  /* Returns tab: every return, as a table (cards on a phone). Stages and filters work like the Orders tab. */
+  var retData = null, RET_PAGE = 50;
+  var retView = { stage: "coming", kind: "", all: false };
+  var RET_KIND = { customer: ["Customer", "rk-customer"], rto: ["Courier (RTO)", "rk-rto"], other: ["Not said", "rk-other"] };
+  var RET_STAGES = {
+    coming: function (x) { return x.stage === "coming"; },
+    late: function (x) { return x.late != null; },
+    back: function (x) { return x.stage === "back"; },
+    lost: function (x) { return x.stage === "lost"; },
+    all: function () { return true; }
+  };
+  // 30-Nov-2026 as 30 Nov (with the year when it isn't this year).
+  function shortDay(d) {
+    if (!d) return "";
+    var p = d.split("-"), year = retData && retData.date ? retData.date.slice(-4) : "";
+    // Only an earlier year is spelled out; a January date in December is plainly next month.
+    return String(Number(p[0])) + " " + p[1] + (p[2] && year && Number(p[2]) < Number(year) ? " " + p[2] : "");
+  }
+  function daysAgo(d) {
+    var t = Date.parse(String(d).replace(/-/g, " ") + " UTC"), now = Date.parse(String(retData.date).replace(/-/g, " ") + " UTC");
+    return isNaN(t) || isNaN(now) ? null : Math.round((now - t) / 864e5);
+  }
+  function retStatus(x) {
+    if (x.late != null) return [x.expected_date ? "Late · " + x.late + (x.late === 1 ? " day" : " days") : "Late · raised " + x.late + " days ago", "bad",
+      x.expected_date ? "Was expected back by " + shortDay(x.expected_date) : "No expected date given; raised " + x.late + " days ago"];
+    var s = x.status || "";
+    if (s === "Return requested") return ["Requested", "muted", "The customer asked to return it; not picked up yet"];
+    if (s === "Return in transit") return ["In transit", "info", ""];
+    if (s === "Returned") return ["Came back", "ok", ""];
+    if (s === "Return lost") return ["Lost", "bad", ""];
+    if (/^Claim/.test(s)) return [s, /rejected/i.test(s) ? "bad" : /approved/i.test(s) ? "ok" : "warn", ""];
+    return [s || "Return", "muted", ""];
+  }
+  function retBack(x) {
+    if (x.received_date) return el("span", null, [document.createTextNode("Came back "), el("b", { text: shortDay(x.received_date) })]);
+    if (x.stage === "back") return el("span", { text: "Came back" });
+    if (x.stage === "coming" && x.expected_date) return el("span", null, [document.createTextNode("Back by "), el("b", { text: shortDay(x.expected_date) })]);
+    return null;
+  }
+  function retRow(x) {
+    var name = x.product || x.sku || "Unnamed product", k = RET_KIND[x.kind], st = retStatus(x);
+    var reason = x.reason || (x.kind === "other" ? x.platform + " doesn't say" : "");
+    return el("tr", null, [
+      el("td", { class: "c-prod" }, [el("div", { class: "prod" }, [thumb(x.image, name), el("div", null, [
+        el("b", { text: [x.sku || "No SKU", x.size, x.qty > 1 ? "Qty " + x.qty : ""].filter(Boolean).join(" · ") }),
+        el("div", { class: "sub", text: name + (x.master ? " · Master " + x.master : "") }),
+        reason ? el("div", { class: "sub phone-only", text: reason }) : null
+      ])])]),
+      el("td", { class: "c-order" }, [orderLink(x), el("div", { class: "sub", text: x.platform + " · " + x.firm })]),
+      el("td", { class: "c-type" }, [el("span", { class: "rkind " + k[1], text: k[0] }), reason ? el("div", { class: "sub", text: reason }) : null]),
+      el("td", { class: "c-status" }, [el("span", { class: "pill " + st[1], text: st[0], title: st[2] })]),
+      el("td", { class: "c-raised", text: x.raised_date ? shortDay(x.raised_date) : "—" }),
+      el("td", { class: "c-back" }, [retBack(x)]),
+      el("td", { class: "c-track" }, x.awb ? [el("code", { text: x.awb }), x.courier ? el("div", { class: "sub", text: x.courier }) : null] : []),
+      el("td", { class: "c-price num" }, [x.value ? document.createTextNode(money(x.value)) : el("span", { class: "pill warn", text: "No price", title: "Fill it in the Missing prices box on the Sync tab" })]),
+      el("td", { class: "c-charge num" + (x.charge ? " charged" : x.charge == null ? " none" : "") , text: x.charge == null ? "—" : money(x.charge),
+        title: x.charge == null ? x.platform + " doesn't give the return charge" : "" })
+    ]);
+  }
+  function retMatches(x, ignoreKind) {
+    var find = $("#ret-search").value.trim().toLowerCase(), days = Number($("#ret-days").value || 0);
+    if (!ignoreKind && retView.kind && x.kind !== retView.kind) return false;
+    if ($("#ret-platform").value && x.platform !== $("#ret-platform").value) return false;
+    if ($("#ret-firm").value && x.firm !== $("#ret-firm").value) return false;
+    if ($("#ret-product").value && categoryOf(x) !== $("#ret-product").value) return false;
+    if (days) { var ago = x.raised_date ? daysAgo(x.raised_date) : null; if (ago == null || ago > days) return false; }
+    return !find || [x.sub_order_id, x.sku, x.awb, x.product, x.firm, x.master].join(" ").toLowerCase().indexOf(find) >= 0;
+  }
+  function renderReturnsList() {
+    if (!retData) return;
+    var all = retData.returns;
+    var firms = $("#ret-firm"), had = firms.value;
+    var names = all.map(function (x) { return x.firm; }).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort();
+    if (firms.options.length - 1 !== names.length) {
+      firms.replaceChildren.apply(firms, [el("option", { value: "", text: "All firms" })].concat(names.map(function (f) { return el("option", { value: f, text: f }); })));
+      firms.value = had;
+    }
+    $all("#ret-stages button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.stage === retView.stage));
+      var n = all.filter(function (x) { return RET_STAGES[b.dataset.stage](x) && retMatches(x); }).length;
+      $("b", b).textContent = n;
+      b.classList.toggle("late", b.dataset.stage === "late" && n > 0);
+    });
+    var inStage = all.filter(function (x) { return RET_STAGES[retView.stage](x) && retMatches(x, true); });
+    $all("#ret-kinds button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.kind === retView.kind));
+      var span = $("span", b);
+      if (span) span.textContent = "· " + inStage.filter(function (x) { return x.kind === b.dataset.kind; }).length;
+    });
+    var list = inStage.filter(function (x) { return !retView.kind || x.kind === retView.kind; });
+    retView.shown = list;
+    var count = function (k) { return list.filter(function (x) { return x.kind === k; }).length; };
+    var value = list.reduce(function (n, x) { return n + (x.value || 0); }, 0), charges = list.reduce(function (n, x) { return n + (x.charge || 0); }, 0);
+    var unpricedN = list.filter(function (x) { return !x.value; }).length;
+    $("#ret-summary").textContent = list.length ? [plural(list.length, "return", "returns"), money(value) + " order value" + (unpricedN ? " (" + unpricedN + " without a price)" : ""),
+      money(charges) + " return charges", count("customer") + " customer, " + count("rto") + " courier, " + count("other") + " not said"].join(" · ") : "";
+    var rows = $("#ret-rows"), shown = retView.all ? list : list.slice(0, RET_PAGE);
+    rows.replaceChildren.apply(rows, shown.map(retRow));
+    $(".retwrap").hidden = !list.length;
+    var empty = $("#ret-empty");
+    empty.hidden = !!list.length;
+    empty.textContent = { coming: "No returns on their way.", late: "No late returns.", back: "No returns came back yet.", lost: "No lost returns or claims.", all: "No returns yet." }[retView.stage];
+    if (!list.length && (retView.kind || $("#ret-search").value || $("#ret-platform").value || $("#ret-firm").value || $("#ret-product").value || $("#ret-days").value)) empty.textContent = "No returns here match.";
+    var more = $("#ret-more-rows");
+    more.hidden = list.length <= RET_PAGE;
+    more.textContent = retView.all ? "Show fewer" : "Show all " + list.length;
+    more.setAttribute("aria-expanded", String(retView.all));
+  }
+  async function loadReturnsList() {
+    try { retData = await api("GET", "/returns/list"); renderReturnsList(); stamp("returns"); } catch (e) { toast(e.message, true); }
+  }
+  $("#ret-stages").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    retView.stage = b.dataset.stage; retView.all = false; renderReturnsList();
+  });
+  $("#ret-kinds").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    retView.kind = b.dataset.kind; retView.all = false; renderReturnsList();
+  });
+  $("#ret-search").addEventListener("input", function () { retView.all = false; renderReturnsList(); });
+  ["#ret-platform", "#ret-firm", "#ret-product", "#ret-days"].forEach(function (id) {
+    $(id).addEventListener("change", function () { retView.all = false; renderReturnsList(); });
+  });
+  $("#ret-more-rows").addEventListener("click", function () { retView.all = !retView.all; renderReturnsList(); });
+  // A scanned parcel: its code goes in the search box and the list narrows to it, whatever the stage.
+  cameraButton($("#ret-camera"), $("#ret-video"), function (code) {
+    stopCamera();
+    $("#ret-search").value = code; retView.stage = "all"; retView.kind = ""; retView.all = false; renderReturnsList();
+  });
+  $("#returns-export").addEventListener("click", function () {
+    var list = retView.shown || [];
+    if (!list.length) { toast("No returns to export.", true); return; }
+    downloadCsv("returns-" + (retData.date || "") + ".csv", [["Marketplace", "Firm", "Order ID", "SKU", "Size", "Qty", "Product", "Return type", "Reason", "Status", "Raised", "Expected back", "Came back", "Courier", "Tracking", "Price (Rs)", "Return charge (Rs)"]]
+      .concat(list.map(function (x) {
+        return [x.platform, x.firm, x.sub_order_id, x.sku, x.size, x.qty, x.product, RET_KIND[x.kind][0], x.reason, retStatus(x)[0], x.raised_date, x.expected_date, x.received_date, x.courier, x.awb,
+          x.value == null ? "" : x.value, x.charge == null ? "" : x.charge];
+      })));
+  });
+  // The charts, the day-by-day list and claim details load the first time they are opened.
+  $("#ret-more").addEventListener("toggle", function () { if (this.open && !returnsData) loadReturnsTab(); });
+
   /* Returns tab. */
   function renderReturns() {
     var r = returnsData; if (!r) return;
@@ -2249,6 +2561,56 @@
   async function loadOrdersTab() {
     try { ordersData = await api("GET", "/today/orders"); renderOrders(); stamp("orders"); } catch (e) { toast(e.message, true); }
   }
+
+  /* Orders tab, "Missing prices": orders with no price; look them up on the next sync or type one in. */
+  var missing = [];
+  async function loadMissingPrices() {
+    try {
+      missing = (await api("GET", "/orders/missing-prices" + ($("#mp-cancelled").checked ? "?cancelled=1" : ""))).orders;
+      renderMissingPrices();
+    } catch (e) { toast(e.message, true); }
+  }
+  function lookupItems(list) {
+    return list.filter(function (o) { return o.platform === "Meesho" && o.sku; }).map(function (o) { return { firm: o.firm, sku: o.sku }; });
+  }
+  async function queueLookups(list) {
+    var r = await api("POST", "/orders/price-lookups", { items: lookupItems(list) });
+    toast(r.queued === 1 ? "Queued. The next Meesho sync looks up this SKU." : "Queued " + r.queued + " SKUs for the next Meesho sync.");
+    await loadMissingPrices();
+  }
+  function renderMissingPrices() {
+    var list = $("#mp-list");
+    $("#mp-title").textContent = "Missing prices (" + missing.length + ")";
+    $("#mp-all").disabled = lookupItems(missing).length === 0;
+    list.replaceChildren(el("div", { class: "mp-row head" }, ["Firm", "Date", "Sub-order", "SKU", "Size", "Status", "Price"].map(function (h) { return el("span", { text: h }); })));
+    if (!missing.length) { list.append(el("p", { class: "hint", text: "Every order has a price." })); return; }
+    missing.forEach(function (o) {
+      var input = el("input", { type: "number", min: "1", step: "1", inputmode: "decimal", placeholder: "₹", "aria-label": "Price for " + o.subOrderId });
+      var save = el("button", { class: "btn small", type: "button", text: "Save", onclick: function (ev) {
+        act(ev.currentTarget, async function () {
+          if (!o.sku) throw new Error("This order has no SKU, so its price can't be saved.");
+          var r = await api("PUT", "/orders/price", { platform: o.platform, firm: o.firm, sku: o.sku, size: o.size || "", price: input.value });
+          toast("Saved. Filled " + r.filled + (r.filled === 1 ? " order." : " orders."));
+          await loadMissingPrices();
+        });
+      } });
+      var acts = [input, save];
+      if (o.platform === "Meesho" && o.sku) acts.push(el("button", { class: "btn secondary small", type: "button", text: "Look up", onclick: function (ev) {
+        act(ev.currentTarget, function () { return queueLookups([o]); });
+      } }));
+      var note = o.lookup === "queued" ? "Queued for the next Meesho sync."
+        : o.lookup === "notfound" ? "Looked up " + when(o.triedAt) + ", not found on Meesho. Type the price in, or look up again."
+        : o.platform !== "Meesho" ? o.platform + " prices can't be looked up. Type the price in." : "";
+      list.append(el("div", { class: "mp-row" }, [
+        el("span", { text: o.firm + " · " + o.platform }), el("span", { text: o.orderDate || "—" }),
+        el("code", { text: o.subOrderId }), el("code", { text: o.sku || "—" }), el("span", { text: o.size || "—" }),
+        el("span", { text: o.status || "—" }), el("div", { class: "mp-act" }, acts),
+        note ? el("div", { class: "mp-note", text: note }) : null
+      ]));
+    });
+  }
+  $("#mp-cancelled").addEventListener("change", function () { loadMissingPrices(); });
+  $("#mp-all").addEventListener("click", function (ev) { act(ev.currentTarget, function () { return queueLookups(missing); }); });
   async function loadReturnsTab() {
     try { returnsData = await api("GET", "/today/returns"); renderReturns(); stamp("returns"); } catch (e) { toast(e.message, true); }
     loadCameBack();
@@ -2288,7 +2650,9 @@
   $("#back-day").addEventListener("change", function (ev) { if (ev.target.value) { backDay = ev.target.value; loadCameBack(); } });
   $("#overview-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOverview); refreshBrowsers(); });
   $("#orders-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadOrdersTab); });
-  $("#returns-refresh").addEventListener("click", function (ev) { act(ev.currentTarget, loadReturnsTab); });
+  $("#returns-refresh").addEventListener("click", function (ev) {
+    act(ev.currentTarget, function () { return Promise.all([loadReturnsList(), $("#ret-more").open ? loadReturnsTab() : null]); });
+  });
 
   /* The Packing tab: a barcode scanner types the code and presses Enter, or the camera reads it. */
   // The Packing tab is the packing table (the second scan). The Order board also has the label desk.
@@ -3193,9 +3557,13 @@
       select.replaceChildren.apply(select, [el("option", { value: "", text: f[2] })].concat(values.map(function (v) { return el("option", { value: v, text: v }); })));
       select.value = values.indexOf(was) >= 0 ? was : "";
     });
+    var topFirm = $("#top-firm"), wasFirm = topFirm.value, firms = Array.from(new Set(skuData.skus.map(function (s) { return s.firm; }))).sort();
+    topFirm.replaceChildren.apply(topFirm, [el("option", { value: "", text: "All firms" })].concat(firms.map(function (v) { return el("option", { value: v, text: v }); })));
+    topFirm.value = firms.indexOf(wasFirm) >= 0 ? wasFirm : "";
     renderSkuList();
     renderMasters();
     refreshEdit();
+    if (!$("[data-skupanel=top]").hidden) act(null, loadTop);
   }
 
   function skuMatches() {
@@ -3227,7 +3595,8 @@
       input.addEventListener("change", function () { act(input, function () { return mapTo([s], input.value.trim()); }); });
       var m = s.master ? findMaster(s.master) : null, cost = m ? m.effectiveCost : null;
       tb.append(el("tr", null, [
-        el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("code", { text: s.sku })])]),
+        el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("div", null, [el("code", { text: s.sku }),
+          s.listingId ? el("div", { class: "sub", text: ID_NAMES[s.platform] + " " + s.listingId }) : null])])]),
         el("td", null, [input,
           s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null,
           s.master ? null : el("button", { class: "btn secondary small", type: "button", text: "New…", onclick: function () { openNewMaster([s]); } })]),
@@ -3297,7 +3666,7 @@
         el("td", { class: "num mskudesk" }, [cost == null ? pill("No cost", "warn") : document.createTextNode(rupees(cost))]),
         el("td", { class: "num mskudesk", text: rupees(st.price) }),
         el("td", { class: "num mskuright" }, [profit == null ? (cost == null && window.innerWidth <= 760 ? pill("No cost", "warn") : document.createTextNode("—")) : el("span", { class: "profit" + (profit < 0 ? " neg" : ""), text: rupees(profit) + (window.innerWidth <= 760 ? " / pc" : "") })]),
-        el("td", { class: "counts" }, [st.skus.length ? document.createTextNode(counts || "None on this platform or firm") : pill("None linked", "bad")]),
+        el("td", { class: "counts" }, [st.skus.length ? document.createTextNode(counts || "None on this platform or firm") : pill("None linked", "bad"), idTags(st.scoped)]),
         el("td", { class: "num mskudesk", text: String(st.orders) }),
         el("td", { class: "mskuphone", text: [cost == null ? null : "Cost " + rupees(cost), st.price == null ? null : "sells at " + rupees(st.price), plural(st.orders, "order", "orders")].filter(Boolean).join(" · ") })
       ]));
@@ -3318,11 +3687,104 @@
   function showSkuView(view) {
     $all("[data-skuview]").forEach(function (x) { var on = x.dataset.skuview === view; x.setAttribute("aria-selected", String(on)); x.className = "btn small" + (on ? "" : " secondary"); });
     $all("[data-skupanel]").forEach(function (x) { x.hidden = x.dataset.skupanel !== view; });
+    if (view === "top") act(null, loadTop);
   }
   $("#msku-unlinked-all").addEventListener("click", function () { $("#sku-show").value = "unmapped"; showSkuView("list"); renderSkuList(); });
   $("#msku-search").addEventListener("input", function () { if (skuData) renderMasters(); });
   ["#msku-platform", "#msku-firm"].forEach(function (id) { $(id).addEventListener("change", function () { if (skuData) renderMasters(); }); });
   $("#msku-new").addEventListener("click", function () { if (skuData) openNewMaster([]); });
+
+  /* Marketplace IDs: the Meesho catalog ID, Flipkart FSN and Amazon ASIN of each seller SKU. */
+  var ID_NAMES = { Meesho: "Catalog ID", Flipkart: "FSN", Amazon: "ASIN" };
+  var ID_SHORT = { Meesho: "Meesho", Flipkart: "FK", Amazon: "AMZ" };
+  /** One tag per different ID among these seller SKUs; at most 3, then "+n more". */
+  function idTags(skus) {
+    var seen = {}, tags = [];
+    skus.forEach(function (s) { var k = s.platform + " " + s.listingId; if (s.listingId && !seen[k]) { seen[k] = 1; tags.push(s); } });
+    if (!tags.length) return null;
+    var shown = tags.slice(0, 3).map(function (s) { return el("span", { class: "idtag", title: s.platform + " " + ID_NAMES[s.platform] }, [el("b", { text: ID_SHORT[s.platform] }), s.listingId]); });
+    if (tags.length > 3) shown.push(el("span", { class: "idtag", text: "+" + (tags.length - 3) + " more" }));
+    return el("div", { class: "idtags" }, shown);
+  }
+  function idBox(s) {
+    var input = el("input", { class: "idbox" + (s.listingTyped ? " typed" : ""), placeholder: ID_NAMES[s.platform] || "ID", autocomplete: "off",
+      "aria-label": (ID_NAMES[s.platform] || "ID") + " of " + s.sku, title: s.listingTyped ? "Typed by you. Clear it to use the one the sync reads." : s.listingId ? "Read from " + s.platform : "Not read yet: type it, or it fills in after a sync" });
+    input.value = s.listingId || "";
+    input.addEventListener("click", function (ev) { ev.stopPropagation(); });
+    input.addEventListener("change", function () {
+      act(input, function () { return skuSave("PUT", "/skus/listing", { platform: s.platform, firm: s.firm, sku: s.sku, listingId: input.value }, input.value.trim() ? ID_NAMES[s.platform] + " saved." : ID_NAMES[s.platform] + " cleared."); });
+    });
+    return input;
+  }
+  function copyText(text, what) {
+    if (!navigator.clipboard) return toast("Copying isn't allowed here. Select the text and copy it.", true);
+    navigator.clipboard.writeText(text).then(function () { toast(what + " copied."); }, function () { toast("Couldn't copy. Select the text and copy it.", true); });
+  }
+
+  /* Top performers. */
+  var topData = null;
+  async function loadTop() {
+    var q = new URLSearchParams({ days: $("#top-days").value, maxReturns: $("#top-returns").value, limit: $("#top-limit").value, platform: $("#top-platform").value, firm: $("#top-firm").value });
+    topData = await api("GET", "/skus/top?" + q.toString());
+    renderTop();
+  }
+  function idLine(a) {
+    var name = ID_NAMES[a.platform] || "ID";
+    return el("div", { class: "top-id" }, [
+      el("span", { class: "idtag" }, [el("b", { text: ID_SHORT[a.platform] || a.platform }), name]),
+      a.listingId ? el("code", { text: a.listingId }) : pill("No " + name + " yet", "warn"),
+      a.listingId ? el("button", { class: "btn secondary small", type: "button", text: "Copy", "aria-label": "Copy " + name + " " + a.listingId, onclick: function () { copyText(a.listingId, a.platform + " " + name); } }) : null,
+      el("span", { class: "sub", text: [a.firm, a.skus.length > 1 ? plural(a.skus.length, "SKU", "SKUs") : a.skus[0], plural(a.orders, "order", "orders")].join(" · ") })
+    ]);
+  }
+  function topFigs(r) {
+    return el("div", { class: "top-figs" }, [el("b", { text: String(r.orders) }), document.createTextNode(r.orders === 1 ? "order" : "orders"),
+      el("div", { class: "sub", text: r.returnPct + "% returned" })]);
+  }
+  function renderTop() {
+    if (!topData) return;
+    var t = topData, box = $("#top-list");
+    $("#top-summary").textContent = "Orders from " + t.from + " to " + t.to + ". " + plural(t.masters.length, "master SKU", "master SKUs") + " shown" +
+      (t.hiddenForReturns ? "; " + plural(t.hiddenForReturns, "more is", "more are") + " left out for returns above " + t.maxReturns + "%." : ".") +
+      (t.masters.some(function (m) { return m.ads.some(function (a) { return !a.listingId; }); }) ? " A missing ID fills in after the next full sync, or type it in the master SKU." : "");
+    box.replaceChildren.apply(box, t.masters.map(function (m, i) {
+      var open = function () { openMaster(m.code); };
+      return el("div", { class: "top-card" }, [
+        el("div", { class: "top-head" }, [el("span", { class: "top-rank", text: String(i + 1) }), thumb(m.image, m.code),
+          el("div", { class: "grow" }, [el("button", { class: "linkbtn mcode", type: "button", text: m.code, onclick: open, style: "padding:0;color:var(--fg)" }),
+            el("div", { class: "sub", text: [m.product, m.colour].filter(Boolean).join(" · ") })]),
+          topFigs(m)])
+      ].concat(m.ads.map(idLine)));
+    }));
+    if (!t.masters.length) box.append(el("p", { class: "hint", text: "No master SKU had orders in these days. Try more days, or link seller SKUs to master SKUs." }));
+    $("#top-unlinked-box").hidden = !t.unlinked.length;
+    $("#top-unlinked").replaceChildren.apply($("#top-unlinked"), t.unlinked.map(function (s) {
+      return el("div", { class: "top-card" }, [
+        el("div", { class: "top-head" }, [thumb(s.image, s.sku), el("div", { class: "grow" }, [el("code", { text: s.sku }), el("div", { class: "sub", text: [s.platform, s.firm, s.product].filter(Boolean).join(" · ") })]), topFigs(s)]),
+        idLine({ platform: s.platform, firm: s.firm, listingId: s.listingId, skus: [s.sku], orders: s.orders })
+      ]);
+    }));
+  }
+  function topRows() {
+    var rows = [];
+    topData.masters.forEach(function (m, i) {
+      m.ads.forEach(function (a) { rows.push([i + 1, m.code, m.product, m.colour, a.platform, a.firm, ID_NAMES[a.platform], a.listingId || "", a.skus.join("; "), a.orders, a.returns, m.orders, m.returnPct + "%"]); });
+    });
+    topData.unlinked.forEach(function (s) { rows.push(["", "", s.product, "", s.platform, s.firm, ID_NAMES[s.platform], s.listingId || "", s.sku, s.orders, s.returns, "", s.returnPct + "%"]); });
+    return rows;
+  }
+  $("#top-export").addEventListener("click", function () {
+    if (!topData) return;
+    downloadCsv("top-skus-for-ads-" + new Date().toISOString().slice(0, 10) + ".csv",
+      [["Rank", "Master SKU", "Product", "Colour", "Site", "Firm", "ID type", "ID", "Seller SKUs", "Orders (this ID)", "Returns (this ID)", "Master SKU orders", "Master SKU returns"]].concat(topRows()));
+  });
+  $("#top-copy").addEventListener("click", function () {
+    if (!topData) return;
+    var seen = {}, ids = topRows().map(function (r) { return r[7]; }).filter(function (id) { if (!id || seen[id]) return false; seen[id] = 1; return true; });
+    if (!ids.length) return toast("None of these have an ID yet.", true);
+    copyText(ids.join("\n"), plural(ids.length, "ID", "IDs"));
+  });
+  ["#top-days", "#top-returns", "#top-limit", "#top-platform", "#top-firm"].forEach(function (id) { $(id).addEventListener("change", function () { act(null, loadTop); }); });
 
   /* Edit panel. */
   function openMaster(code) {
@@ -3382,7 +3844,7 @@
     });
     var shown = mskuLinksAll ? list : list.slice(0, 20), box = $("#msku-links");
     box.replaceChildren.apply(box, shown.map(function (s) {
-      return el("div", { class: "msku-item" }, [skuLine(s),
+      return el("div", { class: "msku-item" }, [skuLine(s), idBox(s),
         el("button", { class: "linkbtn unlink", type: "button", text: "Unlink", "aria-label": "Unlink " + s.sku, onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })]);
     }));
     if (!all.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: "No seller SKUs linked yet. Use + Link SKUs." }));
