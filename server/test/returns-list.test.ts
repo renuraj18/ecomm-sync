@@ -41,8 +41,9 @@ describe("returns list", () => {
       platform: "Meesho", firm: "F", sub_order_id: "1", sku: "S", product: null, size: "M", qty: 1, status: "Returned",
       return_type: "Customer return (Have size / fit related issues)", value: 650, courier_return_charge: null, customer_return_charge: 157,
       courier: "Valmo", awb: "VLR1", image: null, master: null, claim_status: null, raised_date: "30-Nov-2026", expected_date: null, received_date: "08-Dec-2026",
+      received_at: null, received_by: null, note: null, tags: "[\"Damaged\"]", note_by: null,
     };
-    expect(shapeReturn(row, TODAY)).toMatchObject({ kind: "customer", reason: "Have size / fit related issues", stage: "back", late: null, charge: 157 });
+    expect(shapeReturn(row, TODAY)).toMatchObject({ tags: ["Damaged"], kind: "customer", reason: "Have size / fit related issues", stage: "back", late: null, charge: 157 });
     expect(shapeReturn({ ...row, customer_return_charge: null }, TODAY).charge).toBeNull();
     expect(shapeReturn({ ...row, return_type: "Courier return (RTO)", customer_return_charge: null, courier_return_charge: 0 }, TODAY).charge).toBe(0);
   });

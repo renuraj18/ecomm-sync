@@ -48,6 +48,11 @@ export const STAFF_PATHS: Record<string, "scan" | "stock" | "move"> = {
   "PUT /orders/stock": "stock",
   "POST /orders/found": "stock",
   "POST /orders/move": "move",
+  "GET /returns/tally": "scan",
+  "POST /returns/scan": "scan",
+  "POST /returns/receive": "scan",
+  "POST /returns/undo": "scan",
+  "PUT /returns/note": "scan",
 };
 
 /** Whether a staff member may make this call. */

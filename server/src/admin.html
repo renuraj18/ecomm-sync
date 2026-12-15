@@ -562,6 +562,15 @@
   .rettable code { font-size: 12.5px; overflow-wrap: anywhere; }
   .rettable .phone-only { display: none; }
   .retmore { margin-top: 8px; }
+  .rettable { min-width: 1320px; }
+  #returns-scan { text-decoration: none; }
+  .rettable .recv b { color: var(--ok); white-space: nowrap; }
+  .rettable .notebtn { font: inherit; font-size: 13px; text-align: left; width: 100%; min-width: 150px; min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px dashed var(--line); background: var(--panel); color: var(--fg); cursor: pointer; white-space: pre-line; }
+  .rettable .notebtn.empty { color: var(--muted); }
+  .rettable .notebtn .tag { display: inline-block; margin: 0 4px 2px 0; padding: 0 6px; border-radius: 6px; background: var(--code); font-size: 12px; font-weight: 600; }
+  #ret-note-quick button[aria-pressed="true"] { background: var(--fg); color: var(--panel); border-color: var(--fg); }
+  #ret-note textarea { width: 100%; box-sizing: border-box; font: inherit; }
+  #ret-recv[hidden] { display: none; }
   .retmore > summary { cursor: pointer; font-weight: 600; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
   .retmore[open] > summary { margin-bottom: 16px; }
   .retmore[open] { display: flex; flex-direction: column; gap: 16px; }
@@ -570,13 +579,15 @@
     .rettable, .rettable tbody { display: block; min-width: 0; }
     .rettable thead { display: none; }
     .rettable tbody tr { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; row-gap: 4px; align-items: center;
-      grid-template-areas: "prod prod price" "type status charge" "raised back back" "order order order" "track track track";
+      grid-template-areas: "prod prod price" "type status charge" "raised back back" "order order order" "track track track" "recv recv recv" "note note note";
       padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
     .rettable td { display: block; padding: 0; border: 0 !important; }
     .rettable .c-prod { grid-area: prod; } .rettable .c-price { grid-area: price; align-self: start; font-weight: 600; font-size: 15px; }
     .rettable .c-type { grid-area: type; } .rettable .c-status { grid-area: status; } .rettable .c-charge { grid-area: charge; }
     .rettable .c-raised { grid-area: raised; color: var(--muted); font-size: 12.5px; } .rettable .c-raised::before { content: "Raised "; }
     .rettable .c-back { grid-area: back; font-size: 12.5px; } .rettable .c-order { grid-area: order; } .rettable .c-track { grid-area: track; }
+    .rettable .c-recv { grid-area: recv; font-size: 13px; } .rettable .c-note { grid-area: note; margin-top: 4px; }
+    .rettable .c-recv:empty { display: none; }
     .rettable .c-charge::before { content: "charge "; color: var(--muted); font-weight: 400; font-size: 12px; }
     .rettable .c-type .sub { display: none; }
     .rettable .phone-only { display: block !important; }
@@ -713,6 +724,7 @@
     <div data-panel="returns" hidden>
       <div class="ov2">
       <div class="tabbar"><div><h2>Returns</h2><p class="hint">Every return and claim from Meesho, Flipkart and Amazon. <span id="returns-updated"></span></p></div>
+        <a class="btn" href="/board#returns" id="returns-scan" title="Open the scan station at the Returns in desk">Scan returns in</a>
         <button class="btn secondary" type="button" id="returns-export">Export</button>
         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
       <div class="stages" id="ret-stages" role="group" aria-label="Return stage">
@@ -727,6 +739,11 @@
         <button type="button" data-kind="customer" class="rk-customer" aria-pressed="false">Customer return <span></span></button>
         <button type="button" data-kind="rto" class="rk-rto" aria-pressed="false">Courier return (RTO) <span></span></button>
         <button type="button" data-kind="other" class="rk-other" aria-pressed="false">Not said <span></span></button>
+      </div>
+      <div class="retkinds" id="ret-recv" role="group" aria-label="Scanned in by you">
+        <button type="button" data-recv="" aria-pressed="true">All</button>
+        <button type="button" data-recv="yes" aria-pressed="false">Received <span></span></button>
+        <button type="button" data-recv="no" aria-pressed="false">Not scanned <span></span></button>
       </div>
       <div class="row">
         <label>Search, or scan a return parcel <span class="searchwrap"><input id="ret-search" type="search" placeholder="Order ID, SKU, tracking number" autocomplete="off" spellcheck="false"><button class="searchcam" type="button" id="ret-camera" data-icon aria-label="Scan with camera" title="Scan with camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
@@ -757,7 +774,7 @@
       <p class="hint" id="ret-summary" role="status"></p>
       <div class="retwrap">
         <table class="rettable">
-          <thead><tr><th scope="col">Product</th><th scope="col">Order</th><th scope="col">Return type</th><th scope="col">Status</th><th scope="col">Raised</th><th scope="col">Back by / came back</th><th scope="col">Tracking</th><th scope="col" class="num">Price</th><th scope="col" class="num">Charge</th></tr></thead>
+          <thead><tr><th scope="col">Product</th><th scope="col">Order</th><th scope="col">Return type</th><th scope="col">Status</th><th scope="col">Received by you</th><th scope="col">Comments</th><th scope="col">Raised</th><th scope="col">Back by / came back</th><th scope="col">Tracking</th><th scope="col" class="num">Price</th><th scope="col" class="num">Charge</th></tr></thead>
           <tbody id="ret-rows"></tbody>
         </table>
       </div>
@@ -1308,6 +1325,16 @@
 </div>
 
 <div class="toast" id="toast" hidden role="status"></div>
+<dialog id="ret-note" class="box-dialog" aria-labelledby="ret-note-title">
+  <form method="dialog" id="ret-note-form">
+    <h2 id="ret-note-title">Comment</h2>
+    <p class="hint" id="ret-note-what"></p>
+    <div class="retkinds" id="ret-note-quick" role="group" aria-label="Quick notes"></div>
+    <label>Comment <textarea id="ret-note-text" rows="4" maxlength="1000" placeholder="Anything to note: what is wrong, missing, claim needed…"></textarea></label>
+    <p class="hint" id="ret-note-by"></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn secondary" type="button" id="ret-note-cancel">Cancel</button><button class="btn" type="submit" id="ret-note-save">Save</button></div>
+  </form>
+</dialog>
 <dialog id="photo" aria-label="Product photo"><img alt="" referrerpolicy="no-referrer"><p></p></dialog>
 <dialog id="export-dialog" class="export" aria-labelledby="export-title">
   <h2 id="export-title">Export orders</h2>
@@ -2366,7 +2393,42 @@
 
   /* Returns tab: every return, as a table (cards on a phone). Stages and filters work like the Orders tab. */
   var retData = null, RET_PAGE = 50;
-  var retView = { stage: "coming", kind: "", all: false };
+  var retView = { stage: "coming", kind: "", recv: "", all: false };
+  var RET_QUICK = ["Good, resell", "Damaged", "Stained", "Wrong item inside", "Parts missing", "Used / worn", "Empty box"];
+  function whenShort(iso) {
+    return iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  }
+  function noteButton(x) {
+    var has = x.note || (x.tags && x.tags.length);
+    return el("button", { type: "button", class: "notebtn" + (has ? "" : " empty"), "aria-label": has ? "Edit comment" : "Add comment",
+      onclick: function () { openReturnNote(x); } }, has ? (x.tags || []).map(function (t) { return el("span", { class: "tag", text: t }); }).concat(x.note ? [document.createTextNode(x.note)] : []) : [document.createTextNode("+ Add comment")]);
+  }
+  var noteFor = null, notePicked = new Set();
+  function openReturnNote(x) {
+    noteFor = x; notePicked = new Set(x.tags || []);
+    $("#ret-note-what").textContent = [x.sku, x.size, x.platform, x.firm, x.sub_order_id].filter(Boolean).join(" · ");
+    $("#ret-note-text").value = x.note || "";
+    $("#ret-note-by").textContent = x.note_by ? "Last saved by " + x.note_by + "." : "";
+    var q = $("#ret-note-quick");
+    q.replaceChildren.apply(q, RET_QUICK.map(function (t) {
+      return el("button", { type: "button", "aria-pressed": String(notePicked.has(t)), text: t, onclick: function (ev) {
+        if (notePicked.has(t)) notePicked.delete(t); else notePicked.add(t);
+        ev.currentTarget.setAttribute("aria-pressed", String(notePicked.has(t)));
+      } });
+    }));
+    $("#ret-note").showModal();
+  }
+  $("#ret-note-cancel").addEventListener("click", function () { $("#ret-note").close(); });
+  $("#ret-note-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var x = noteFor; if (!x) return;
+    act($("#ret-note-save"), async function () {
+      var tags = RET_QUICK.filter(function (t) { return notePicked.has(t); });
+      var r = await api("PUT", "/returns/note", { firm: x.firm, subOrderId: x.sub_order_id, note: $("#ret-note-text").value, tags: tags });
+      x.note = r.note; x.tags = r.tags; x.note_by = r.note || r.tags.length ? "you" : null;
+      $("#ret-note").close(); renderReturnsList(); toast("Comment saved.");
+    });
+  });
   var RET_KIND = { customer: ["Customer", "rk-customer"], rto: ["Courier (RTO)", "rk-rto"], other: ["Not said", "rk-other"] };
   var RET_STAGES = {
     coming: function (x) { return x.stage === "coming"; },
@@ -2415,6 +2477,9 @@
       el("td", { class: "c-order" }, [orderLink(x), el("div", { class: "sub", text: x.platform + " · " + x.firm })]),
       el("td", { class: "c-type" }, [el("span", { class: "rkind " + k[1], text: k[0] }), reason ? el("div", { class: "sub", text: reason }) : null]),
       el("td", { class: "c-status" }, [el("span", { class: "pill " + st[1], text: st[0], title: st[2] })]),
+      el("td", { class: "c-recv recv" }, x.received_at ? [el("b", { text: "\u2713 Received" }), el("div", { class: "sub", text: [x.received_by, whenShort(x.received_at)].filter(Boolean).join(" \u00b7 ") })]
+        : x.stage === "back" ? [el("span", { class: "pill bad", text: "Not scanned" }), x.received_date && daysAgo(x.received_date) != null ? el("div", { class: "sub", text: "Site says back " + (daysAgo(x.received_date) === 0 ? "today" : plural(daysAgo(x.received_date), "day", "days") + " ago") }) : null] : []),
+      el("td", { class: "c-note" }, [noteButton(x)]),
       el("td", { class: "c-raised", text: x.raised_date ? shortDay(x.raised_date) : "—" }),
       el("td", { class: "c-back" }, [retBack(x)]),
       el("td", { class: "c-track" }, x.awb ? [el("code", { text: x.awb }), x.courier ? el("div", { class: "sub", text: x.courier }) : null] : []),
@@ -2453,7 +2518,13 @@
       var span = $("span", b);
       if (span) span.textContent = "· " + inStage.filter(function (x) { return x.kind === b.dataset.kind; }).length;
     });
-    var list = inStage.filter(function (x) { return !retView.kind || x.kind === retView.kind; });
+    $("#ret-recv").hidden = retView.stage !== "back" && retView.stage !== "all";
+    $all("#ret-recv button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.recv === retView.recv));
+      var span = $("span", b), kindOk = function (x) { return !retView.kind || x.kind === retView.kind; };
+      if (span) span.textContent = "\u00b7 " + inStage.filter(function (x) { return kindOk(x) && (b.dataset.recv === "yes" ? !!x.received_at : !x.received_at); }).length;
+    });
+    var list = inStage.filter(function (x) { return (!retView.kind || x.kind === retView.kind) && (!retView.recv || (retView.recv === "yes") === !!x.received_at); });
     retView.shown = list;
     var count = function (k) { return list.filter(function (x) { return x.kind === k; }).length; };
     var value = list.reduce(function (n, x) { return n + (x.value || 0); }, 0), charges = list.reduce(function (n, x) { return n + (x.charge || 0); }, 0);
@@ -2477,7 +2548,13 @@
   }
   $("#ret-stages").addEventListener("click", function (ev) {
     var b = ev.target.closest("button"); if (!b) return;
-    retView.stage = b.dataset.stage; retView.all = false; renderReturnsList();
+    retView.stage = b.dataset.stage; retView.all = false;
+    if (retView.stage !== "back" && retView.stage !== "all") retView.recv = "";
+    renderReturnsList();
+  });
+  $("#ret-recv").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    retView.recv = b.dataset.recv; retView.all = false; renderReturnsList();
   });
   $("#ret-kinds").addEventListener("click", function (ev) {
     var b = ev.target.closest("button"); if (!b) return;
@@ -2496,10 +2573,10 @@
   $("#returns-export").addEventListener("click", function () {
     var list = retView.shown || [];
     if (!list.length) { toast("No returns to export.", true); return; }
-    downloadCsv("returns-" + (retData.date || "") + ".csv", [["Marketplace", "Firm", "Order ID", "SKU", "Size", "Qty", "Product", "Return type", "Reason", "Status", "Raised", "Expected back", "Came back", "Courier", "Tracking", "Price (Rs)", "Return charge (Rs)"]]
+    downloadCsv("returns-" + (retData.date || "") + ".csv", [["Marketplace", "Firm", "Order ID", "SKU", "Size", "Qty", "Product", "Return type", "Reason", "Status", "Raised", "Expected back", "Came back", "Courier", "Tracking", "Price (Rs)", "Return charge (Rs)", "Received by you", "Received at", "Quick notes", "Comment"]]
       .concat(list.map(function (x) {
         return [x.platform, x.firm, x.sub_order_id, x.sku, x.size, x.qty, x.product, RET_KIND[x.kind][0], x.reason, retStatus(x)[0], x.raised_date, x.expected_date, x.received_date, x.courier, x.awb,
-          x.value == null ? "" : x.value, x.charge == null ? "" : x.charge];
+          x.value == null ? "" : x.value, x.charge == null ? "" : x.charge, x.received_by || "", whenShort(x.received_at), (x.tags || []).join("; "), x.note || ""];
       })));
   });
   // The charts, the day-by-day list and claim details load the first time they are opened.

@@ -164,7 +164,19 @@
   .btn.dashed { border-style: dashed; background: transparent; }
 
   /* Scan */
-  .desks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .desks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  @media (max-width: 520px) { .desks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* Returns in: notes on the parcel just scanned. */
+  .retnotes { border-radius: 16px; border: 1px solid var(--line2); background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .retnotes h3 { margin: 0; font-size: 16px; }
+  .retnotes .quick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .retnotes .quick button { min-height: 42px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line2); background: var(--panel); font-size: 14px; font-weight: 700; }
+  .retnotes .quick button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .retnotes textarea { font: inherit; font-size: 16px; min-height: 76px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); resize: vertical; }
+  .retnotes .acts { display: flex; gap: 8px; }
+  .retnotes .acts .btn { min-height: 48px; }
+  .retnotes .pick { display: flex; flex-direction: column; gap: 8px; }
+  .retnotes .pick button { text-align: left; min-height: 52px; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--panel); font-size: 14px; }
   .desks button { min-height: 54px; padding: 4px 6px; line-height: 1.2; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--panel); font-size: 15px; font-weight: 800; }
   .result.info { background: var(--blue-bg); border-color: var(--blue); }
   .result.info .title { color: var(--blue); }
@@ -324,6 +336,7 @@
           <button type="button" data-desk="find" aria-pressed="true">Find order</button>
           <button type="button" data-desk="label" aria-pressed="false">1 · Label desk</button>
           <button type="button" data-desk="pack" aria-pressed="false">2 · Packing table</button>
+          <button type="button" data-desk="returns" aria-pressed="false">Returns in</button>
         </div>
         <div class="viewfinder">
           <video id="scan-video" muted playsinline hidden></video>
@@ -332,6 +345,7 @@
           <span class="hint" id="desk-hint"></span>
         </div>
         <div id="scan-result" class="result" role="status" aria-live="assertive" hidden></div>
+        <div id="ret-notes" class="retnotes" hidden></div>
         <div class="tally"><span id="tally"></span><button type="button" class="btn small" id="type-toggle" style="min-height:36px">Type tracking no. instead</button></div>
         <form class="typed" id="typed" hidden>
           <input id="typed-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Tracking or order number" aria-label="Tracking or order number">
@@ -1052,7 +1066,9 @@
     label: { hint: "Scan each label after printing", done: "Label done. Take it to the packing table" },
     pack: { hint: "Scan the label while packing. Meesho: scan the packet on the Meesho portal", done: "Packed. Put it in the {partner} pile" },
     // Find order: looks an order up by its label, order ID or tracking number. Nothing moves.
-    find: { hint: "Scan a label to see its order. Nothing changes" }
+    find: { hint: "Scan a label to see its order. Nothing changes" },
+    // Returns in: a returned parcel scanned here is marked received with your name.
+    returns: { hint: "Scan the label on each returned parcel" }
   };
   var NEXT = {
     "new": "Check the shelf, then press In stock or No stock", stock: "Print the label and scan it at the label desk", label: "Pack it and scan the label at the packing table",
@@ -1064,13 +1080,20 @@
     try { localStorage.setItem("board-desk", name); } catch (e) {}
     $all("[data-desk]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.desk === name)); });
     $("#desk-hint").textContent = DESK[name].hint;
-    $("#typed-code").placeholder = name === "find" ? "Order ID or tracking number" : "Tracking or order number";
-    $("#type-toggle").textContent = name === "find" ? "Type order ID instead" : "Type tracking no. instead";
+    $("#typed-code").placeholder = name === "find" ? "Order ID or tracking number" : name === "returns" ? "Tracking no., order ID or SKU" : "Tracking or order number";
+    $("#type-toggle").textContent = name === "find" ? "Type order ID instead" : name === "returns" ? "Type order ID or SKU" : "Type tracking no. instead";
     if (name === "find") $("#typed").hidden = false;
+    $("#ret-notes").hidden = true; $("#scan-result").hidden = true;
+    if (name === "returns") loadReturnTally();
     renderTally();
   }
   $all("[data-desk]").forEach(function (b) { b.addEventListener("click", function () { setDesk(b.dataset.desk); }); });
   function renderTally() {
+    if (desk === "returns") {
+      var r = retTally;
+      $("#tally").textContent = r ? "Today: " + r.today + " scanned in" + (r.mine != null ? " · You: " + r.mine : "") + " · Came back, not scanned: " + r.notScanned : "";
+      return;
+    }
     if (!data) return;
     var t = data.tally;
     var mine = t.mine ? (desk === "pack" ? " · You: " + t.mine.packed : " · You: " + t.mine.label) : "";
@@ -1099,6 +1122,7 @@
     scans = scans.then(async function () {
       try {
         if (desk === "find") return await findOne(code);
+        if (desk === "returns") return await receiveScan(api("POST", "/returns/scan", { code: code }));
         var r = await api("POST", "/packing/scan", { code: code, step: desk });
         var moved = r.moved.length ? r.orders.find(function (o) { return r.moved.some(function (m) { return m.firm === o.firm && m.subOrderId === o.sub_order_id; }); }) : null;
         var o = moved || r.orders.find(function (x) { return x.status === "Pending" || x.status === "Ready to Ship"; }) || r.orders[0] || null;
@@ -1146,6 +1170,107 @@
     logged = logged.slice(0, 50);
     renderLog();
   }
+  /* ---------- Returns in ---------- */
+  var retTally = null, quickNotes = [];
+  async function loadReturnTally() {
+    try { var r = await api("GET", "/returns/tally"); retTally = r; quickNotes = r.quickNotes || quickNotes; renderTally(); } catch (e) { toast(e.message, true); }
+  }
+  function returnKind(l) {
+    var t = l.return_type || "";
+    if (/^Courier return/.test(t)) return "Courier return (RTO)";
+    var why = /^Customer return\s*\((.*)\)$/.exec(t);
+    return /^Customer return/.test(t) ? "Customer return" + (why ? ": " + why[1].replace(/\s*\([^)]*\)?$/, "") : "") : "";
+  }
+  function retLine(l) { return [l.sku || l.product, l.qty > 1 ? "Qty " + l.qty : null].filter(Boolean).join(" · "); }
+  // What one scan at the Returns in desk means, and what staff do next.
+  function receiveText(r, l) {
+    switch (r.outcome) {
+      case "done": return ["ok", "Received. Put it back on the shelf" + (l && l.status !== "Returned" ? " (" + l.platform + " hasn't shown it as back yet)" : "")];
+      case "already": return ["bad", "Already received" + (l && l.received_by ? " by " + l.received_by + " at " + dayTime(l.received_at) : "") + ". Don't count it twice"];
+      case "notreturn": return ["warn", "Not a return: " + (l ? l.platform + " shows this order as " + l.status : "no return raised") + ". Check this parcel"];
+      case "choose": return ["warn", "Several returns have this SKU. Tap the one in your hand"];
+      default: return ["bad", "Not found. Flipkart and Amazon return parcels can carry a new tracking number: type the order ID or SKU"];
+    }
+  }
+  async function receiveScan(call) {
+    var r;
+    try { r = await call; } catch (e) { beep("bad"); toast(e.message, true); return; }
+    var marked = r.lines.filter(function (l) { return r.marked.indexOf(l.sub_order_id) >= 0; });
+    var l = marked[0] || r.lines[0] || null, t = receiveText(r, l);
+    beep(t[0] === "ok" ? "ok" : "bad");
+    if (r.tally) { retTally = Object.assign({}, retTally || {}, r.tally); renderTally(); }
+    var res = $("#scan-result");
+    res.className = "result " + t[0]; res.hidden = false;
+    res.replaceChildren(
+      el("div", { class: "big" }, [el("b", { text: l ? sizeText(l) : "?" }), l && sizeCm(l) ? el("i", { text: sizeCm(l) }) : null]),
+      el("div", { class: "txt" }, [el("span", { class: "title", text: t[1] }),
+        l ? el("span", { class: "line2", text: retLine(l) + (marked.length > 1 ? " · " + marked.length + " items" : "") }) : el("span", { class: "line2", text: r.code }),
+        l ? el("span", { class: "line3", text: [returnKind(l), l.firm, l.platform, l.sub_order_id, l.awb, l.charge ? "charge ₹" + l.charge : null].filter(Boolean).join(" · ") }) : null])
+    );
+    scanPhoto(res, l);
+    logged.unshift({ at: new Date().toISOString(), kind: t[0] === "ok" ? "ok" : "bad", text: (l ? (l.sku || l.sub_order_id) : r.code) + ": " + t[1] });
+    logged = logged.slice(0, 50);
+    renderLog();
+    renderReceiveNotes(r, marked.length ? marked : r.outcome === "already" && l ? [l] : []);
+  }
+  function receiveOne(l) {
+    return receiveScan(api("POST", "/returns/receive", { firm: l.firm, subOrderId: l.sub_order_id }));
+  }
+  // Under the result: notes for the parcel (all its lines), Undo; or the returns to choose from; or "Mark received anyway".
+  function renderReceiveNotes(r, lines) {
+    var box = $("#ret-notes");
+    box.hidden = false;
+    if (r.outcome === "choose") {
+      box.replaceChildren(el("h3", { text: "Which one?" }), el("div", { class: "pick" }, r.lines.map(function (x) {
+        return el("button", { type: "button", onclick: function (ev) { act(ev.currentTarget, function () { return receiveOne(x); }); } }, [
+          el("b", { text: retLine(x) + (x.size ? " · " + x.size : "") }), el("br"),
+          el("span", { text: [returnKind(x), x.firm, x.platform, x.sub_order_id].filter(Boolean).join(" · ") })]);
+      })));
+      return;
+    }
+    if (r.outcome === "notreturn" && r.lines.length) {
+      var o = r.lines[0];
+      box.replaceChildren(el("h3", { text: "Not a return yet" }),
+        el("p", { style: "margin:0;font-size:14px", text: "It may be a courier return the site hasn't listed yet. Mark it received only if this parcel really came back to you." }),
+        el("div", { class: "acts" }, [
+          el("button", { class: "btn ink", type: "button", text: "Mark received anyway", onclick: function (ev) { act(ev.currentTarget, function () { return receiveOne(o); }); } }),
+          el("button", { class: "btn", type: "button", text: "Cancel", onclick: function () { box.hidden = true; } })]));
+      return;
+    }
+    if (!lines.length) { box.hidden = true; return; }
+    var first = lines[0], picked = new Set();
+    try { (JSON.parse(first.tags || "[]") || []).forEach(function (x) { picked.add(x); }); } catch (e) {}
+    var text = el("textarea", { rows: "3", placeholder: "Anything to note: what is wrong, missing, claim needed…", "aria-label": "Comment" });
+    text.value = first.note || "";
+    var quick = el("div", { class: "quick", role: "group", "aria-label": "Quick notes" }, quickNotes.map(function (q) {
+      return el("button", { type: "button", "aria-pressed": String(picked.has(q)), text: q, onclick: function (ev) {
+        if (picked.has(q)) picked.delete(q); else picked.add(q);
+        ev.currentTarget.setAttribute("aria-pressed", String(picked.has(q)));
+      } });
+    }));
+    var save = el("button", { class: "btn ink", type: "button", style: "flex:1", text: "Save note", onclick: function (ev) {
+      act(ev.currentTarget, async function () {
+        var tags = Array.from(picked);
+        for (var i = 0; i < lines.length; i++) await api("PUT", "/returns/note", { firm: lines[i].firm, subOrderId: lines[i].sub_order_id, note: text.value, tags: tags });
+        lines.forEach(function (x) { x.note = text.value; x.tags = JSON.stringify(tags); });
+        toast("Note saved.");
+        if (!camera) { $("#typed").hidden = false; $("#typed-code").focus(); }
+      });
+    } });
+    var acts = [save];
+    if (r.outcome === "done") acts.push(el("button", { class: "btn", type: "button", style: "color:var(--red-fg)", text: "Undo", onclick: function (ev) {
+      act(ev.currentTarget, async function () {
+        var out;
+        for (var i = 0; i < lines.length; i++) out = await api("POST", "/returns/undo", { firm: lines[i].firm, subOrderId: lines[i].sub_order_id });
+        if (out && out.tally) { retTally = Object.assign({}, retTally || {}, out.tally); renderTally(); }
+        $("#scan-result").hidden = true; box.hidden = true;
+        logged.unshift({ at: new Date().toISOString(), kind: "bad", text: (first.sku || first.sub_order_id) + ": receive undone" });
+        renderLog();
+        toast("Undone. It is not received any more.");
+      });
+    } }));
+    box.replaceChildren(el("h3", { text: "Condition and comments" }), quick, text, el("div", { class: "acts" }, acts));
+  }
   function renderLog() {
     $("#scan-log").replaceChildren.apply($("#scan-log"), logged.length ? logged.map(function (x) {
       return el("div", { class: x.kind === "ok" ? "" : "bad" }, [el("time", { text: time(x.at) }), el("span", { text: x.text })]);
@@ -1190,6 +1315,8 @@
     if (staff && me) { $("#me-name").textContent = me.name; $("#me-initial").textContent = me.name.charAt(0).toUpperCase(); }
     setDesk(desk);
     var first = (location.hash || "").slice(1);
+    // #returns opens the scan station at the Returns in desk (the admin Returns tab links here).
+    if (first === "returns") { setDesk("returns"); first = "scan"; }
     showView(["orders", "scan", "todo"].indexOf(first) >= 0 ? first : "orders");
     try { await load(); } catch (e) { toast(e.message, true); }
   }

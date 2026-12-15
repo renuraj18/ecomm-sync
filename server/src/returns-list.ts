@@ -39,6 +39,11 @@ export interface ReturnRow {
   raised_date: string | null;
   expected_date: string | null;
   received_date: string | null;
+  received_at: string | null;
+  received_by: string | null;
+  note: string | null;
+  tags: string | null;
+  note_by: string | null;
 }
 
 // Amazon's return reason codes, in words.
@@ -96,9 +101,12 @@ export function shapeReturn(r: ReturnRow, today: string) {
   const charge = r.courier_return_charge === null && r.customer_return_charge === null
     ? null
     : (r.courier_return_charge ?? 0) + (r.customer_return_charge ?? 0);
-  const { courier_return_charge, customer_return_charge, ...rest } = r;
+  const { courier_return_charge, customer_return_charge, tags, ...rest } = r;
+  let quick: string[] = [];
+  try { quick = tags ? (JSON.parse(tags) as string[]) : []; } catch { quick = []; }
   return {
     ...rest,
+    tags: quick,
     kind: kindOf(r.return_type),
     reason: reasonOf(r.return_type),
     stage: stageOf(r.status),
@@ -114,11 +122,13 @@ export async function returnsList(db: D1Database, now = Date.now()) {
       `SELECT platform, orders.firm AS firm, orders.sub_order_id AS sub_order_id, sku, product, size, qty, status, return_type, ${VALUE} AS value,
          courier_return_charge, customer_return_charge, courier, awb, claim_status,
          ${IMAGE_OF_ORDER} AS image, ${MASTER_OF_ORDER} AS master,
-         r.date AS raised_date, e.date AS expected_date, rc.date AS received_date
+         r.date AS raised_date, e.date AS expected_date, rc.date AS received_date,
+         k.received_at, k.received_by, k.note, k.tags, k.note_by
        FROM orders
          LEFT JOIN order_returns r ON r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id
          LEFT JOIN order_expected e ON e.firm = orders.firm AND e.sub_order_id = orders.sub_order_id
          LEFT JOIN order_received rc ON rc.firm = orders.firm AND rc.sub_order_id = orders.sub_order_id
+         LEFT JOIN return_checks k ON k.firm = orders.firm AND k.sub_order_id = orders.sub_order_id
        WHERE (${IS_RETURN} OR ${IS_CLAIM}) AND status IS NOT 'Cancelled'
        ORDER BY orders.updated_at DESC LIMIT ${MAX_ROWS}`,
     )

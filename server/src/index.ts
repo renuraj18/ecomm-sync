@@ -48,6 +48,7 @@ import {
 } from "./staff.js";
 import { cameBackDay, dailyOrders } from "./daily.js";
 import { returnsList } from "./returns-list.js";
+import { QUICK_NOTES, receiveOne, receiveTally, saveReturnNote, scanReturn, undoReceive } from "./return-checks.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, importSheet, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
@@ -439,6 +440,12 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
   if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
   if (p === "/returns/list" && m === "GET") return json(await returnsList(env.DB));
+  // Returns in: staff scan returned parcels, mark them received and note their condition.
+  if (p === "/returns/tally" && m === "GET") return json({ ...(await receiveTally(env.DB, Date.now(), caller.role === "staff" ? caller.name : null)), quickNotes: QUICK_NOTES });
+  if (p === "/returns/scan" && m === "POST") return json(await scanReturn(env.DB, await step()));
+  if (p === "/returns/receive" && m === "POST") return json(await receiveOne(env.DB, await step()));
+  if (p === "/returns/undo" && m === "POST") return json(await undoReceive(env.DB, await step()));
+  if (p === "/returns/note" && m === "PUT") return json(await saveReturnNote(env.DB, await step()));
   if (p === "/returns/came-back" && m === "GET") return json(await cameBackDay(env.DB, url.searchParams.get("day")));
   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
   // Looks a label up without marking anything.
