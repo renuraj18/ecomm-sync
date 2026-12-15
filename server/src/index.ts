@@ -47,6 +47,7 @@ import {
   updateStaff, type Caller,
 } from "./staff.js";
 import { cameBackDay, dailyOrders } from "./daily.js";
+import { returnsList } from "./returns-list.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
   deleteMaster, deleteProduct, importMaster, importSheet, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
@@ -437,6 +438,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/today" && m === "GET") return json(await overviewSummary(env.DB));
   if (p === "/today/orders" && m === "GET") return json(await ordersSummary(env.DB));
   if (p === "/today/returns" && m === "GET") return json(await returnsSummary(env.DB));
+  if (p === "/returns/list" && m === "GET") return json(await returnsList(env.DB));
   if (p === "/returns/came-back" && m === "GET") return json(await cameBackDay(env.DB, url.searchParams.get("day")));
   if (p === "/packing" && m === "GET") return json(await packingSummary(env.DB));
   // Looks a label up without marking anything.
