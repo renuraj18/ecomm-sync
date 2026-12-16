@@ -42,6 +42,18 @@ export async function savePackets(db: D1Database, firm: string, patches: OrderPa
       ]),
     );
   }
+  // A cancelled or shipped parcel keeps its packet id as a code too, so scanning its packet
+  // finds it (and a cancelled one says so) even when its tracking number was never read.
+  const closed = patches.filter((p) => (p.platform ?? "Meesho") === "Meesho" && p.packetId && (p.status === "Shipped" || p.status === "Cancelled"));
+  for (let i = 0; i < closed.length; i += 50) {
+    await db.batch(
+      closed.slice(i, i + 50).map((p) =>
+        db
+          .prepare(`INSERT INTO order_codes (firm, code, sub_order_id) VALUES (?1, UPPER(?3), ?2) ON CONFLICT (firm, code) DO UPDATE SET sub_order_id = excluded.sub_order_id`)
+          .bind(firm, p.subOrderId, p.packetId),
+      ),
+    );
+  }
   return rows.length;
 }
 

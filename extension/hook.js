@@ -247,7 +247,8 @@
       if (path !== ORDERS) break;
       const groups = parsed.data && parsed.data.groups;
       if (!Array.isArray(groups) || typeof parsed.total_count !== "number") return { ok: false, error: "the order list looks different" };
-      got += groups.length;
+      // total_count counts order lines, and one parcel (group) can hold several, so lines are counted here too.
+      got += typeof parsed.data.count === "number" ? parsed.data.count : groups.reduce((n, g) => n + ((g.orders || []).reduce((m, o) => m + ((o.sub_orders || []).length || 1), 0) || 1), 0);
       total = Math.max(total, parsed.total_count);
       if (!all || (total && got >= total)) break;
       if (!groups.length || !parsed.cursor) {
