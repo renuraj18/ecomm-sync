@@ -17,6 +17,8 @@ export interface OrderPatch {
   size?: string | null;
   qty?: number | null;
   price?: number | null;
+  /** A price used only when the order has none yet (Amazon returns list: the order total). */
+  priceFallback?: number | null;
   orderDate?: string | null;
   /** HH:MM, India; kept apart from the order (order_times). */
   orderTime?: string | null;

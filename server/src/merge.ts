@@ -68,6 +68,10 @@ export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRo
       changed = true;
     }
   }
+  if (patch.priceFallback && patch.priceFallback > 0 && !row.price) {
+    row.price = patch.priceFallback;
+    changed = true;
+  }
   if (patch.adOrder && !row.adOrder) {
     row.adOrder = true;
     changed = true;

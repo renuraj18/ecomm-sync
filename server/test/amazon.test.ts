@@ -1,3 +1,4 @@
+import { emptyOrder, mergeOrder } from "../src/merge.js";
 import { describe, expect, it } from "vitest";
 import { amazonStatus } from "../src/amazon.js";
 import { extract } from "../src/extract.js";
@@ -56,6 +57,18 @@ describe("Amazon", () => {
       items: [{ merchantSKU: { value: "A" }, returnQuantity: 1 }],
     }] };
     expect(extract(body, `${AZ}/manage/returns/mfn`).patches[0]).toMatchObject({ status: "Returned", returnReceived: "11-Dec-2026" });
+  });
+
+  it("takes a return's order total as its price only when the order has none", () => {
+    const body = { returnRequests: [{
+      orderInfo: { orderId: { value: "408-3587999-4939513" }, totalOrderValue: { currencyValue: "1999.0", currencyCode: "INR" } },
+      requestState: { value: "PendingRefund" }, items: [{ merchantSKU: { value: "COMBO-1" }, returnQuantity: 1 }],
+    }] };
+    const patch = extract(body, `${AZ}/returns/api/return-requests`).patches[0]!;
+    expect(patch.priceFallback).toBe(1999);
+    expect(mergeOrder(emptyOrder("F", patch.subOrderId), patch).row.price).toBe(1999);
+    const priced = { ...emptyOrder("F", patch.subOrderId), price: 1899 };
+    expect(mergeOrder(priced, patch).row.price).toBe(1899);
   });
 
   it("ignores Amazon responses that are not orders", () => {

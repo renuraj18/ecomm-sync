@@ -69,12 +69,15 @@ function returnPatch(r: Obj): OrderPatch | null {
   const label = obj(r.labelInfo);
   const state = str(obj(r.requestState).value);
   const reason = joined(items.map((i) => str(obj(i.returnReason).value)));
+  // The returns list has no item price, only the order's total value.
+  const total = num(obj(info.totalOrderValue).currencyValue);
   return {
     platform: "Amazon",
     subOrderId: id,
     sku: joined(items.map((i) => str(obj(i.merchantSKU).value))),
     product: joined(items.map((i) => str(obj(i.product).value))),
     qty: items.reduce((n, i) => n + num(i.returnQuantity), 0) || null,
+    priceFallback: total > 0 ? total : null,
     orderDate: normalizeDate(r.orderDate),
     ...placed(r.orderDate),
     status: r.closeDate ? "Returned" : "Return requested",

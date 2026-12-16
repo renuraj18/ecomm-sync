@@ -2677,6 +2677,7 @@
       } }));
       var note = o.lookup === "queued" ? "Queued for the next Meesho sync."
         : o.lookup === "notfound" ? "Looked up " + when(o.triedAt) + ", not found on Meesho. Type the price in, or look up again."
+        : o.platform === "Amazon" ? "Fills in from Amazon's returns list on the next sync. If it doesn't, type the price in."
         : o.platform !== "Meesho" ? o.platform + " prices can't be looked up. Type the price in." : "";
       list.append(el("div", { class: "mp-row" }, [
         el("span", { text: o.firm + " · " + o.platform }), el("span", { text: o.orderDate || "—" }),
