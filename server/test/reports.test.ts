@@ -19,7 +19,7 @@ describe("order reports", () => {
   it("compares with the same days of the period before, and counts cancelled and returned apart", () => {
     const groups = [group("06-Dec-2026", 5, { cancelled: 1, returned: 1, master: "KOL" }), group("06-Nov-2026", 2), group("07-Nov-2026", 9), group(null, 3)];
     const r = buildReport(groups, "month", n("06-Dec-2026"), n("15-Nov-2026"));
-    expect(r.cards[2]!.now).toMatchObject({ orders: 5, net: 3 });
+    expect(r.cards[2]!.now).toMatchObject({ orders: 5, cancelled: 1, returned: 1, net: 4 });
     expect(r.cards[2]!.before.orders).toBe(2);
     expect(r.periods).toHaveLength(12);
     expect(r.periods.at(-2)).toMatchObject({ label: "Nov 2026", orders: 11, partial: true });
@@ -50,9 +50,9 @@ describe("best-selling listings", () => {
 
   it("ranks titles by net orders, with their SKUs and shared words", () => {
     const { listings, keywords } = bestListings([
-      g("Silk Saree for Women", "R", 2), g("Silk Saree for Women", "B", 5, 1), g("Cotton Saree", "C", 3), g("Returned only", "X", 1, 0, 1),
+      g("Silk Saree for Women", "R", 2), g("Silk Saree for Women", "B", 5, 1), g("Cotton Saree", "C", 3), g("Cancelled only", "X", 1, 1), g("Returned", "Y", 1, 0, 1),
     ]);
-    expect(listings.map((l) => [l.title, l.net])).toEqual([["Silk Saree for Women", 6], ["Cotton Saree", 3]]);
+    expect(listings.map((l) => [l.title, l.net])).toEqual([["Silk Saree for Women", 6], ["Cotton Saree", 3], ["Returned", 1]]);
     expect(listings[0]!.skus).toEqual([{ sku: "B", net: 4 }, { sku: "R", net: 2 }]);
     expect(keywords[0]).toEqual({ word: "saree", listings: 2, orders: 9 });
   });

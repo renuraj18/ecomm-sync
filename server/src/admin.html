@@ -959,7 +959,7 @@
       <div class="repcards" id="rep-cards"></div>
       <section class="card">
         <h2>Orders per <span id="rep-unit">day</span></h2>
-        <p class="legend"><span><i class="net"></i>Net</span><span><i class="returned"></i>Returned</span><span><i class="cancelled"></i>Cancelled</span></p>
+        <p class="legend"><span><i class="net"></i>Net</span><span><i class="cancelled"></i>Cancelled</span></p>
         <div class="scroll"><div class="chart" id="rep-chart" role="img" aria-label="Orders per period; the table below has the figures"></div></div>
         <p class="hint" id="rep-note"></p>
         <div class="scroll"><table id="rep-table"><thead><tr><th>Period</th><th class="num">Orders</th><th class="num">Cancelled</th><th class="num">Returned</th><th class="num">Net orders</th><th class="num">Value</th><th class="num">Without a price</th></tr></thead><tbody></tbody></table></div>
@@ -967,7 +967,7 @@
       <section class="card" style="margin-top:16px">
         <div class="row" style="justify-content:space-between"><h2>Best-selling listings</h2>
           <button class="btn secondary small" id="rep-listings-csv" type="button">Download CSV</button></div>
-        <p class="hint">The 20 titles with the most net orders (not cancelled or returned) over the periods shown. Words below come from these titles; they are not what buyers typed in search. Click a word to see only the listings that use it.</p>
+        <p class="hint">The 20 titles with the most net orders (not cancelled) over the periods shown. Words below come from these titles; they are not what buyers typed in search. Click a word to see only the listings that use it.</p>
         <div class="words" id="rep-words" role="group" aria-label="Words in these titles"></div>
         <div class="scroll"><table id="rep-listings"><thead><tr><th>Listing</th><th>SKUs (net orders)</th><th class="num">Net orders</th><th class="num">Returned</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
       </section>
@@ -3489,7 +3489,7 @@
     $("#rep-unit").textContent = r.period;
     var top = Math.max.apply(null, r.periods.map(function (p) { return p.orders; }).concat(1));
     $("#rep-chart").replaceChildren.apply($("#rep-chart"), r.periods.map(function (p) {
-      var bar = el("div", { class: "stack" }, ["cancelled", "returned", "net"].map(function (k) {
+      var bar = el("div", { class: "stack" }, ["cancelled", "net"].map(function (k) {
         if (!p[k]) return null;
         var part = el("div", { class: k }); part.style.height = Math.max(2, Math.round(p[k] / top * 160)) + "px"; return part;
       }));
@@ -3500,7 +3500,7 @@
     var notes = [];
     if (r.periods.some(function (p) { return p.partial; })) notes.push("Faded bars and * start before " + r.since.replace(/-/g, " ") + ", when the first browser was paired, so they may be incomplete.");
     if (r.undated) notes.push(r.undated + " order(s) have no order date and are not shown.");
-    notes.push("Cancelled orders count on the day the order was placed. Returns count on the day they came back.");
+    notes.push("Net orders = orders less the ones cancelled, both by the day the order was placed. Returned is shown apart, on the day the return came back, and is not taken off net orders.");
     $("#rep-note").textContent = notes.join(" ");
     fill("#rep-table", r.periods.slice().reverse().map(function (p) {
       return [p.label + (p.current ? " (so far)" : "") + (p.partial ? " *" : ""), p.orders, p.cancelled, p.returned, p.net, money(p.value), p.unpriced];

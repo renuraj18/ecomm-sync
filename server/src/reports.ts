@@ -7,8 +7,9 @@ import { dayNumber, VALUE } from "./today.js";
 /**
  * Orders over time for the Reports tab. An order (one sub-order) counts on the
  * day it was placed, India time; weeks run Monday to Sunday. Cancelled orders
- * count on the day they were placed, returns on the day they came back. Values
- * leave out cancelled orders.
+ * count on the day they were placed, returns on the day they came back. Net
+ * orders are the orders less the cancelled ones; returns are shown apart and
+ * not taken off. Values leave out cancelled orders.
  */
 
 export type Period = "day" | "week" | "month";
@@ -65,7 +66,7 @@ function total(groups: Group[]) {
   const value = sum((g) => g.value ?? 0), returnedValue = sum((g) => g.returnedValue ?? 0), charges = sum((g) => g.charges ?? 0);
   const pieces = sum((g) => g.qty);
   return {
-    orders, cancelled, returned, net: orders - cancelled - returned, value: Math.round(value), unpriced: sum((g) => g.unpriced),
+    orders, cancelled, returned, net: orders - cancelled, value: Math.round(value), unpriced: sum((g) => g.unpriced),
     pieces,
     /** Value per piece, from the sales of the kept and returned orders alike. */
     perPiece: pieces ? Math.round((value / pieces) * 100) / 100 : null,
