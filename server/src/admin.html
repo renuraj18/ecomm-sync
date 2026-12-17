@@ -574,6 +574,55 @@
   .retmore > summary { cursor: pointer; font-weight: 600; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
   .retmore[open] > summary { margin-bottom: 16px; }
   .retmore[open] { display: flex; flex-direction: column; gap: 16px; }
+  /* Returns tab: raised vs came back graph. Each bar is the returns raised that day (or week), split by what happened since. */
+  .retgraph { display: flex; flex-direction: column; gap: 14px; }
+  .rgchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .rgchips > span { font-size: 13px; color: var(--muted); margin-right: 4px; }
+  .rgchips button { font: inherit; font-size: 13px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; white-space: nowrap; }
+  .rgchips button[aria-pressed="true"] { border-color: var(--accent); background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+  .rgchips.period button { border-radius: 8px; }
+  .rgchips.period button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--panel); }
+  .rgtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .rgtiles > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--muted); }
+  .rgtiles b { display: block; font-size: 26px; line-height: 1.2; color: var(--fg); }
+  .rgtiles b small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .rgtiles strong { font-size: 12.5px; }
+  .rgtiles .t-back strong { color: var(--ok); } .rgtiles .t-way strong { color: var(--info); }
+  .rgtiles .t-late { background: var(--warn-bg); border-color: var(--warn); } .rgtiles .t-late strong { color: var(--warn); }
+  .rgtiles .linkbtn { font: inherit; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  .rglegend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); }
+  .rglegend i, .rgbar i, .rgline i { display: inline-block; }
+  .rglegend i { width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .rg-back { background: var(--accent); } .rg-way { background: #a9c7e3; } .rg-late { background: #e07b00; } .rg-lost { background: #6b6f73; }
+  .rgchart { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; }
+  .rgaxis { height: 220px; display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: var(--muted); text-align: right; }
+  .rgbars { height: 220px; display: flex; align-items: flex-end; gap: 3px; border-bottom: 1px solid var(--line); background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 50%; }
+  .rgbar { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 3px 3px 0 0; }
+  .rgbar i { width: 100%; flex: none; }
+  .rgbar i:first-child { border-radius: 3px 3px 0 0; }
+  .rgbar[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .rgticks { grid-column: 2; display: flex; gap: 3px; font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .rgticks span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; }
+  .rgdetail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 14px; border-radius: 12px; background: var(--side); font-size: 14px; }
+  .rgdetail .c-back { color: var(--ok); } .rgdetail .c-way { color: var(--info); } .rgdetail .c-late { color: var(--warn); } .rgdetail .sub { color: var(--muted); }
+  .rgdetail button { margin-left: auto; }
+  .rgall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px 32px; }
+  .rgall h4 { margin: 0 0 6px; font-size: 14.5px; }
+  .rgline { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 2px 12px; align-items: center; padding: 4px 0; font-size: 13px; }
+  .rgline .meter { height: 12px; border-radius: 6px; background: var(--code); display: flex; overflow: hidden; }
+  .rgline .meter i { height: 100%; }
+  .rgline small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+  .rgnote { font-size: 12.5px; color: var(--muted); margin: 0; }
+  .rgrange { display: inline-flex; align-items: center; gap: 8px; }
+  .rgrange[hidden] { display: none; }
+  @media (max-width: 640px) {
+    .rgtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rgaxis, .rgbars { height: 170px; }
+    .rgchart { grid-template-columns: 22px minmax(0, 1fr); column-gap: 6px; }
+    .rgdetail button { margin-left: 0; }
+    .rgline { grid-template-columns: 1fr; }
+    .rgline small { grid-column: 1; }
+  }
   @media (max-width: 760px) {
     .retwrap { border: 0; background: none; overflow: visible; }
     .rettable, .rettable tbody { display: block; min-width: 0; }
@@ -727,6 +776,24 @@
         <a class="btn" href="/board#returns" id="returns-scan" title="Open the scan station at the Returns in desk">Scan returns in</a>
         <button class="btn secondary" type="button" id="returns-export">Export</button>
         <button class="btn secondary iconbtn" type="button" id="returns-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M20 20v-5h-5"/></svg></button></div>
+      <section class="box retgraph" id="ret-graph" aria-labelledby="rg-title">
+        <div class="boxhead"><div><h3 id="rg-title">Raised vs came back</h3><p class="hint">Each bar is the returns raised that day, split by what happened to them since. Tap a bar to see it.</p></div>
+          <div class="rgchips" id="rg-site" role="group" aria-label="Marketplace">
+            <button type="button" data-v="" aria-pressed="true">All</button><button type="button" data-v="Meesho" aria-pressed="false">Meesho</button><button type="button" data-v="Flipkart" aria-pressed="false">Flipkart</button><button type="button" data-v="Amazon" aria-pressed="false">Amazon</button>
+          </div>
+          <div class="rgchips period" id="rg-period" role="group" aria-label="Period">
+            <button type="button" data-v="days" aria-pressed="true">30 days</button><button type="button" data-v="weeks" aria-pressed="false">12 weeks</button>
+          </div></div>
+        <div class="rgchips" id="rg-kind" role="group" aria-label="Return type"><span>Return type</span>
+          <button type="button" data-v="" aria-pressed="true">All</button><button type="button" data-v="customer" aria-pressed="false">Customer</button><button type="button" data-v="rto" aria-pressed="false">RTO (courier)</button><button type="button" data-v="other" aria-pressed="false">Not said</button>
+        </div>
+        <div class="rgtiles" id="rg-tiles"></div>
+        <div class="rglegend" aria-hidden="true"><span><i class="rg-back"></i>Came back</span><span><i class="rg-way"></i>On the way</span><span><i class="rg-late"></i>Late, not back</span><span><i class="rg-lost"></i>Lost or claim</span></div>
+        <div class="rgchart"><div class="rgaxis" aria-hidden="true"><span id="rg-max"></span><span id="rg-mid"></span><span>0</span></div><div class="rgbars" id="rg-bars"></div><div class="rgticks" id="rg-ticks" aria-hidden="true"></div></div>
+        <div class="rgdetail" id="rg-detail" role="status"></div>
+        <p class="rgnote" id="rg-note" hidden></p>
+        <div class="rgall"><div><h4>By return type, all time</h4><div id="rg-bytype"></div><p class="rgnote">Flipkart doesn't say whether a return is RTO or customer, so its returns show as Not said.</p></div><div><h4>By marketplace, all time</h4><div id="rg-bysite"></div></div></div>
+      </section>
       <div class="stages" id="ret-stages" role="group" aria-label="Return stage">
         <button type="button" data-stage="coming" aria-pressed="true">Coming back <b></b></button>
         <button type="button" data-stage="late" aria-pressed="false">Late <b></b></button>
@@ -771,6 +838,7 @@
         </select></label>
       </div>
       <video id="ret-video" class="scanvideo" muted playsinline hidden></video>
+      <p class="hint rgrange" id="ret-range" hidden><span id="ret-range-text"></span><button class="btn secondary small" type="button" id="ret-range-clear">Show all days</button></p>
       <p class="hint" id="ret-summary" role="status"></p>
       <div class="retwrap">
         <table class="rettable">
@@ -2393,7 +2461,7 @@
 
   /* Returns tab: every return, as a table (cards on a phone). Stages and filters work like the Orders tab. */
   var retData = null, RET_PAGE = 50;
-  var retView = { stage: "coming", kind: "", recv: "", all: false };
+  var retView = { stage: "coming", kind: "", recv: "", all: false, raised: null };
   var RET_QUICK = ["Good, resell", "Damaged", "Stained", "Wrong item inside", "Parts missing", "Used / worn", "Empty box"];
   function whenShort(iso) {
     return iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
@@ -2495,10 +2563,14 @@
     if ($("#ret-firm").value && x.firm !== $("#ret-firm").value) return false;
     if ($("#ret-product").value && categoryOf(x) !== $("#ret-product").value) return false;
     if (days) { var ago = x.raised_date ? daysAgo(x.raised_date) : null; if (ago == null || ago > days) return false; }
+    if (retView.raised) { var rd = rgDay(x.raised_date); if (rd == null || rd < retView.raised.lo || rd > retView.raised.hi) return false; }
     return !find || [x.sub_order_id, x.sku, x.awb, x.product, x.firm, x.master].join(" ").toLowerCase().indexOf(find) >= 0;
   }
   function renderReturnsList() {
     if (!retData) return;
+    renderRetGraph();
+    $("#ret-range").hidden = !retView.raised;
+    $("#ret-range-text").textContent = retView.raised ? "Showing returns raised " + retView.raised.label + "." : "";
     var all = retData.returns;
     var firms = $("#ret-firm"), had = firms.value;
     var names = all.map(function (x) { return x.firm; }).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort();
@@ -2537,12 +2609,122 @@
     var empty = $("#ret-empty");
     empty.hidden = !!list.length;
     empty.textContent = { coming: "No returns on their way.", late: "No late returns.", back: "No returns came back yet.", lost: "No lost returns or claims.", all: "No returns yet." }[retView.stage];
-    if (!list.length && (retView.kind || $("#ret-search").value || $("#ret-platform").value || $("#ret-firm").value || $("#ret-product").value || $("#ret-days").value)) empty.textContent = "No returns here match.";
+    if (!list.length && (retView.kind || retView.raised || $("#ret-search").value || $("#ret-platform").value || $("#ret-firm").value || $("#ret-product").value || $("#ret-days").value)) empty.textContent = "No returns here match.";
     var more = $("#ret-more-rows");
     more.hidden = list.length <= RET_PAGE;
     more.textContent = retView.all ? "Show fewer" : "Show all " + list.length;
     more.setAttribute("aria-expanded", String(retView.all));
   }
+  /* Returns tab: raised vs came back. Groups the returns by the day (or week) they were raised and splits each group by
+     what happened since: came back, still on the way, late, or lost / claimed. Built from the same list as the table. */
+  var rgView = { site: "", kind: "", period: "days", sel: null };
+  var RG_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function rgDay(d) {
+    var m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(d || ""), mo = m ? RG_MONTHS.indexOf(m[2]) : -1;
+    return mo < 0 ? null : Date.UTC(Number(m[3]), mo, Number(m[1])) / 864e5;
+  }
+  function rgLabel(n) { var d = new Date(n * 864e5); return d.getUTCDate() + " " + RG_MONTHS[d.getUTCMonth()]; }
+  function rgOutcome(x) { return x.stage === "back" ? "back" : x.stage === "lost" ? "lost" : x.late != null ? "late" : "way"; }
+  function rgCount(list) {
+    var c = { raised: list.length, back: 0, way: 0, late: 0, lost: 0, rto: 0 };
+    list.forEach(function (x) { c[rgOutcome(x)]++; if (x.kind === "rto") c.rto++; });
+    return c;
+  }
+  /** The groups the chart shows: the last 30 days (14 on a phone) or the last 12 weeks, oldest first. */
+  function rgGroups(rows, today, period, narrow) {
+    var size = period === "weeks" ? 7 : 1, n = period === "weeks" ? 12 : (narrow ? 14 : 30), groups = [];
+    for (var i = n - 1; i >= 0; i--) {
+      var hi = today - i * size, lo = hi - size + 1;
+      groups.push({ lo: lo, hi: hi, label: size === 1 ? rgLabel(hi) : rgLabel(lo) + " to " + rgLabel(hi), tick: rgLabel(size === 1 ? hi : lo), list: [] });
+    }
+    var first = groups[0].lo;
+    rows.forEach(function (x) {
+      var d = rgDay(x.raised_date); if (d == null || d < first || d > today) return;
+      groups[Math.floor((d - first) / size)].list.push(x);
+    });
+    return groups;
+  }
+  var rgNarrow = window.matchMedia("(max-width: 640px)");
+  function renderRetGraph() {
+    if (!retData) return;
+    var today = rgDay(retData.date); if (today == null) return;
+    var narrow = rgNarrow.matches;
+    var rows = retData.returns.filter(function (x) { return (!rgView.site || x.platform === rgView.site) && (!rgView.kind || x.kind === rgView.kind); });
+    [["#rg-site", rgView.site], ["#rg-kind", rgView.kind], ["#rg-period", rgView.period]].forEach(function (g) {
+      $all(g[0] + " button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === g[1])); });
+    });
+    $("#rg-period button[data-v=days]").textContent = narrow ? "14 days" : "30 days";
+    var groups = rgGroups(rows, today, rgView.period, narrow);
+    groups.forEach(function (g) { g.c = rgCount(g.list); });
+    var tot = rgCount([].concat.apply([], groups.map(function (g) { return g.list; })));
+    var span = rgView.period === "weeks" ? "in the last 12 weeks" : narrow ? "in the last 14 days" : "in the last 30 days";
+    var tile = function (cls, title, num, extra, foot) {
+      return el("div", { class: cls }, [el("strong", { text: title }), el("b", {}, [document.createTextNode(String(num)), extra ? el("small", { text: extra }) : null]), foot]);
+    };
+    var tiles = $("#rg-tiles");
+    tiles.replaceChildren(
+      tile("t-raised", "Raised", tot.raised, "", el("span", { text: span })),
+      tile("t-back", "Came back", tot.back, tot.raised ? Math.round(tot.back / tot.raised * 100) + "%" : "", el("span", { text: tot.lost ? tot.lost + " lost or claimed" : "marked delivered to you" })),
+      tile("t-way", "On the way", tot.way, "", el("span", { text: "not due yet" })),
+      tile("t-late", "Late, not back", tot.late, "", el("span", {}, [document.createTextNode("past expected date or " + retData.lateAfterDays + "+ days. "),
+        el("button", { type: "button", class: "linkbtn", text: "See list", onclick: function () { rgShowList(null, "late"); } })])));
+    var max = Math.max(4, Math.max.apply(null, groups.map(function (g) { return g.c.raised; })));
+    max = Math.ceil(max / 2) * 2;
+    $("#rg-max").textContent = max; $("#rg-mid").textContent = max / 2;
+    if (rgView.sel == null || rgView.sel >= groups.length) {
+      // Start on the latest group that has returns.
+      rgView.sel = groups.length - 1;
+      for (var i = groups.length - 1; i >= 0; i--) if (groups[i].c.raised) { rgView.sel = i; break; }
+    }
+    var seg = function (n, cls) { return n ? el("i", { class: cls, style: "height:" + (n / max * 100) + "%" }) : null; };
+    var bars = $("#rg-bars"), ticks = $("#rg-ticks"), every = groups.length > 14 ? 3 : groups.length > 7 ? 2 : 1;
+    bars.replaceChildren.apply(bars, groups.map(function (g, i) {
+      return el("button", { type: "button", class: "rgbar", "aria-pressed": String(i === rgView.sel),
+        "aria-label": g.label + ": " + g.c.raised + " raised, " + g.c.back + " came back, " + g.c.way + " on the way, " + g.c.late + " late, " + g.c.lost + " lost or claimed",
+        onclick: function () { rgView.sel = i; renderRetGraph(); } },
+        [seg(g.c.lost, "rg-lost"), seg(g.c.late, "rg-late"), seg(g.c.way, "rg-way"), seg(g.c.back, "rg-back")]);
+    }));
+    ticks.replaceChildren.apply(ticks, groups.map(function (g, i) { return el("span", { text: (groups.length - 1 - i) % every === 0 ? g.tick : "" }); }));
+    var s = groups[rgView.sel], sc = s.c;
+    var d = $("#rg-detail");
+    d.replaceChildren.apply(d, [el("strong", { text: s.label }), el("span", { text: sc.raised + " raised" }),
+      el("span", { class: "c-back", text: sc.back + " came back" }), el("span", { class: "c-way", text: sc.way + " on the way" }),
+      el("span", { class: "c-late", text: sc.late + " late" }), sc.lost ? el("span", { text: sc.lost + " lost or claimed" }) : null,
+      sc.raised ? el("span", { class: "sub", text: "(" + sc.rto + " RTO, " + (sc.raised - sc.rto) + " customer or not said)" }) : null,
+      sc.raised ? el("button", { type: "button", class: "btn secondary small", text: "Show these returns", onclick: function () { rgShowList(s, "all"); } }) : null].filter(Boolean));
+    var undated = rows.filter(function (x) { return rgDay(x.raised_date) == null; }).length;
+    $("#rg-note").hidden = !undated;
+    $("#rg-note").textContent = undated ? undated + (undated === 1 ? " return has" : " returns have") + " no raised date yet, so the chart leaves " + (undated === 1 ? "it" : "them") + " out." : "";
+    var line = function (name, list) {
+      var c = rgCount(list), w = function (n, cls) { return n ? el("i", { class: cls, style: "width:" + (n / c.raised * 100) + "%" }) : null; };
+      return el("div", { class: "rgline" }, [el("strong", { text: name }),
+        el("span", { class: "meter", role: "img", "aria-label": c.back + " of " + c.raised + " came back" }, [w(c.back, "rg-back"), w(c.way, "rg-way"), w(c.late, "rg-late"), w(c.lost, "rg-lost")]),
+        el("small", { text: c.raised + " raised · " + c.back + " back (" + (c.raised ? Math.round(c.back / c.raised * 100) : 0) + "%) · " + c.way + " on the way · " + c.late + " late" + (c.lost ? " · " + c.lost + " lost or claimed" : "") })]);
+    };
+    var bySite = retData.returns.filter(function (x) { return !rgView.kind || x.kind === rgView.kind; });
+    var byKind = retData.returns.filter(function (x) { return !rgView.site || x.platform === rgView.site; });
+    var t = $("#rg-bytype"), m = $("#rg-bysite");
+    t.replaceChildren.apply(t, [["customer", "Customer return"], ["rto", "RTO (courier)"], ["other", "Not said"]]
+      .map(function (k) { var l = byKind.filter(function (x) { return x.kind === k[0]; }); return l.length ? line(k[1], l) : null; }).filter(Boolean));
+    m.replaceChildren.apply(m, ["Meesho", "Flipkart", "Amazon"]
+      .map(function (p) { var l = bySite.filter(function (x) { return x.platform === p; }); return l.length ? line(p, l) : null; }).filter(Boolean));
+  }
+  /** Narrows the table below to a bar's returns (or to the late ones) with the graph's marketplace and type. */
+  function rgShowList(group, stage) {
+    retView.stage = stage; retView.kind = rgView.kind; retView.recv = ""; retView.all = false;
+    retView.raised = group ? { lo: group.lo, hi: group.hi, label: group.label } : null;
+    $("#ret-platform").value = rgView.site; $("#ret-firm").value = ""; $("#ret-product").value = ""; $("#ret-days").value = ""; $("#ret-search").value = "";
+    renderReturnsList();
+    $("#ret-stages").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+  [["#rg-site", "site"], ["#rg-kind", "kind"], ["#rg-period", "period"]].forEach(function (g) {
+    $(g[0]).addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-v]"); if (!b) return;
+      rgView[g[1]] = b.dataset.v; if (g[1] === "period") rgView.sel = null; renderRetGraph();
+    });
+  });
+  rgNarrow.addEventListener("change", function () { rgView.sel = null; renderRetGraph(); });
+  $("#ret-range-clear").addEventListener("click", function () { retView.raised = null; renderReturnsList(); });
   async function loadReturnsList() {
     try { retData = await api("GET", "/returns/list"); renderReturnsList(); stamp("returns"); } catch (e) { toast(e.message, true); }
   }
