@@ -157,8 +157,9 @@ function upsertStatement(db: D1Database, o: OrderRow): D1PreparedStatement {
     .prepare(
       `INSERT INTO orders (firm, sub_order_id, sku, product, size, qty, price, order_date, dispatch_date,
          status, status_rank, courier, awb, ad_order, breaching, delivery_status, return_type,
-         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, dirty, sheet_notes, updated_at, platform)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+         courier_return_charge, customer_return_charge, claim_raised, claim_status, claim_date, dirty, sheet_notes, updated_at, platform, cancelled_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?,
+         CASE WHEN ?10 = 'Cancelled' THEN ?24 END)
        ON CONFLICT (firm, sub_order_id) DO UPDATE SET
          sku = excluded.sku, product = excluded.product, size = excluded.size, qty = excluded.qty,
          price = excluded.price, order_date = excluded.order_date, dispatch_date = excluded.dispatch_date,
