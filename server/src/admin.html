@@ -2190,7 +2190,9 @@
     check: function (o) { return o.urgency === "check"; }
   };
   function setOrders(stage, show) {
-    ordersView = { stage: stage, show: show, all: false, mark: ordersView.mark, kind: ordersView.kind, firm: ordersView.firm, platform: ordersView.platform };
+    // Opening To pack or Ready for pickup drops a packing filter that would hide every order there.
+    var mark = (stage === "pack" && ordersView.mark === "packed") || (stage === "pickup" && ordersView.mark === "unpacked") ? "" : ordersView.mark;
+    ordersView = { stage: stage, show: show, all: false, mark: mark, kind: ordersView.kind, firm: ordersView.firm, platform: ordersView.platform };
     renderOrders();
   }
   $all("#orders-stages button").forEach(function (b) {
@@ -2204,7 +2206,14 @@
   $("#orders-platform").addEventListener("change", function () { ordersView.platform = this.value; ordersView.all = false; renderOrders(); });
   // Packed, unpacked, in stock or no stock: one at a time, on top of the stage.
   $all("#orders-marks button").forEach(function (b) {
-    b.addEventListener("click", function () { ordersView.mark = b.dataset.mark; ordersView.all = false; renderOrders(); });
+    b.addEventListener("click", function () {
+      ordersView.mark = b.dataset.mark; ordersView.all = false;
+      // To pack holds only unpacked orders and Ready for pickup only packed ones, so a packing filter
+      // that cannot match the stage moves to the stage that holds those orders instead of showing nothing.
+      if (ordersView.stage === "pack" && ordersView.mark === "packed") ordersView.stage = "pickup";
+      if (ordersView.stage === "pickup" && ordersView.mark === "unpacked") ordersView.stage = "pack";
+      renderOrders();
+    });
   });
 
   function priceTag(o) {
