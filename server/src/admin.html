@@ -1988,6 +1988,7 @@
   });
 
   var LIMIT = 5;
+  var ordersAt = 0; // when the Orders tab last read its list (it reloads itself every 5 minutes)
   var overviewData = null, ordersData = null, returnsData = null, expanded = {};
   var URGENCY = { overdue: ["Overdue", "bad"], today: ["Due today", "bad"], soon: ["Breaching soon", "warn"], ontime: ["On time", "muted"] };
   var OV_URGENCY = { overdue: URGENCY.overdue, today: ["Due today", "warn"], soon: URGENCY.soon, ontime: URGENCY.ontime, check: ["Check on Flipkart", "warn"] };
@@ -2813,11 +2814,12 @@
   function stamp(name) {
     $("#" + name + "-updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) + ".";
   }
-  /* Each tab reads the database only when it is opened or its Refresh is clicked. */
+  /* Each tab reads the database when it is opened or its Refresh is clicked (Orders also every 5 minutes). */
   async function loadOverview() {
     try { overviewData = await api("GET", "/today"); renderOverview(); } catch (e) { toast(e.message, true); }
   }
   async function loadOrdersTab() {
+    ordersAt = Date.now();
     try { ordersData = await api("GET", "/today/orders"); renderOrders(); stamp("orders"); } catch (e) { toast(e.message, true); }
   }
 
@@ -4441,6 +4443,20 @@
     // Every 5 s where syncs are controlled, every 15 s on the summaries.
     if (showing(["sync", "devices"]) || (showing(["overview"]) && ticks % 3 === 0)) refreshBrowsers();
   }, 5000);
+
+  // The Orders tab reloads its list every 5 minutes while it is on screen, even when nobody touches it.
+  // Filters, search and scroll stay as they are. Skipped while the camera runs, a dialog is open
+  // or something was typed or scanned into the search box in the last 10 seconds.
+  var ORDERS_EVERY = 5 * 60000, ordersBusy = false, searchTyped = 0;
+  $("#orders-search").addEventListener("input", function () { searchTyped = Date.now(); });
+  async function refreshOrdersTab() {
+    if (!token || !state || document.hidden || ordersBusy || !showing(["orders"])) return;
+    if (camera || document.querySelector("dialog[open]") || Date.now() - searchTyped < 10000) return;
+    ordersBusy = true;
+    var y = scrollY;
+    try { await loadOrdersTab(); scrollTo(0, y); } finally { ordersBusy = false; }
+  }
+  setInterval(function () { if (Date.now() - ordersAt >= ORDERS_EVERY) refreshOrdersTab(); }, 15000);
 
   if (token) {
     load().then(function () {
