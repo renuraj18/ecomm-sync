@@ -36,6 +36,18 @@ describe("Consolidated payments", () => {
     expect(c.totals.flipkart.received).toBe(400);
   });
 
+  it("takes Flipkart's outstanding total as coming, with the undated part apart", () => {
+    const c = run([
+      day("flipkart", "A", "2026-12-08", "upcoming", -312.53),
+      day("flipkart", "A", "2026-12-10", "upcoming", 2049.82),
+      { firm: "A", platform: "flipkart", kind: "pay-total", key: "outstanding", data: JSON.stringify({ net: 3211.42 }), at: AT },
+    ], [firm("A", { storeId: null, flipkartAccount: "fk" })]);
+    expect(c.coming).toBe(3211.42);
+    expect(c.totals.flipkart.coming).toBe(3211.42);
+    expect(c.undated).toBe(1474.13);
+    expect(c.takenFromYou).toBe(-312.53);
+  });
+
   it("marks a configured marketplace with no payments read as unread, and one never set up as none", () => {
     const c = run([day("meesho", "A", "2026-12-08", "upcoming", 100)], [
       firm("A", { storeId: "s", flipkartAccount: "fk", amazonAccount: null }),

@@ -394,6 +394,8 @@ export interface Consolidated {
   from: string;
   /** Net of every payment day from today on, deductions included. */
   coming: number;
+  /** The part of `coming` with no payment date yet (Flipkart's outstanding beyond its dated days). */
+  undated: number;
   /** The deducted part of `coming`: payment days that are negative, summed (zero or below). */
   takenFromYou: number;
   deductionDays: number;
@@ -430,7 +432,7 @@ export function consolidate(cards: GroupedCard[], firms: Firm[], today: string, 
   const totals = Object.fromEntries(ORDER.map((p) => [p, { coming: 0, received: 0 }])) as Consolidated["totals"];
   const daily = new Map<string, Consolidated["daily"][number]>();
   const comingDates = new Set<string>();
-  const out = { coming: 0, takenFromYou: 0, deductionDays: 0, received: 0, readCells: 0, notRead: 0, oldestRead: null as string | null };
+  const out = { coming: 0, undated: 0, takenFromYou: 0, deductionDays: 0, received: 0, readCells: 0, notRead: 0, oldestRead: null as string | null };
 
   const shown = firms.filter((f) => includePaused || f.active).sort((a, b) => a.name.localeCompare(b.name));
   const rows = shown.map((f) => {
@@ -445,7 +447,11 @@ export function consolidate(cards: GroupedCard[], firms: Firm[], today: string, 
       const days = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net) }));
       const upcoming = days.filter((d) => d.state === "upcoming" && d.date >= today);
       const paid = days.filter((d) => d.state === "paid" && d.date >= from && d.date <= today);
-      const coming = sumOf(upcoming), received = sumOf(paid);
+      // Flipkart's outstanding total also holds an amount with no payment date yet ("remaining"),
+      // so its own total, not the dated days alone, is what is coming.
+      const outstanding = p === "flipkart" ? card.totals.outstanding : undefined;
+      const coming = typeof outstanding === "number" ? money(outstanding) : sumOf(upcoming), received = sumOf(paid);
+      if (typeof outstanding === "number") out.undated = money(out.undated + outstanding - sumOf(upcoming));
       out.readCells++;
       out.oldestRead = out.oldestRead === null || card.at < out.oldestRead ? card.at : out.oldestRead;
       lastRead = lastRead === null || card.at < lastRead ? card.at : lastRead;
@@ -481,6 +487,7 @@ export function consolidate(cards: GroupedCard[], firms: Firm[], today: string, 
     today,
     from,
     coming: money(out.coming),
+    undated: money(out.undated),
     takenFromYou: money(out.takenFromYou),
     deductionDays: out.deductionDays,
     received: money(out.received),
