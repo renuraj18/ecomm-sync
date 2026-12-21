@@ -3620,6 +3620,9 @@
       var coming = f.days.filter(function (d) { return d.state === "upcoming" && d.date >= today; });
       var paid = f.days.filter(function (d) { return d.state === "paid"; });
       var cards = f.cards || {}, shown = paid.slice(-10).concat(coming), full = f.platform === "meesho";
+      // Received in the last 30 days (today and the 29 before), the same window as "All firms".
+      var from30 = new Date(Date.parse(today + "T00:00:00Z") - 29 * 86400000).toISOString().slice(0, 10);
+      var received30 = paid.filter(function (d) { return d.date >= from30 && d.date <= today; }).reduce(function (a, d) { return a + d.net; }, 0);
       var money = function (v) { return v == null ? "\u2014" : rupees(v); };
       var next = tile("Next payment", coming.length ? rupees(coming[0].net) : "\u2014", coming.length ? "on " + dayLabel(coming[0].date) + (coming[0].net < 0 ? ", taken from you" : "") : "None listed", coming.length && coming[0].net < 0 ? "red" : "green");
       var last = paid[paid.length - 1];
@@ -3628,7 +3631,7 @@
         : f.platform === "amazon" ? [next, tile("Total balance", money(f.totals.balance), "Including held amounts"), tile("Available now", money(f.totals.available), "Can be paid out"), lastPaid]
         : [next,
           tile("Coming to you", money(f.totals.upcoming), "Meesho's next 7 payments"),
-          tile("Received", money(f.totals.paid), "Last 30 days", "green"),
+          tile("Received", rupees(Math.round(received30 * 100) / 100), "Last 30 days" + (f.totals.paid != null ? " · Meesho's last 30 payments: " + rupees(f.totals.paid) : ""), "green"),
           tile("Ads cost", money(cards.ads), cards.adsPending ? rupees(cards.adsPending) + " still to be cut" : "Last 30 days", "red"),
           tile("Claims paid", money(cards.claims), "Last 30 days"),
           tile("Penalties and recoveries", cards.penalty == null ? "\u2014" : rupees(cards.penalty + cards.recovery), "Last 30 days", "amber")];
@@ -3676,7 +3679,7 @@
   /* Payments, all firms: the figures at the top of the tab. Only figures that were read are added. */
   function consolidated(c) {
     var tiles = el("div", { class: "tiles" }, [
-      tile("Coming to you", signed(c.coming), plural(c.comingDays, "payment day") + " from today", "green"),
+      tile("Coming to you", signed(c.coming), plural(c.comingDays, "payment day") + " from today" + (c.undated ? ", plus " + signed(c.undated) + " Flipkart has not dated yet" : ""), "green"),
       tile("Received, last 30 days", rupees(c.received), dayLabel(c.from) + " to " + dayLabel(c.today) + (c.notRead ? " · some not read" : ""), "green"),
       tile("Taken from you", c.takenFromYou ? signed(c.takenFromYou) : "—", c.deductionDays ? plural(c.deductionDays, "payment day") + " with a deduction" : "None listed", c.takenFromYou ? "red" : ""),
       tile("Not read yet", String(c.notRead), c.notRead ? "Set up, but not read" : "Everything set up is read", c.notRead ? "amber" : "")
@@ -3736,7 +3739,7 @@
     var matrix = el("div", { class: "scroll" }, [el("table", null, [
       el("thead", null, [el("tr", null, h1), el("tr", null, h2)]), el("tbody", null, rows.concat([totalRow]))])]);
 
-    var notes = [el("p", { class: "hint", text: "Coming = every payment day from today on, deductions netted in. Received = paid days in the last 30 days. Each marketplace's amounts are its own; nothing here is written to the sheet." })];
+    var notes = [el("p", { class: "hint", text: "Coming = every payment day from today on, deductions netted in; for Flipkart, its outstanding total (which includes amounts not dated yet). Received = paid days in the last 30 days. Each marketplace's amounts are its own; nothing here is written to the sheet." })];
     if (Object.keys(partial).length) notes.push(el("p", { class: "hint", text: "* Left out: " + Object.keys(partial).map(function (p) { return MARKET_NAMES[p]; }).join(" and ") + " figures not read yet." }));
     return el("section", { class: "box" }, [
       el("div", { class: "boxhead" }, [el("h3", { text: "All firms" }), el("p", { class: "hint", text: "Added up from every firm on every marketplace. A figure not read is left out, never counted as ₹0." })]),
