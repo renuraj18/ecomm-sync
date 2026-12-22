@@ -14,8 +14,11 @@ import { dayNumber, VALUE } from "./today.js";
  *   profit = sales of orders shipped and not returned
  *          - what those goods cost - marketplace fees - return courier charges
  *          - ads - packing on every order placed, cancelled ones included
+ *          + claims paid - goods lost in claims paid or rejected
  *
- * Returned goods are taken as fit to sell again. No site gives a fee per order,
+ * Returned goods are taken as fit to sell again, unless a claim was raised for
+ * them. Many claims carry no order date, so a claim counts on the day it was
+ * paid, or raised if it wasn't. No site gives a fee per order,
  * so fees are a % of sales (saved rates). Days are day numbers (see dayNumber).
  */
 
@@ -126,9 +129,33 @@ export interface OrderRow {
   customer: number;
 }
 
+/** A Meesho claim on a returned order. */
+export interface ClaimRow {
+  firm: string;
+  platform: string;
+  master: string | null;
+  /** The order's own status. */
+  order: string | null;
+  /** Approved, Rejected or Open. */
+  status: string;
+  raised: string | null;
+  /** Meesho's latest message; for a paid claim it gives the amount and the day. */
+  reply: string | null;
+  qty: number | null;
+  value: number | null;
+}
+
+/** "Your claim payment of Rs 821.53 for this order was done on 23 Nov 2026 with ..." */
+export function claimPayment(reply: string | null): { amount: number; day: number } | null {
+  const m = reply?.match(/claim payment of Rs\.?\s*([\d,]+(?:\.\d+)?).*?done on (\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})/i);
+  const day = m ? dayNumber(`${m[2]!.padStart(2, "0")}-${m[3]}-${m[4]}`) : null;
+  return m && day !== null ? { amount: Number(m[1]!.replace(/,/g, "")), day } : null;
+}
+
 const ZERO = {
   orders: 0, cancelled: 0, waiting: 0, kept: 0, returned: 0, sales: 0, savedCost: 0, estimatedCost: 0, noCost: 0,
-  rto: 0, customer: 0, fees: 0, ads: 0, packing: 0, badPrice: 0, profit: 0,
+  rto: 0, customer: 0, fees: 0, ads: 0, packing: 0, badPrice: 0,
+  claimsApproved: 0, claimsRejected: 0, claimsOpen: 0, claimPaid: 0, claimLost: 0, claimOpenCost: 0, profit: 0,
 };
 export type Totals = typeof ZERO;
 
@@ -139,7 +166,7 @@ function add(to: Totals, from: Totals) {
 function finish(t: Totals): Totals {
   const out = { ...t };
   for (const k of Object.keys(ZERO) as (keyof Totals)[]) out[k] = round(t[k]);
-  out.profit = round(t.sales - t.savedCost - t.estimatedCost - t.fees - t.rto - t.customer - t.ads - t.packing);
+  out.profit = round(t.sales - t.savedCost - t.estimatedCost - t.fees - t.rto - t.customer - t.ads - t.packing + t.claimPaid - t.claimLost);
   return out;
 }
 
@@ -155,6 +182,7 @@ export interface ProfitInput {
   to: number;
   today: number;
   rows: OrderRow[];
+  claims?: ClaimRow[];
   /** Cost of one piece and the product name, by master SKU. */
   masters: Map<string, { name: string; combo: boolean; cost: number | null }>;
   /** Ads by firm and platform ("firm\nMeesho"), then by day. */
@@ -162,7 +190,7 @@ export interface ProfitInput {
   rates: ProfitRates;
 }
 
-export function buildProfit({ from, to, today, rows, masters, ads, rates }: ProfitInput) {
+export function buildProfit({ from, to, today, rows, claims = [], masters, ads, rates }: ProfitInput) {
   const costOf = (r: OrderRow) => (r.master ? masters.get(r.master.toUpperCase())?.cost ?? null : null);
   const dated = rows.flatMap((r) => {
     const day = dayNumber(r.date);
@@ -219,6 +247,27 @@ export function buildProfit({ from, to, today, rows, masters, ads, rates }: Prof
       c.orders += r.orders;
       combos.set(key, c);
     }
+  }
+  for (const c of claims) {
+    const paid = c.status === "Approved" ? claimPayment(c.reply) : null;
+    const day = paid?.day ?? dayNumber(c.raised);
+    if (day === null || day < from || day > to) continue;
+    const code = c.master?.toUpperCase() ?? "";
+    const cost = masters.get(code)?.cost ?? null;
+    // The goods of a kept order are already counted in its cost.
+    const goods = stageOf(c.order) === "kept" ? 0 : cost === null ? (c.value ?? 0) * shareOf(c.firm) : cost * (c.qty ?? 1);
+    const t = { ...ZERO };
+    if (c.status === "Open") {
+      t.claimsOpen = 1;
+      t.claimOpenCost = goods;
+    } else {
+      t[c.status === "Approved" ? "claimsApproved" : "claimsRejected"] = 1;
+      t.claimPaid = paid?.amount ?? 0;
+      t.claimLost = goods;
+    }
+    into(cells, `${c.firm}\n${c.platform}`, t);
+    into(days, day, t);
+    into(skus, code, t);
   }
   for (const [key, byDay] of ads) {
     for (const [day, amount] of byDay) {
@@ -356,7 +405,7 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
   for (let d = now0 - SETTLED_AGE.to; d <= now0 - SETTLED_AGE.from; d++) wanted.add(d);
   const dates = JSON.stringify([...wanted].map((d) => formatSheetDate(d * DAY)));
 
-  const [{ results: rows }, undated, { results: allFacts }, { products, masters }, firms, rates] = await Promise.all([
+  const [{ results: rows }, { results: claims }, undated, { results: allFacts }, { products, masters }, firms, rates] = await Promise.all([
     db.prepare(
       `SELECT order_date AS date, firm, platform, TRIM(sku) AS sku, MAX(product) AS title, ${MASTER_OF_ORDER} AS master, status, qty, ${VALUE} AS value,
          COUNT(*) AS orders, SUM(COALESCE(courier_return_charge, 0)) AS rto, SUM(COALESCE(customer_return_charge, 0)) AS customer
@@ -364,6 +413,11 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
        WHERE order_date IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR firm = ?2) AND (?3 IS NULL OR platform = ?3)
        GROUP BY order_date, firm, platform, TRIM(sku), status, qty, price`,
     ).bind(dates, firm, platform).all<OrderRow>(),
+    db.prepare(
+      `SELECT firm, platform, ${MASTER_OF_ORDER} AS master, orders.status AS "order", c.status AS status, claim_date AS raised, c.reply AS reply, qty, ${VALUE} AS value
+       FROM orders JOIN order_claims c USING (firm, sub_order_id)
+       WHERE (?1 IS NULL OR firm = ?1) AND (?2 IS NULL OR platform = ?2)`,
+    ).bind(firm, platform).all<ClaimRow>(),
     db.prepare(
       `SELECT COUNT(*) AS n FROM orders WHERE order_date IS NULL AND (?1 IS NULL OR firm = ?1) AND (?2 IS NULL OR platform = ?2)`,
     ).bind(firm, platform).first<{ n: number }>(),
@@ -379,7 +433,7 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
   const info = new Map(masters.map((m) => [m.code.toUpperCase(), {
     name: names.get(m.productId) ?? m.code, combo: m.type === "combo", cost: masterCost(masters, products, m.code),
   }]));
-  const report = buildProfit({ from: first, to: last, today: now0, rows, masters: info, ads, rates });
+  const report = buildProfit({ from: first, to: last, today: now0, rows, claims, masters: info, ads, rates });
 
   const settled = settledFrom(facts, from, to, today);
   const coming = consolidate(groupFacts(facts), firms, today, true).firms.flatMap((f) =>

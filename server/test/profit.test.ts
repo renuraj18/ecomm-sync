@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PROFIT_RATES } from "../src/config.js";
 import { readFacts } from "../src/market-facts.js";
-import { amazonAds, buildProfit, flipkartCharges, meeshoAds, settledFrom, type ByDay, type OrderRow } from "../src/profit.js";
+import { amazonAds, buildProfit, claimPayment, flipkartCharges, meeshoAds, settledFrom, type ByDay, type ClaimRow, type OrderRow } from "../src/profit.js";
 
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 const byDate = (m: ByDay) => Object.fromEntries([...m].map(([d, n]) => [new Date(d * 86_400_000).toISOString().slice(0, 10), Math.round(n * 100) / 100]));
@@ -63,6 +63,31 @@ describe("profit", () => {
     expect(run([order({ title, sku: "x" }), order({ title, sku: "y", status: "Returned" })]).combos).toMatchObject([{ sku: "x", master: "A" }]);
     const vs = new Map([["K-VS-COMBO", { name: "K", combo: false, cost: 900 }]]);
     expect(run([order({ title, master: "K-VS-COMBO" })], { masters: vs }).combos).toEqual([]);
+  });
+});
+
+describe("claims", () => {
+  const paid = "Your claim payment of Rs 1,021.53 for this order was done on 5 Dec 2026 with a transaction id: X1";
+  const claim = (c: Partial<ClaimRow>): ClaimRow =>
+    ({ firm: "One", platform: "Meesho", master: "A", order: "Claim approved", status: "Rejected", raised: "03-Dec-2026", reply: null, qty: 1, value: 500, ...c });
+
+  it("reads the amount and day from Meesho's reply", () => {
+    expect(claimPayment(paid)).toEqual({ amount: 1021.53, day: day("2026-12-05") });
+    expect(claimPayment("We regret to inform you that your claim was rejected.")).toBeNull();
+    expect(claimPayment(null)).toBeNull();
+  });
+
+  it("adds what was paid, takes off lost goods, and leaves open claims out of the profit", () => {
+    const r = run([], { claims: [claim({ status: "Approved", reply: paid }), claim({}), claim({ status: "Open" })] });
+    expect(r.total).toMatchObject({ claimsApproved: 1, claimsRejected: 1, claimsOpen: 1, claimPaid: 1021.53, claimLost: 400, claimOpenCost: 200, profit: 621.53 });
+    expect(r.bars[4]).toMatchObject({ claimPaid: 1021.53 });
+    expect(r.bars[2]).toMatchObject({ claimLost: 200 });
+    expect(r.skus).toMatchObject([{ code: "A", profit: 621.53 }]);
+  });
+
+  it("counts only claims of the chosen dates, and never the goods of a kept order twice", () => {
+    expect(run([], { claims: [claim({ raised: "30-Nov-2026" }), claim({ raised: null })] }).total.claimsRejected).toBe(0);
+    expect(run([], { claims: [claim({ order: "Shipped" })] }).total.claimLost).toBe(0);
   });
 });
 

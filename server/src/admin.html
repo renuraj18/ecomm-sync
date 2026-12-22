@@ -167,7 +167,7 @@
   .pl tr.part > :first-child { padding-left: 24px; }
   .pl tr.total > * { font-weight: 700; font-size: 16px; border-top: 2px solid var(--fg); }
   .pl .loss { color: var(--bad); }
-  .pl .wide { min-width: 900px; }
+  .pl .wide { min-width: 960px; }
   .pl .note { color: var(--muted); margin: 12px 0 0; }
   .pl-shares > div { margin-top: 10px; }
   .pl-shares span { display: flex; justify-content: space-between; gap: 8px; }
@@ -3626,6 +3626,15 @@
       add("part", "Meesho RTO", on("Meesho", function (x) { return -x.rto; }));
     }
     if (unsaved && pl.detail) money.append(line("part", others.join(" and ") + ", " + unsaved + (unsaved === 1 ? " return" : " returns"), columns.map(function () { return "\u2013"; }), "Not saved"));
+    var claims = t.claimsApproved + t.claimsRejected;
+    if (claims || t.claimsOpen) {
+      add("main", "Claims", function (x) { return x.claimPaid - x.claimLost; });
+      if (claims) {
+        add("part", "Paid by Meesho, " + t.claimsApproved + " approved", function (x) { return x.claimPaid; });
+        add("part", "Products lost, " + t.claimsApproved + " approved and " + t.claimsRejected + " rejected", function (x) { return -x.claimLost; });
+      }
+      if (t.claimsOpen && pl.detail) money.append(line("part", t.claimsOpen + (t.claimsOpen === 1 ? " open claim" : " open claims") + ", products worth " + plRs(t.claimOpenCost), columns.map(function () { return "\u2013"; }), "Not counted yet"));
+    }
     var adsLate = sites.indexOf("Meesho") >= 0 && (!r.meeshoAdsTo || r.meeshoAdsTo < r.to);
     add("main", "Ads", function (x) { return -x.ads; }, others.length || adsLate ? weak("Part estimate") : null);
     sites.forEach(function (s) {
@@ -3639,13 +3648,13 @@
       el("div", { class: "pl-head" }, [el("h2", { text: "Where the money went" }),
         el("button", { class: "btn secondary", id: "pl-detail", type: "button", "aria-expanded": String(pl.detail), text: pl.detail ? "Hide details" : "Show details", onclick: function () { pl.detail = !pl.detail; renderProfit(); $("#pl-detail").focus(); } })]),
       el("table", null, [firmHead(), money]),
-      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again. GST on sales, salaries and rent are not included."])
+      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again, except those in a claim that was approved or rejected. Claims count on the day they were paid, or raised if not paid. GST on sales, salaries and rent are not included."])
     ]);
 
     /* Side column */
-    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Marketplace fees", t.fees], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer], [t.profit < 0 ? "Loss" : "Profit", t.profit]].map(function (s, i) {
+    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Marketplace fees", t.fees], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer]].concat(t.claimLost || t.claimPaid ? [["Claims, products lost less money paid", t.claimLost - t.claimPaid]] : [], [[t.profit < 0 ? "Loss" : "Profit", t.profit]]).map(function (s, i, all) {
       var of100 = 100 * s[1] / t.sales;
-      var bar = el("i", { class: i < 5 ? "" : s[1] < 0 ? "down" : "up" }); bar.style.width = Math.min(100, Math.abs(of100)) + "%";
+      var bar = el("i", { class: i < all.length - 1 ? "" : s[1] < 0 ? "down" : "up" }); bar.style.width = Math.min(100, Math.abs(of100)) + "%";
       return el("div", null, [el("span", null, [s[0], el("strong", { text: plRs(of100) })]), el("div", { class: "track" }, [bar])]);
     }));
     var shipped = t.kept + t.returned;
@@ -3676,8 +3685,8 @@
     };
     var charges = function (x) { return x.rto + x.customer; };
     var cells = r.cells.slice().sort(function (a, b) { return r.firms.indexOf(a.firm) - r.firms.indexOf(b.firm) || r.platforms.indexOf(a.platform) - r.platforms.indexOf(b.platform); });
-    var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Product cost", "Fees", "Return charges", "Ads", "Packing"], cells.map(function (x) {
-      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, cost(x), x.fees, x.platform !== "Meesho" && x.returned ? "Not saved" : charges(x), x.ads, x.packing];
+    var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Product cost", "Fees", "Return charges", "Claims", "Ads", "Packing"], cells.map(function (x) {
+      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, cost(x), x.fees, x.platform !== "Meesho" && x.returned ? "Not saved" : charges(x), x.claimPaid - x.claimLost, x.ads, x.packing];
     }))]);
     var skus = r.skus.filter(function (s) { return !pl.few || s.kept + s.returned >= 10; });
     if (pl.order === "low") skus.reverse();
@@ -3688,10 +3697,10 @@
       el("div", { class: "pl-pick" }, [
         el("div", { role: "group", "aria-label": "Order of the list" }, [["high", "Highest profit"], ["low", "Lowest profit"], ["all", "All products"]].map(function (o) { return plChip(o[1], pl.order === o[0], redo({ order: o[0] })); })),
         el("label", { class: "pl-check" }, [few, "Only products with 10 or more shipped orders"])]),
-      skus.length ? table(["Master SKU", "Profit", "Per kept order", "Shipped", "Returned", "Sales", "Product cost", "Fees", "Return charges", "Ads share", "Packing"], skus.map(function (s) {
+      skus.length ? table(["Master SKU", "Profit", "Per kept order", "Shipped", "Returned", "Sales", "Product cost", "Fees", "Return charges", "Claims", "Ads share", "Packing"], skus.map(function (s) {
         var name = [s.code || "Not linked to a master SKU"];
         if (s.noCost && s.noCost * 2 >= s.kept) name.push(" ", pill("Cost estimated", "warn"));
-        return [name, s.profit, s.kept ? s.profit / s.kept : "\u2013", s.kept + s.returned, s.returned, s.sales, cost(s), s.fees, charges(s), s.ads, s.packing];
+        return [name, s.profit, s.kept ? s.profit / s.kept : "\u2013", s.kept + s.returned, s.returned, s.sales, cost(s), s.fees, charges(s), s.claimPaid - s.claimLost, s.ads, s.packing];
       })) : note(r.skus.length ? "No product has 10 shipped orders in these dates. Untick the box to see them all." : "No orders in these dates."),
       note("Ad spend is not saved per product, so each firm's ads on a marketplace are shared equally across its shipped orders there.")
     ]);
@@ -3718,7 +3727,7 @@
         + (others.indexOf("Flipkart") >= 0 ? " Flipkart's are its service charges, most likely ads." : "")
         + (r.amazonUndatedAds && others.indexOf("Amazon") >= 0 ? " " + plRs(r.amazonUndatedAds) + " of older Amazon campaigns is left out, because its days are not known." : ""), "Open Ads", go("ads"));
     }
-    if (r.undatedOrders) fix(plOrders(r.undatedOrders, "has no order date", "have no order date"), "Most are old returns read only from a returns list. They are not counted in any dates.");
+    if (r.undatedOrders) fix(plOrders(r.undatedOrders, "has no order date", "have no order date"), "Most are old returns read only from a returns list. Only their claims are counted.");
 
     $("#pl-body").replaceChildren.apply($("#pl-body"), [hero,
       r.early ? el("p", { class: "pl-warn", text: "These dates start before " + plDate(r.early) + ", when the app began collecting orders. Earlier orders look incomplete, so profit for those days may be too low." }) : null,

@@ -121,6 +121,7 @@ The **Profit and loss** tab works out profit for any dates up to a year, by orde
 - **Meesho ads** come from the payouts they were taken from: a payout covers ads up to two days before it.
 - **Flipkart and Amazon ads** are only shown as running totals, so each read is kept under its day (`service-charges` and `ad-spend` in `market_facts`) and the increase is spread over the days between reads. Flipkart's are its service charges, most likely ads. Migration `0033_profit_history.sql` starts that history from responses already stored.
 - **Ads per master SKU** are each firm's ads on a site, shared equally over its shipped orders there.
+- **Claims** (Meesho only) add what was paid for approved ones and take off the cost of the goods, approved or rejected; open ones are only shown. The amount and day come from Meesho's reply (`order_claims.reply`). Many claims carry no order date, so a claim counts on the day it was paid, or raised if it wasn't.
 - **After later returns** takes off the returns still to come, if orders under 14 days old come back as often as those 14 to 27 days old.
 
 Money settled to the bank goes by payment date; payouts below zero are never sent, so they are not counted.
