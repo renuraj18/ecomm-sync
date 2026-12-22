@@ -121,6 +121,30 @@ async function putSetting(db: D1Database, key: string, value: unknown): Promise<
     .run();
 }
 
+/** What the profit page takes off: ₹ per order placed for packing, and each site's fee as a % of sales. */
+export interface ProfitRates { packing: number; Meesho: number; Flipkart: number; Amazon: number }
+export const DEFAULT_PROFIT_RATES: ProfitRates = { packing: 20, Meesho: 4, Flipkart: 20, Amazon: 20 };
+
+export async function getProfitRates(db: D1Database): Promise<ProfitRates> {
+  return { ...DEFAULT_PROFIT_RATES, ...((await getSetting<Partial<ProfitRates>>(db, "profit_rates")) ?? {}) };
+}
+
+export async function saveProfitRates(db: D1Database, input: unknown): Promise<ProfitRates> {
+  const sent = (input ?? {}) as Partial<Record<keyof ProfitRates, unknown>>;
+  const rates = await getProfitRates(db);
+  for (const key of Object.keys(DEFAULT_PROFIT_RATES) as (keyof ProfitRates)[]) {
+    if (sent[key] === undefined) continue;
+    const n = typeof sent[key] === "number" ? sent[key] : NaN;
+    const max = key === "packing" ? 10_000 : 100;
+    if (!Number.isFinite(n) || n < 0 || n > max) {
+      throw new UserError(`${key === "packing" ? "Packing" : `${key} fee`} must be a number from 0 to ${max}.`);
+    }
+    rates[key] = n;
+  }
+  await putSetting(db, "profit_rates", rates);
+  return rates;
+}
+
 export async function getSheetId(db: D1Database): Promise<string | null> {
   return getSetting<string>(db, "sheet_id");
 }

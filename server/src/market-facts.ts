@@ -9,7 +9,9 @@ import { listFirms, type Firm } from "./config.js";
 export type Platform = "meesho" | "flipkart" | "amazon";
 export interface Fact {
   platform: Platform;
-  kind: "stock-count" | "stock-out" | "pay-day" | "pay-total" | "pay-cards" | "ads-summary" | "ads-campaign";
+  kind: "stock-count" | "stock-out" | "pay-day" | "pay-total" | "pay-cards" | "ads-summary" | "ads-campaign"
+    // For the profit page, kept per day they were read (see `dated`), and Amazon's bank transfers.
+    | "service-charges" | "ad-spend" | "pay-transfer";
   key: string;
   data: Record<string, unknown>;
 }
@@ -174,6 +176,13 @@ function flipkart(apiUrl: string, body: unknown): Reading[] {
         return [{ kind: "pay-day", key: date, data: { state: upcoming ? "upcoming" : "paid", net } }];
       });
       if (upcoming && typeof root.total === "number") days.push({ kind: "pay-total", key: "outstanding", data: { net: money(root.total) } });
+      const services = (sum: Obj | undefined) => money(-num(obj(obj(obj(obj(sum).bifurcation_details).service).services).total));
+      if (upcoming && obj(sums.at(-1)?.bifurcation_details).service) {
+        // The last sum is the total. `due` holds the charges of payouts already on their way, by payout date.
+        const due = Object.fromEntries(list(root.payments).flatMap((p, i) =>
+          sums[i]?.event === "PAYOUT_TRIGGERED" && isDate(str(p.payment_date)) ? [[str(p.payment_date), services(sums[i])]] : []));
+        days.push({ kind: "service-charges", key: "", data: { total: services(sums.at(-1)), due } });
+      }
       return days;
     }
 
@@ -284,6 +293,14 @@ function amazon(apiUrl: string, pageUrl: string, body: unknown): Reading[] {
     return [{ kind: "pay-total", key: balance === "Total" ? "balance" : "available", data: { net } }];
   }
 
+  // The latest transfer to the bank of each payout type (online, and cash on delivery).
+  if (path.endsWith("/payments/api/fund-transfer")) {
+    return list(body).flatMap((t): Reading[] => {
+      const date = indiaDate(obj(obj(obj(t.fundTransferDateMessage).substitutions).transferDate).dateEpochMillis);
+      return date ? [{ kind: "pay-transfer", key: `${date}#${str(obj(t.accountGroup).accountType)}`, data: { net: money(num(obj(t.amount).amount)) } }] : [];
+    });
+  }
+
   if (/\/payments\/api\/groups\/?$/.test(path)) {
     return list(obj(body).financialEventGroups).flatMap((g): Reading[] => {
       const meta = obj(g.financialEventGroupMetadata);
@@ -312,8 +329,24 @@ export function readFacts(apiUrl: string, pageUrl: string, body: unknown): Fact[
   return found.map((f) => ({ platform, ...f }));
 }
 
+/**
+ * Running totals are also kept under the day they were read, so the profit page can tell how much
+ * was spent between two reads: Flipkart's service charges and each Amazon campaign's spend.
+ */
+function dated(facts: Fact[], at: string): Fact[] {
+  const day = indiaToday(Date.parse(at));
+  return facts.flatMap((f): Fact[] => {
+    if (f.kind === "service-charges") return [{ ...f, key: day }];
+    if (f.kind === "ads-campaign" && f.platform === "amazon" && num(f.data.spend) > 0) {
+      return [f, { platform: f.platform, kind: "ad-spend", key: `${day}#${f.key}`, data: { spend: f.data.spend, start: f.data.start } }];
+    }
+    return [f];
+  });
+}
+
 /** Saves figures as of `at`; an older response read again never replaces a newer one. */
-export async function saveFacts(db: D1Database, firm: string, facts: Fact[], at: string): Promise<void> {
+export async function saveFacts(db: D1Database, firm: string, read: Fact[], at: string): Promise<void> {
+  const facts = dated(read, at);
   const save = db.prepare(
     `INSERT INTO market_facts (firm, platform, kind, key, data, at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (firm, platform, kind, key) DO UPDATE SET data = excluded.data, at = excluded.at WHERE excluded.at >= market_facts.at`,
@@ -420,6 +453,20 @@ const hasAccount = (f: Firm, p: Platform) => (p === "meesho" ? !!f.storeId : p =
 export const indiaToday = (now = Date.now()) => new Date(now + 19_800_000).toISOString().slice(0, 10);
 
 /**
+ * A card's payment days as paid or coming. A coming day whose date has passed, still on the newest
+ * coming list read, has been paid but not read as paid yet: it counts as paid. One left off a newer
+ * list (Meesho folds a negative day into a later one) counts nowhere.
+ */
+export function paymentDays(card: GroupedCard, today: string): { date: string; state: string; net: number; at: string }[] {
+  const listed = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net), at: str(d.at) }));
+  const newestComing = listed.filter((d) => d.state === "upcoming").reduce((a, d) => Math.max(a, Date.parse(d.at) || 0), 0);
+  return listed.flatMap((d) => {
+    if (d.state !== "upcoming" || d.date >= today) return [d];
+    return newestComing - (Date.parse(d.at) || 0) <= SAME_READ_MS ? [{ ...d, state: "paid" }] : [];
+  });
+}
+
+/**
  * The payments of every configured firm on every marketplace, added up. Only the
  * figures that were read are added; a missing one is never counted as zero.
  * Paused firms are left out unless `includePaused`.
@@ -444,15 +491,7 @@ export function consolidate(cards: GroupedCard[], firms: Firm[], today: string, 
         out.notRead++;
         return [p, { state: "unread" }];
       }
-      const listed = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net), at: str(d.at) }));
-      // A coming day whose date has passed, still on the newest coming list read, has been paid
-      // but not read as paid yet: it counts as received. One left off a newer list (Meesho folds a
-      // negative day into a later one) counts nowhere.
-      const newestComing = listed.filter((d) => d.state === "upcoming").reduce((a, d) => Math.max(a, Date.parse(d.at) || 0), 0);
-      const days = listed.flatMap((d) => {
-        if (d.state !== "upcoming" || d.date >= today) return [d];
-        return newestComing - (Date.parse(d.at) || 0) <= SAME_READ_MS ? [{ ...d, state: "paid" }] : [];
-      });
+      const days = paymentDays(card, today);
       const upcoming = days.filter((d) => d.state === "upcoming" && d.date >= today);
       const paid = days.filter((d) => d.state === "paid" && d.date >= from && d.date <= today);
       // Flipkart's outstanding total also holds an amount with no payment date yet ("remaining"),

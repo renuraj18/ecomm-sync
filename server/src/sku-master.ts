@@ -110,7 +110,7 @@ export function suggest(s: Listed, all: Listed[], masters: Master[], products: P
   return hits.length === 1 ? hits[0]!.code : null;
 }
 
-async function readMaster(db: D1Database) {
+export async function readMaster(db: D1Database) {
   const [{ results: products }, { results: rows }] = await Promise.all([
     db.prepare("SELECT id, name, category, variety, cost FROM sku_product ORDER BY name").all<Product>(),
     db.prepare("SELECT code, product_id AS productId, colour, type, components, cost FROM sku_master ORDER BY code")

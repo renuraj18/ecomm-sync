@@ -112,6 +112,19 @@ Meesho's claims list also gives the ticket, the latest reply and how long a reje
 
 The admin page's **Reports** tab shows orders per day (30), week (12, Monday to Sunday) or month (12), by firm and platform, with today, this week and this month against the same days of the period before, the top master SKUs, and a CSV download (`src/reports.ts`). Periods starting before the first browser was paired are marked as possibly incomplete.
 
+## Profit and loss
+
+The **Profit and loss** tab works out profit for any dates up to a year, by order date (`src/profit.ts`): sales of orders shipped and not returned, less product cost (master SKU cost × quantity), marketplace fees, return courier charges, ads, and packing on every order placed. Returned goods are counted as fit to sell again. The page labels what is weak:
+
+- **Fees** are a % of sales. The packing cost and fee rates are typed on the page and kept in `settings` (`profit_rates`).
+- **Return charges** are read from Meesho only.
+- **Meesho ads** come from the payouts they were taken from: a payout covers ads up to two days before it.
+- **Flipkart and Amazon ads** are only shown as running totals, so each read is kept under its day (`service-charges` and `ad-spend` in `market_facts`) and the increase is spread over the days between reads. Flipkart's are its service charges, most likely ads. Migration `0033_profit_history.sql` starts that history from responses already stored.
+- **Ads per master SKU** are each firm's ads on a site, shared equally over its shipped orders there.
+- **After later returns** takes off the returns still to come, if orders under 14 days old come back as often as those 14 to 27 days old.
+
+Money settled to the bank goes by payment date; payouts below zero are never sent, so they are not counted.
+
 ## Stock, payments and ads
 
 The **Stock**, **Payments** and **Ads** tabs show each marketplace's own summary figures per firm (`src/market-facts.ts`). A full sync reads them by opening the panel's own pages; nothing is clicked for them, and nothing reaches the Google Sheet. They need extension 0.8.0 or later.

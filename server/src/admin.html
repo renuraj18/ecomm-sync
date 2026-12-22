@@ -73,6 +73,7 @@
   nav [data-tab="returns"] svg { color: light-dark(#ec003f, #ff6b8a); }
   nav [data-tab="packing"] svg { color: light-dark(#e17100, #ffa94d); }
   nav [data-tab="reports"] svg { color: light-dark(#7f22fe, #b18cff); }
+  nav [data-tab="profit"] svg { color: light-dark(#009966, #34d399); }
   nav [data-tab="skus"] svg { color: light-dark(#e60076, #ff6fb5); }
   nav [data-tab="sync"] svg { color: light-dark(#009966, #34d399); }
   nav [data-tab="extension"] svg { color: light-dark(#0092b8, #22d3ee); }
@@ -139,6 +140,62 @@
   .upbars small { display: block; margin-top: 6px; color: var(--muted); line-height: 1.25; }
   .cust { background: #ff1f56; }
   .unknown { background: #9aa3b2; }
+  /* Profit and loss. */
+  .pl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .pl[aria-busy="true"] #pl-body { opacity: .5; }
+  #pl-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .pl-title { margin: 0; font-size: 26px; line-height: 1.2; }
+  .pl-pick { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  .pl-pick > div { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pl-pick label, .pl-check { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 14px; }
+  .pl .chip, .pl-pick input { min-height: 44px; }
+  .pl-pick input { background: var(--panel); border-radius: 10px; }
+  .pl-hero { display: flex; flex-wrap: wrap; gap: 20px 40px; background: var(--hero); color: #fff; border-radius: 16px; padding: 22px 24px; font-variant-numeric: tabular-nums; }
+  .pl-hero > div { flex: 1 1 220px; }
+  .pl-hero p { margin: 4px 0 0; color: #d5eee3; }
+  .pl-hero b { display: block; font-size: 28px; line-height: 1.2; }
+  .pl-hero > div:first-child b { font-size: 46px; line-height: 1.1; }
+  .pl-warn { margin: 0; background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 14px; }
+  .pl-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .pl-cols > .card { flex: 999 1 540px; }
+  .pl-side { flex: 1 1 320px; display: grid; gap: 16px; min-width: 0; }
+  .pl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+  .pl th, .pl td { text-align: right; font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--fg); }
+  .pl th:first-child, .pl td:first-child { text-align: left; }
+  .pl thead th { font-size: 13px; font-weight: 600; color: var(--muted); vertical-align: bottom; }
+  .pl tr.main > *, .pl td.main { font-weight: 600; }
+  .pl tr.part > :first-child { padding-left: 24px; }
+  .pl tr.total > * { font-weight: 700; font-size: 16px; border-top: 2px solid var(--fg); }
+  .pl .loss { color: var(--bad); }
+  .pl .wide { min-width: 900px; }
+  .pl .note { color: var(--muted); margin: 12px 0 0; }
+  .pl-shares > div { margin-top: 10px; }
+  .pl-shares span { display: flex; justify-content: space-between; gap: 8px; }
+  .pl-shares .track { height: 10px; margin-top: 3px; background: var(--code); border-radius: 4px; }
+  .pl-shares i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: #8d9196; }
+  .pl-shares i.up, .pl-days i.up, .pl-key i.up { background: var(--accent); }
+  .pl-shares i.down, .pl-days i.down, .pl-key i.down { background: var(--bad); }
+  .pl-days i.up.recent, .pl-key i.recent { background: color-mix(in srgb, var(--accent) 50%, var(--panel)); }
+  .pl-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pl-rates label { font-weight: 400; }
+  .pl-rates input { min-height: 44px; font-size: 16px; }
+  .pl-days { display: flex; gap: 2px; }
+  .pl-days button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+  .pl-days span { display: flex; justify-content: center; }
+  .pl-days .above { align-items: flex-end; border-bottom: 1px solid var(--muted); }
+  .pl-days i { display: block; width: 100%; max-width: 24px; }
+  .pl-days i.up { border-radius: 4px 4px 0 0; }
+  .pl-days i.down { border-radius: 0 0 4px 4px; }
+  .pl-days button[aria-pressed="true"] i { outline: 2px solid var(--fg); }
+  .pl-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 6px 0; }
+  .pl-key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+  .pl-key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  #pl-day { min-height: 42px; }
+  .pl-fix { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .pl-fix:last-child { border-bottom: 0; }
+  .pl-fix p { margin: 0; color: var(--muted); }
+  .pl-fix button { font: inherit; font-weight: 600; min-height: 44px; padding: 0; border: 0; background: none; color: light-dark(#00774a, #3ee0a8); text-decoration: underline; cursor: pointer; }
+  @media (max-width: 600px) { .pl .card { padding: 16px; } .pl th, .pl td { font-size: 13px; padding: 9px 4px; } .pl-hero { padding: 18px 16px; } .pl-hero > div:first-child b { font-size: 38px; } }
   /* Weekly return charts. */
   .retcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
   .retcard { --tone: #ff1f56; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; background: linear-gradient(to bottom right, color-mix(in srgb, var(--tone) 14%, var(--panel)), var(--panel)); }
@@ -680,6 +737,7 @@
         <button role="tab" data-tab="packing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>Packing</button>
         <p role="presentation">Insights</p>
         <button role="tab" data-tab="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>Reports</button>
+        <button role="tab" data-tab="profit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z"/><path d="M9 8h6M9 12h6"/></svg>Profit and loss</button>
         <button role="tab" data-tab="skus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>SKUs</button>
         <p role="presentation">Marketplaces</p>
         <button role="tab" data-tab="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-6 9 6v12H3z"/><path d="M7 21v-8h10v8M7 17h10"/></svg>Stock</button>
@@ -980,6 +1038,22 @@
         <h2>By firm and platform</h2>
         <div class="scroll"><table id="rep-sources"><thead><tr><th>Firm</th><th>Platform</th><th class="num">Orders</th><th class="num">Cancelled</th><th class="num">Returned</th><th class="num">Net orders</th><th class="num">Value</th></tr></thead><tbody></tbody></table></div>
       </section>
+    </div>
+
+    <div data-panel="profit" hidden>
+      <div class="pl" id="pl">
+        <h2 class="pl-title">Profit and loss</h2>
+        <div class="pl-pick">
+          <div id="pl-presets" role="group" aria-label="Dates"></div>
+          <label>From <input type="date" id="pl-from"></label>
+          <label>To <input type="date" id="pl-to"></label>
+        </div>
+        <div class="pl-pick">
+          <div id="pl-firms" role="group" aria-label="Firm"></div>
+          <div id="pl-platforms" role="group" aria-label="Marketplace"></div>
+        </div>
+        <div id="pl-body"></div>
+      </div>
     </div>
 
     <div data-panel="stock" hidden>
@@ -1584,6 +1658,7 @@
     if (name === "skus") act(null, loadSkus);
     if (MARKET[name]) act(null, function () { return loadMarket(name); });
     if (name === "reports") act(null, loadReport);
+    if (name === "profit") act(null, loadProfit);
     if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); readyToScan(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
     if (name === "sync") loadMissingPrices();
@@ -3458,6 +3533,227 @@
     findOrder(code);
   });
   cameraButton($("#orders-camera"), $("#orders-video"), findOrder);
+
+  /* The Profit and loss tab. The server works everything out (src/profit.ts); this only shows it. */
+  var pl = { from: "", to: "", firm: "", platform: "", detail: window.innerWidth > 600, order: "high", few: true, r: null, asked: 0 };
+  function indiaDay(back) { return new Date(Date.now() + 19800000 - (back || 0) * 86400000).toISOString().slice(0, 10); }
+  function plDate(iso, year) {
+    return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: year ? "numeric" : undefined, timeZone: "UTC" });
+  }
+  function plNum(n) { n = Math.round(n); return (n < 0 ? "\u2212" : "") + Math.abs(n).toLocaleString("en-IN"); }
+  function plRs(n) { n = Math.round(n); return (n < 0 ? "\u2212\u20b9" : "\u20b9") + Math.abs(n).toLocaleString("en-IN"); }
+  function plOrders(n, one, many) { return n + (n === 1 ? " order " + one : " orders " + many); }
+  function plChip(text, on, pick) { return el("button", { class: "chip", type: "button", "aria-pressed": String(on), text: text, onclick: pick }); }
+
+  async function loadProfit() {
+    if (!pl.to) { pl.from = indiaDay(29); pl.to = indiaDay(); }
+    plChoices();
+    var asked = ++pl.asked;
+    $("#pl").setAttribute("aria-busy", "true");
+    try {
+      var r = await api("GET", "/profit?" + new URLSearchParams({ from: pl.from, to: pl.to, firm: pl.firm, platform: pl.platform }));
+      if (asked !== pl.asked) return;
+      pl.r = r;
+      plChoices(); renderProfit();
+    } finally { if (asked === pl.asked) $("#pl").removeAttribute("aria-busy"); }
+  }
+  function plSet(change) { Object.assign(pl, change); act(null, loadProfit); }
+  function plChoices() {
+    var today = indiaDay();
+    $("#pl-presets").replaceChildren.apply($("#pl-presets"), [["Today", today], ["7 days", indiaDay(6)], ["20 days", indiaDay(19)], ["30 days", indiaDay(29)], ["This month", today.slice(0, 8) + "01"]].map(function (p) {
+      return plChip(p[0], pl.from === p[1] && pl.to === today, function () { plSet({ from: p[1], to: today }); });
+    }));
+    $("#pl-from").value = pl.from; $("#pl-to").value = pl.to;
+    $("#pl-from").max = $("#pl-to").max = today;
+    if (!pl.r) return;
+    var group = function (id, key, all, names) {
+      $(id).replaceChildren.apply($(id), [["", all]].concat(names.map(function (n) { return [n, n]; })).map(function (p) {
+        return plChip(p[1], pl[key] === p[0], function () { var c = {}; c[key] = p[0]; plSet(c); });
+      }));
+    };
+    group("#pl-firms", "firm", pl.r.firms.length === 2 ? "Both firms" : "All firms", pl.r.firms);
+    group("#pl-platforms", "platform", "All marketplaces", pl.r.platforms);
+  }
+  $("#pl-from").addEventListener("change", function () { if (this.value) plSet({ from: this.value, to: pl.to < this.value ? this.value : pl.to }); });
+  $("#pl-to").addEventListener("change", function () { if (this.value) plSet({ to: this.value, from: pl.from > this.value ? this.value : pl.from }); });
+
+  function renderProfit() {
+    var r = pl.r, t = r.total, firms = pl.firm ? [pl.firm] : r.firms, sites = pl.platform ? [pl.platform] : r.platforms;
+    var cost = function (x) { return x.savedCost + x.estimatedCost; };
+    var sum = function (list, pick) { return list.reduce(function (n, x) { return n + pick(x); }, 0); };
+    var card = function (title, children) { return el("section", { class: "card" }, [el("h2", { text: title })].concat(children)); };
+    var note = function (text) { return el("p", { class: "note", text: text }); };
+    // One column per firm, and one for all of them.
+    var columns = firms.map(function (f) { return { name: f, has: function (x) { return x.firm === f; } }; });
+    if (firms.length > 1) columns.push({ name: firms.length === 2 ? "Both" : "All firms", has: function () { return true; } });
+    var firmHead = function () {
+      return el("thead", null, [el("tr", null, [el("th", { scope: "col", text: "Amounts in \u20b9" })].concat(columns.map(function (c) { return el("th", { scope: "col", text: c.name }); })))]);
+    };
+    var line = function (kind, label, values, tag) {
+      return el("tr", { class: kind }, [el("th", { scope: "row" }, [label, tag ? " " : null, tag ? pill(tag, "warn") : null])].concat(values.map(function (v) { return el("td", { text: typeof v === "number" ? plNum(v) : v }); })));
+    };
+
+    /* Headline figures */
+    var settled = sum(r.settled, function (x) { return x.amount; });
+    var hero = el("section", { class: "pl-hero" }, [
+      el("div", null, [document.createTextNode("Profit so far, " + (r.from === r.to ? plDate(r.from, true) : plDate(r.from) + " to " + plDate(r.to, true))), el("b", { text: plRs(t.profit) }),
+        el("p", { text: (t.sales ? Math.round(100 * t.profit / t.sales) + "% of " + plRs(t.sales) + " sales. " : "No sales yet. ") + plRs(r.estimates) + " of the costs are estimates." })]),
+      r.later ? el("div", null, [document.createTextNode("After later returns, about"), el("b", { text: plRs(r.later.profit) }),
+        el("p", { text: "Estimate. If newer orders come back as often as those of " + plDate(r.later.from) + " to " + plDate(r.later.to) + " (" + Math.round(r.later.rate) + "%)." })]) : null,
+      el("div", null, [document.createTextNode("Settled to the bank"), el("b", { text: plRs(settled) }), el("p", { text: "Paid in these dates, for any order" })])
+    ]);
+
+    /* Statement */
+    var money = el("tbody"), add = function (kind, label, pick, tag) {
+      if (kind === "part" && !pl.detail) return;
+      money.append(line(kind, label, columns.map(function (c) { return sum(r.cells.filter(c.has), pick); }), tag));
+    };
+    var on = function (site, pick) { return function (x) { return x.platform === site ? pick(x) : 0; }; };
+    var others = sites.filter(function (s) { return s !== "Meesho"; });
+    var unsaved = sum(r.cells, function (x) { return x.platform === "Meesho" ? 0 : x.returned; });
+    var weak = function (tag) { return pl.detail ? null : tag; };
+    var pack = r.rates.packing;
+    add("main", "Sales, shipped and not returned", function (x) { return x.sales; });
+    sites.forEach(function (s) { add("part", s, on(s, function (x) { return x.sales; })); });
+    add("main", "Product cost", function (x) { return -cost(x); });
+    add("part", "From saved costs", function (x) { return -x.savedCost; });
+    if (t.noCost) add("part", plOrders(t.noCost, "with no saved cost", "with no saved cost"), function (x) { return -x.estimatedCost; }, "Estimate");
+    add("main", "Marketplace fees", function (x) { return -x.fees; }, weak("Estimate"));
+    sites.forEach(function (s) { add("part", s + ", " + r.rates[s] + "% of sales", on(s, function (x) { return -x.fees; }), "Estimate"); });
+    add("main", "Return courier charges", function (x) { return -x.rto - x.customer; }, unsaved ? weak("Part missing") : null);
+    if (sites.indexOf("Meesho") >= 0) {
+      add("part", "Meesho customer returns", on("Meesho", function (x) { return -x.customer; }));
+      add("part", "Meesho RTO", on("Meesho", function (x) { return -x.rto; }));
+    }
+    if (unsaved && pl.detail) money.append(line("part", others.join(" and ") + ", " + unsaved + (unsaved === 1 ? " return" : " returns"), columns.map(function () { return "\u2013"; }), "Not saved"));
+    var adsLate = sites.indexOf("Meesho") >= 0 && (!r.meeshoAdsTo || r.meeshoAdsTo < r.to);
+    add("main", "Ads", function (x) { return -x.ads; }, others.length || adsLate ? weak("Part estimate") : null);
+    sites.forEach(function (s) {
+      add("part", s + (s === "Flipkart" ? "" : ", with 18% GST"), on(s, function (x) { return -x.ads; }), s !== "Meesho" ? "Estimate" : adsLate ? (r.meeshoAdsTo ? "Read up to " + plDate(r.meeshoAdsTo) : "Not read yet") : null);
+    });
+    add("main", "Packing, \u20b9" + pack + " per order", function (x) { return -x.packing; });
+    add("part", "Orders not cancelled", function (x) { return -(x.orders - x.cancelled) * pack; });
+    add("part", "Cancelled orders", function (x) { return -x.cancelled * pack; });
+    add("total", "Profit so far", function (x) { return x.profit; });
+    var statement = el("section", { class: "card" }, [
+      el("div", { class: "pl-head" }, [el("h2", { text: "Where the money went" }),
+        el("button", { class: "btn secondary", id: "pl-detail", type: "button", "aria-expanded": String(pl.detail), text: pl.detail ? "Hide details" : "Show details", onclick: function () { pl.detail = !pl.detail; renderProfit(); $("#pl-detail").focus(); } })]),
+      el("table", null, [firmHead(), money]),
+      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again. GST on sales, salaries and rent are not included."])
+    ]);
+
+    /* Side column */
+    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Marketplace fees", t.fees], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer], [t.profit < 0 ? "Loss" : "Profit", t.profit]].map(function (s, i) {
+      var of100 = 100 * s[1] / t.sales;
+      var bar = el("i", { class: i < 5 ? "" : s[1] < 0 ? "down" : "up" }); bar.style.width = Math.min(100, Math.abs(of100)) + "%";
+      return el("div", null, [el("span", null, [s[0], el("strong", { text: plRs(of100) })]), el("div", { class: "track" }, [bar])]);
+    }));
+    var shipped = t.kept + t.returned;
+    var counts = el("tbody", null, [["main", "Orders placed", t.orders], ["part", "Cancelled", t.cancelled, t.orders], ["part", "Still to ship", t.waiting, t.orders], ["main", "Shipped", shipped, t.orders], ["part", "Returned or coming back", t.returned, shipped], ["main", "Kept by customers so far", t.kept, shipped]].map(function (c) {
+      return line(c[0], c[1], [c[2], c[3] ? Math.round(100 * c[2] / c[3]) + "%" : ""]);
+    }));
+    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"]].concat(r.platforms.map(function (s) { return [s, s + " fee, %"]; })).map(function (k) {
+      var box = el("input", { type: "number", min: "0", max: k[0] === "packing" ? "10000" : "100", step: "any", inputmode: "decimal", value: String(r.rates[k[0]]) });
+      box.addEventListener("change", function () {
+        var body = {}; body[k[0]] = box.value === "" ? null : Number(box.value);
+        act(null, async function () {
+          try { await api("PUT", "/profit/rates", body); } catch (e) { box.value = String(r.rates[k[0]]); throw e; }
+          toast("Saved. The page is worked out with the new rate."); await loadProfit();
+        });
+      });
+      return el("label", null, [k[1], box]);
+    }));
+    var side = el("div", { class: "pl-side" }, [
+      t.sales ? card("Out of every \u20b9100 sold", [shares]) : null,
+      card("Orders and returns", [el("table", null, [counts])]),
+      card("Rates used", [el("p", { class: "hint", text: "Change one and the whole page is worked out again. The new rate is kept for everyone." }), rates])
+    ]);
+
+    /* By firm and marketplace, and by master SKU */
+    var table = function (heads, rows) {
+      return el("div", { class: "scroll" }, [el("table", { class: "wide" }, [el("thead", null, [el("tr", null, heads.map(function (h) { return el("th", { scope: "col", text: h }); }))]),
+        el("tbody", null, rows.map(function (row) { return el("tr", null, row.map(function (v, i) { return i ? el("td", { class: i === 1 ? "main" + (v < 0 ? " loss" : "") : "", text: typeof v === "number" ? plNum(v) : v }) : el("th", { scope: "row" }, [].concat(v)); })); }))])]);
+    };
+    var charges = function (x) { return x.rto + x.customer; };
+    var cells = r.cells.slice().sort(function (a, b) { return r.firms.indexOf(a.firm) - r.firms.indexOf(b.firm) || r.platforms.indexOf(a.platform) - r.platforms.indexOf(b.platform); });
+    var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Product cost", "Fees", "Return charges", "Ads", "Packing"], cells.map(function (x) {
+      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, cost(x), x.fees, x.platform !== "Meesho" && x.returned ? "Not saved" : charges(x), x.ads, x.packing];
+    }))]);
+    var skus = r.skus.filter(function (s) { return !pl.few || s.kept + s.returned >= 10; });
+    if (pl.order === "low") skus.reverse();
+    if (pl.order !== "all") skus = skus.slice(0, 5);
+    var redo = function (change) { return function () { Object.assign(pl, change); renderProfit(); }; };
+    var few = el("input", { type: "checkbox", onchange: function () { pl.few = this.checked; renderProfit(); } }); few.checked = pl.few;
+    var bySku = card("Profit by master SKU", [
+      el("div", { class: "pl-pick" }, [
+        el("div", { role: "group", "aria-label": "Order of the list" }, [["high", "Highest profit"], ["low", "Lowest profit"], ["all", "All products"]].map(function (o) { return plChip(o[1], pl.order === o[0], redo({ order: o[0] })); })),
+        el("label", { class: "pl-check" }, [few, "Only products with 10 or more shipped orders"])]),
+      skus.length ? table(["Master SKU", "Profit", "Per kept order", "Shipped", "Returned", "Sales", "Product cost", "Fees", "Return charges", "Ads share", "Packing"], skus.map(function (s) {
+        var name = [s.code || "Not linked to a master SKU"];
+        if (s.noCost && s.noCost * 2 >= s.kept) name.push(" ", pill("Cost estimated", "warn"));
+        return [name, s.profit, s.kept ? s.profit / s.kept : "\u2013", s.kept + s.returned, s.returned, s.sales, cost(s), s.fees, charges(s), s.ads, s.packing];
+      })) : note(r.skus.length ? "No product has 10 shipped orders in these dates. Untick the box to see them all." : "No orders in these dates."),
+      note("Ad spend is not saved per product, so each firm's ads on a marketplace are shared equally across its shipped orders there.")
+    ]);
+
+    /* Bank */
+    var bank = el("tbody"), bankRow = function (kind, label, list, tag) {
+      bank.append(line(kind, label, columns.map(function (c) { return sum(list.filter(c.has), function (x) { return x.amount; }); }), tag));
+    };
+    sites.forEach(function (s) { bankRow("", s, r.settled.filter(function (x) { return x.platform === s; }), s === "Meesho" ? null : "Check in bank"); });
+    bankRow("main", "Settled", r.settled);
+    bankRow("", "Still to come, as last read", r.coming);
+
+    /* What makes the profit less true */
+    var go = function (tab) { return function () { showTab(tab); window.scrollTo(0, 0); }; };
+    var fixes = [];
+    var fix = function (title, text, link, open) { fixes.push(el("div", { class: "pl-fix" }, [el("strong", { text: title }), el("p", { text: text }), link ? el("button", { type: "button", text: link, onclick: open }) : null])); };
+    if (t.badPrice) fix(plOrders(t.badPrice, "has a price that looks wrong", "have a price that looks wrong"), "The price is missing, or lower than what the product costs.", "Open Orders", go("orders"));
+    if (t.noCost) fix(plOrders(t.noCost, "has no saved cost", "have no saved cost"), "The firm's average cost, as a share of the price, is used until you add it.", "Add costs in SKUs", go("skus"));
+    if (r.combos.length) fix(r.combos.length === 1 ? "1 listing looks like a combo but has a single-item cost" : r.combos.length + " listings look like combos but have a single-item cost",
+      "Their profit may be shown too high: " + r.combos.slice(0, 6).map(function (c) { return c.sku + " (" + c.firm + ", linked to " + c.master + ")"; }).join("; ") + (r.combos.length > 6 ? "; and more" : "") + ".", "Check them in SKUs", go("skus"));
+    if (others.length) {
+      fix(others.join(" and ") + " fees are guesses", "Set your real percentage in Rates used, from a settlement report.", "Go to rates", function () { $("#pl-rates").scrollIntoView({ block: "center" }); $("#pl-rates input").focus({ preventScroll: true }); });
+      fix(others.join(" and ") + " ads have no dates", "Their totals are spread evenly over the days between reads."
+        + (others.indexOf("Flipkart") >= 0 ? " Flipkart's are its service charges, most likely ads." : "")
+        + (r.amazonUndatedAds && others.indexOf("Amazon") >= 0 ? " " + plRs(r.amazonUndatedAds) + " of older Amazon campaigns is left out, because its days are not known." : ""), "Open Ads", go("ads"));
+    }
+    if (r.undatedOrders) fix(plOrders(r.undatedOrders, "has no order date", "have no order date"), "Most are old returns read only from a returns list. They are not counted in any dates.");
+
+    $("#pl-body").replaceChildren.apply($("#pl-body"), [hero,
+      r.early ? el("p", { class: "pl-warn", text: "These dates start before " + plDate(r.early) + ", when the app began collecting orders. Earlier orders look incomplete, so profit for those days may be too low." }) : null,
+      el("div", { class: "pl-cols" }, [statement, side]), profitDays(r, card), byMarket, bySku,
+      el("div", { class: "pl-cols" }, [
+        card("Money settled to the bank", [el("p", { class: "hint", text: "By payment date, from the marketplaces' own payment records." }), el("table", null, [firmHead(), bank]),
+          note("This is not the same as profit. You still pay for products and packing from it, and it includes payments for older orders while most recent orders are not paid yet.")]),
+        fixes.length ? el("div", { class: "pl-side" }, [card("Fix these for a truer profit", fixes)]) : null])
+    ].filter(Boolean));
+  }
+  function profitDays(r, card) {
+    var bars = r.bars, all = bars.map(function (b) { return b.profit; });
+    var high = Math.max.apply(null, all.concat(1)), low = Math.min.apply(null, all.concat(0)), unit = 170 / (high - low);
+    var text = el("p", { id: "pl-day", class: "hint", "aria-live": "polite", text: "Point at or tap a bar to see its orders, sales and ads." });
+    var name = function (b) { return r.step === "day" ? plDate(b.date) : r.step === "week" ? "Week from " + plDate(b.date) : new Date(b.date + "T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }); };
+    var say = function (b) {
+      return name(b) + ": " + (b.profit < 0 ? "loss " : "profit ") + plRs(Math.abs(b.profit)) + " from " + b.orders + (b.orders === 1 ? " order, " : " orders, ") + b.cancelled + " cancelled and " + b.returned + " returned. Sales " + plRs(b.sales) + ", ads " + plRs(b.ads) + ".";
+    };
+    var plot = el("div", { class: "pl-days" }, bars.map(function (b) {
+      var part = function (height, side, kind, size) {
+        var bar = el("i", { class: kind }), box = el("span", { class: side }, [bar]);
+        box.style.height = height + "px"; bar.style.height = size + "px";
+        return box;
+      };
+      var button = el("button", { type: "button", "aria-label": say(b), "aria-pressed": "false" }, [
+        part(high * unit + 1, "above", "up" + (b.recent ? " recent" : ""), Math.max(0, b.profit) * unit), part(-low * unit, "below", "down", Math.max(0, -b.profit) * unit)]);
+      var show = function () { $all("button", plot).forEach(function (x) { x.setAttribute("aria-pressed", String(x === button)); }); text.textContent = say(b); };
+      ["mouseenter", "focus", "click"].forEach(function (e) { button.addEventListener(e, show); });
+      return button;
+    }));
+    return card("Profit by order " + (r.step === "day" ? "date" : r.step), [text,
+      el("div", { class: "pl-ends" }, [el("span", { text: "Highest " + plRs(Math.max.apply(null, all)) + (low < 0 ? ", lowest " + plRs(low) : "") })]), plot,
+      el("div", { class: "pl-ends" }, [el("span", { text: name(bars[0]) }), bars.length > 1 ? el("span", { text: name(bars[bars.length - 1]) }) : null]),
+      el("div", { class: "pl-key" }, [["up", "Profit"], ["recent", "Profit, last 14 days: returns still coming"], ["down", "Loss"]].map(function (k) { return el("span", null, [el("i", { class: k[0] }), k[1]]); }))]);
+  }
 
   /* The Reports tab. */
   var report = null;
