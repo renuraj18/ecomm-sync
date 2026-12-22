@@ -374,7 +374,7 @@ export function groupFacts(rows: FactRow[]) {
       at: mine.reduce((a, r) => (r.at > a ? r.at : a), ""),
       counts,
       outOfStock: counts.out_of_stock === 0 ? [] : latest(of("stock-out")).map((r) => r.data),
-      days: of("pay-day").map((r) => ({ date: r.key.slice(0, 10), ...r.data })).sort((a, b) => a.date.localeCompare(b.date)),
+      days: of("pay-day").map((r) => ({ date: r.key.slice(0, 10), ...r.data, at: r.at })).sort((a, b) => a.date.localeCompare(b.date)),
       totals: Object.fromEntries(of("pay-total").map((r) => [r.key, num(r.data.net)])),
       cards: one("pay-cards"),
       summary: one("ads-summary") ?? (platform === "meesho" ? null : addUp(campaigns)),
@@ -444,7 +444,15 @@ export function consolidate(cards: GroupedCard[], firms: Firm[], today: string, 
         out.notRead++;
         return [p, { state: "unread" }];
       }
-      const days = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net) }));
+      const listed = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net), at: str(d.at) }));
+      // A coming day whose date has passed, still on the newest coming list read, has been paid
+      // but not read as paid yet: it counts as received. One left off a newer list (Meesho folds a
+      // negative day into a later one) counts nowhere.
+      const newestComing = listed.filter((d) => d.state === "upcoming").reduce((a, d) => Math.max(a, Date.parse(d.at) || 0), 0);
+      const days = listed.flatMap((d) => {
+        if (d.state !== "upcoming" || d.date >= today) return [d];
+        return newestComing - (Date.parse(d.at) || 0) <= SAME_READ_MS ? [{ ...d, state: "paid" }] : [];
+      });
       const upcoming = days.filter((d) => d.state === "upcoming" && d.date >= today);
       const paid = days.filter((d) => d.state === "paid" && d.date >= from && d.date <= today);
       // Flipkart's outstanding total also holds an amount with no payment date yet ("remaining"),

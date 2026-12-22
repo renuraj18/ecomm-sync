@@ -48,6 +48,20 @@ describe("Consolidated payments", () => {
     expect(c.takenFromYou).toBe(-312.53);
   });
 
+  it("counts a passed coming day as received until it is read as paid, unless a newer list dropped it", () => {
+    const c = run([
+      day("meesho", "A", "2026-12-05", "upcoming", -900, "2026-12-04T04:00:00Z"), // dropped from newer lists
+      day("meesho", "A", "2026-12-07", "upcoming", 2000, "2026-12-07T04:00:00Z"), // paid yesterday, not re-read yet
+      day("meesho", "A", "2026-12-08", "upcoming", 500, "2026-12-07T04:00:00Z"),
+    ], [firm("A")]);
+    expect(c.received).toBe(2000);
+    expect(c.coming).toBe(500);
+    expect(c.daily).toEqual([
+      { date: "2026-12-07", platform: "meesho", state: "paid", net: 2000 },
+      { date: "2026-12-08", platform: "meesho", state: "upcoming", net: 500 },
+    ]);
+  });
+
   it("marks a configured marketplace with no payments read as unread, and one never set up as none", () => {
     const c = run([day("meesho", "A", "2026-12-08", "upcoming", 100)], [
       firm("A", { storeId: "s", flipkartAccount: "fk", amazonAccount: null }),
