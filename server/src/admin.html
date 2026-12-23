@@ -191,6 +191,22 @@
   .pl-key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
   .pl-key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   #pl-day { min-height: 42px; }
+  #pl-expenses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #pl-expenses h2, #pl-expenses h3, #pl-expenses .hint { margin: 0; }
+  .pl-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #pl-expenses .btn { min-height: 44px; }
+  .pl-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; background: var(--side); border: 1px solid var(--line); border-radius: 14px; }
+  .pl-form .fields { display: flex; flex-wrap: wrap; gap: 12px; }
+  .pl-form .fields label { flex: 1 1 190px; min-width: 0; }
+  .pl-form .fields input, .pl-form .fields select { width: 100%; min-height: 44px; font-size: 16px; }
+  .pl-form [role="group"] { display: grid; gap: 6px; }
+  .pl-form p { margin: 0; }
+  .pl-exp { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 10px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .pl-exp > div { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+  .pl-exp > div:first-child { flex-basis: 210px; }
+  .pl-exp > .do { flex: none; margin-left: -8px; }
+  .pl-exp small { display: block; font-size: 13px; color: var(--muted); }
+  .pl-link { font: inherit; font-weight: 600; min-height: 44px; padding: 0 8px; border: 0; background: none; color: light-dark(#00774a, #3ee0a8); text-decoration: underline; cursor: pointer; }
   .pl-fix { padding: 12px 0; border-bottom: 1px solid var(--line); }
   .pl-fix:last-child { border-bottom: 0; }
   .pl-fix p { margin: 0; color: var(--muted); }
@@ -3646,8 +3662,136 @@
   }
   function plNum(n) { n = Math.round(n); return (n < 0 ? "\u2212" : "") + Math.abs(n).toLocaleString("en-IN"); }
   function plRs(n) { n = Math.round(n); return (n < 0 ? "\u2212\u20b9" : "\u20b9") + Math.abs(n).toLocaleString("en-IN"); }
+  function plPct(n, of) { return (100 * n / of).toFixed(1) + "%"; }
   function plOrders(n, one, many) { return n + (n === 1 ? " order " + one : " orders " + many); }
   function plChip(text, on, pick) { return el("button", { class: "chip", type: "button", "aria-pressed": String(on), text: text, onclick: pick }); }
+
+  /** The month (YYYY-MM) this many months from a date or month. */
+  function plMonth(iso, step) { return new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1 + step, 1)).toISOString().slice(0, 7); }
+  function plMonthEnd(month) { return new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).toISOString().slice(0, 10); }
+  function plMonthName(month) { return new Date(month + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }); }
+
+  /* Rent, salaries and other costs outside orders (src/expenses.ts). */
+  var plExp = { form: null, gone: null };
+  var EXPENSES = [["rent", "Rent", "Which place (optional)", "Shop"], ["salary", "Salary", "Who it is for (optional)", "Name or role"],
+    ["electricity", "Electricity", "Which bill (optional)", "Shop"], ["other", "Other expense", "What it is for", "Internet, repair, travel"]];
+  function expenseType(e) { return EXPENSES.filter(function (t) { return t[0] === e.type; })[0]; }
+  function expenseName(e) { return e.type === "other" ? e.name : expenseType(e)[1] + (e.name ? ", " + e.name : ""); }
+  function expenseTotal(e) { return e.shares.reduce(function (n, s) { return n + s.amount; }, 0); }
+  /** What the typed cost takes off the chosen dates; the server does the real sum the same way. */
+  function expensePreview(f) {
+    var amount = Number(f.amount), r = pl.r;
+    if (!(amount > 0)) return "Type an amount to see how much counts in your dates.";
+    if (f.how === "day") return f.day ? "The whole " + plRs(amount) + " counts on " + plDate(f.day, true) + "." : "Pick the date it was paid.";
+    var last = f.how === "month" ? f.from : f.until, total = 0;
+    for (var t = Date.parse(r.from); t <= Date.parse(r.to); t += 86400000) {
+      var m = new Date(t).toISOString().slice(0, 7);
+      if (m >= (f.split || f.from) && (!last || m <= last)) total += amount / +plMonthEnd(m).slice(8);
+    }
+    var first = f.split || f.from;
+    return "Counts as " + plRs(amount / +plMonthEnd(first).slice(8)) + " a day in " + plMonthName(first) + ", so " + plRs(total) + " for " + plDate(r.from) + " to " + plDate(r.to)
+      + (f.firm ? ", all for " + f.firm + "." : expenseSharers().length === 2 ? ", half for each firm." : ", shared equally by the firms.");
+  }
+  function expenseSharers() { return pl.r.activeFirms; }
+  function expenseMonths(keep) {
+    var list = [], today = indiaDay();
+    for (var i = -24; i <= 12; i++) list.push(plMonth(today, i));
+    keep.forEach(function (m) { if (m && list.indexOf(m) < 0) list.push(m); });
+    return list.sort();
+  }
+  function renderExpenses(focus) {
+    var box = $("#pl-expenses"), r = pl.r, f = plExp.form, shared = expenseSharers().length === 2 ? "Shared by both" : "Shared by all";
+    var redo = function (change, id) { return function () { Object.assign(f, change); renderExpenses(id); }; };
+    var chips = function (key, label, list) {
+      return el("div", { role: "group", "aria-label": label }, [el("strong", { text: label }), el("div", { class: "pl-group" }, list.map(function (o, i) {
+        var change = {}, id = "pl-exp-" + key + i; change[key] = o[0]; if (key === "how") change.split = "";
+        var chip = plChip(o[1], (f[key] || "") === o[0], redo(change, id)); chip.id = id;
+        return chip;
+      }))]);
+    };
+    var field = function (label, key, props, months, none) {
+      var id = "pl-exp-" + key, input;
+      if (months) {
+        input = el("select", { id: id }, (none ? [el("option", { value: "", text: none })] : []).concat(months.map(function (m) { return el("option", { value: m, text: plMonthName(m) }); })));
+        input.value = f[key] || "";
+        input.addEventListener("change", function () {
+          var change = {}; change[key] = input.value;
+          if (key === "from") { change.split = ""; if (f.until && f.until < input.value) change.until = ""; }
+          if (key === "until") change.split = "";
+          redo(change, id)();
+        });
+      } else {
+        input = el("input", Object.assign({ id: id, value: f[key] === null ? "" : String(f[key]) }, props));
+        input.addEventListener("input", function () { f[key] = input.value; $("#pl-exp-preview").textContent = expensePreview(f); });
+      }
+      return el("label", null, [label, input]);
+    };
+    var close = function () { var back = f.id ? "pl-exp-edit" + f.id : "pl-exp-add-" + f.type; plExp.form = null; renderExpenses(back); };
+    var form = null;
+    if (f) {
+      var type = expenseType(f), months = expenseMonths([f.from, f.until]);
+      var after = months.filter(function (m) { return m >= f.from; });
+      // A raise can start in any month after the first one saved, up to the last.
+      var raises = f.id && f.how === "monthly" && f.old.how === "monthly" && f.from === f.old.from
+        ? months.filter(function (m) { return m > f.from && (!f.until || m <= f.until) && (!f.old.until || m <= f.old.until); }) : [];
+      form = el("form", { class: "pl-form" }, [
+        el("h3", { text: (f.id ? "Edit " : "Add ") + type[1].toLowerCase() }),
+        el("div", { class: "fields" }, [field(type[2], "name", { type: "text", maxlength: "80", placeholder: type[3], autocomplete: "off" }),
+          field("Amount, \u20b9", "amount", { type: "number", min: "0", step: "any", inputmode: "decimal" })]),
+        chips("how", "How often", [["monthly", "Every month"], ["month", "One month only"], ["day", "One day"]]),
+        el("div", { class: "fields" }, f.how === "day" ? [field("Date paid", "day", { type: "date" })] : [
+          field(f.how === "month" ? "Bill for" : "First month", "from", null, months),
+          f.how === "monthly" ? field("Last month", "until", null, after, "Keeps going") : null,
+          raises.length ? field("Use the new amount from", "split", null, raises, "The first month") : null]),
+        chips("firm", "Which firm pays", [["", shared]].concat(r.firms.map(function (n) { return [n, n]; }))),
+        el("p", { id: "pl-exp-preview", "aria-live": "polite", text: expensePreview(f) }),
+        el("div", { class: "pl-group" }, [el("button", { class: "btn", id: "pl-exp-save", type: "submit", text: "Save" }), el("button", { class: "btn secondary", type: "button", text: "Cancel", onclick: close })])
+      ]);
+      form.noValidate = true;
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        act($("#pl-exp-save"), async function () {
+          await api("PUT", "/profit/expenses", { id: f.id, type: f.type, name: f.name, amount: f.amount === "" ? null : Number(f.amount), how: f.how, from: f.from, until: f.until, day: f.day, firm: f.firm, split: f.split });
+          if (plExp.form === f) plExp.form = null;
+          toast("Saved."); await loadProfit();
+        });
+      });
+    }
+    var gone = plExp.gone;
+    var row = function (e) {
+      var amount = expenseTotal(e), name = expenseName(e), sharers = expenseSharers().length;
+      var when = e.how === "day" ? "One day, " + plDate(e.day, true) : e.how === "month" || e.until === e.from ? "Only " + plMonthName(e.from)
+        : "Every month from " + plMonthName(e.from) + (e.until ? " to " + plMonthName(e.until) : "");
+      return el("div", { class: "pl-exp" }, [
+        el("div", null, [el("strong", { text: name }), el("small", { text: when })]),
+        el("div", null, [plRs(e.amount) + (e.how === "monthly" ? " a month" : ""), el("small", { text: e.firm || (sharers === 2 ? "Shared, half each" : "Shared equally") })]),
+        el("div", null, [el("strong", { text: plRs(amount) }), el("small", { text: amount ? (pl.firm && !e.firm ? "this firm's share in these dates" : "in these dates") : "not in these dates" })]),
+        el("div", { class: "do" }, [
+          el("button", { class: "pl-link", id: "pl-exp-edit" + e.id, type: "button", "aria-label": "Edit " + name, text: "Edit", onclick: function () {
+            plExp = { form: Object.assign({}, e, { from: e.from || indiaDay().slice(0, 7), day: e.day || indiaDay(), split: "", old: e }), gone: null };
+            renderExpenses("pl-exp-name"); $(".pl-form").scrollIntoView({ block: "nearest" });
+          } }),
+          el("button", { class: "pl-link", type: "button", "aria-label": "Remove " + name, text: "Remove", onclick: function () {
+            act(this, async function () { await api("DELETE", "/profit/expenses", { id: e.id }); plExp = { form: null, gone: e }; await loadProfit(); });
+          } })])
+      ]);
+    };
+    box.replaceChildren.apply(box, [
+      el("div", null, [el("h2", { text: "Other expenses" }), el("p", { class: "hint", text: "Costs of running the business that are not part of an order." })]),
+      el("div", { class: "pl-group" }, EXPENSES.map(function (t) {
+        return el("button", { class: "btn secondary", id: "pl-exp-add-" + t[0], type: "button", text: "+ " + t[1], onclick: function () {
+          plExp = { form: { type: t[0], name: "", amount: "", how: t[0] === "electricity" ? "month" : t[0] === "other" ? "day" : "monthly", from: indiaDay().slice(0, 7), until: "", day: indiaDay(), firm: "", split: "" }, gone: null };
+          renderExpenses("pl-exp-name");
+        } });
+      })),
+      form,
+      gone ? el("div", { class: "pl-group" }, [expenseName(gone) + " removed.", el("button", { class: "pl-link", type: "button", text: "Undo", onclick: function () {
+        act(this, async function () { await api("PUT", "/profit/expenses", Object.assign({}, gone, { id: null })); plExp.gone = null; await loadProfit(); });
+      } })]) : null,
+      el("div", null, r.expenses.length ? r.expenses.map(row) : [el("p", { class: "note", text: "None added yet. Add rent, a salary or a bill above, and it comes off your profit." })])
+    ].filter(Boolean));
+    if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
+  }
 
   async function loadProfit() {
     if (!pl.to) { pl.from = indiaDay(29); pl.to = indiaDay(); }
@@ -3664,8 +3808,9 @@
   function plSet(change) { Object.assign(pl, change); act(null, loadProfit); }
   function plChoices() {
     var today = indiaDay();
-    $("#pl-presets").replaceChildren.apply($("#pl-presets"), [["Today", today], ["7 days", indiaDay(6)], ["20 days", indiaDay(19)], ["30 days", indiaDay(29)], ["This month", today.slice(0, 8) + "01"]].map(function (p) {
-      return plChip(p[0], pl.from === p[1] && pl.to === today, function () { plSet({ from: p[1], to: today }); });
+    $("#pl-presets").replaceChildren.apply($("#pl-presets"), [["Today", today], ["7 days", indiaDay(6)], ["20 days", indiaDay(19)], ["30 days", indiaDay(29)], ["This month", today.slice(0, 8) + "01"], ["Last month", plMonth(today, -1) + "-01", plMonthEnd(plMonth(today, -1))]].map(function (p) {
+      var to = p[2] || today;
+      return plChip(p[0], pl.from === p[1] && pl.to === to, function () { plSet({ from: p[1], to: to }); });
     }));
     $("#pl-from").value = pl.from; $("#pl-to").value = pl.to;
     $("#pl-from").max = $("#pl-to").max = today;
@@ -3698,12 +3843,22 @@
     };
 
     /* Headline figures */
+    var shipped = t.kept + t.returned;
     var settled = sum(r.settled, function (x) { return x.amount; });
+    // Other expenses belong to whole firms, so one marketplace is shown without them.
+    var whole = !pl.platform && r.expenses.length > 0;
+    var spent = whole ? sum(r.expenses, expenseTotal) : 0, left = t.profit - spent;
+    var spentBy = function (e, c) { return sum(e.shares.filter(function (s) { return c.has(s); }), function (s) { return s.amount; }); };
     var hero = el("section", { class: "pl-hero" }, [
-      el("div", null, [document.createTextNode("Profit so far, " + (r.from === r.to ? plDate(r.from, true) : plDate(r.from) + " to " + plDate(r.to, true))), el("b", { text: plRs(t.profit) }),
-        el("p", { text: (t.sales ? Math.round(100 * t.profit / t.sales) + "% of " + plRs(t.sales) + " sales. " : "No sales yet. ") + plRs(r.estimates) + " of the costs are estimates." })]),
-      r.later ? el("div", null, [document.createTextNode("After later returns, about"), el("b", { text: plRs(r.later.profit) }),
+      el("div", null, [document.createTextNode((whole ? "Profit after all expenses, " : "Profit so far, ") + (r.from === r.to ? plDate(r.from, true) : plDate(r.from) + " to " + plDate(r.to, true))), el("b", { text: plRs(left) }),
+        el("p", { text: (t.sales ? Math.round(100 * left / t.sales) + "% of " + plRs(t.sales) + " sales. " : "No sales yet. ") + plRs(r.estimates) + " of the costs are estimates." })]),
+      whole ? el("div", null, [document.createTextNode("Before other expenses"), el("b", { text: plRs(t.profit) }), el("p", { text: plRs(spent) + " of rent, salaries and other expenses" })]) : null,
+      r.later ? el("div", null, [document.createTextNode("After later returns, about"), el("b", { text: plRs(r.later.profit - spent) }),
         el("p", { text: "Estimate. If newer orders come back as often as those of " + plDate(r.later.from) + " to " + plDate(r.later.to) + " (" + Math.round(r.later.rate) + "%)." })]) : null,
+      el("div", null, [document.createTextNode("Returns"), el("b", { text: shipped ? plPct(t.returned, shipped) : "\u2013" }),
+        el("p", { text: shipped ? t.returned + " of " + shipped + " shipped orders so far" : "No shipped orders yet" })]),
+      el("div", null, [document.createTextNode("Ads"), el("b", { text: t.sales ? plPct(t.ads, t.sales) : plRs(t.ads) }),
+        el("p", { text: t.sales ? plRs(t.ads) + " of " + plRs(t.sales) + " sales" : "No sales yet" })]),
       el("div", null, [document.createTextNode("Settled to the bank"), el("b", { text: plRs(settled) }), el("p", { text: "Paid in these dates, for any order" })])
     ]);
 
@@ -3762,21 +3917,29 @@
     add("main", "Packing, \u20b9" + pack + " per order", function (x) { return -x.packing; });
     add("part", "Orders not cancelled", function (x) { return -(x.orders - x.cancelled) * pack; });
     add("part", "Cancelled orders", function (x) { return -x.cancelled * pack; });
-    add("total", "Profit so far", function (x) { return x.profit; });
+    if (whole) {
+      add("main", "Profit before other expenses", function (x) { return x.profit; });
+      money.append(line("main", "Other expenses", columns.map(function (c) { return -sum(r.expenses, function (e) { return spentBy(e, c); }); })));
+      if (pl.detail) r.expenses.forEach(function (e) {
+        if (expenseTotal(e)) money.append(line("part", expenseName(e), columns.map(function (c) { return -spentBy(e, c); })));
+      });
+      money.append(line("total", "Profit after all expenses", columns.map(function (c) {
+        return sum(r.cells.filter(c.has), function (x) { return x.profit; }) - sum(r.expenses, function (e) { return spentBy(e, c); });
+      })));
+    } else add("total", "Profit so far", function (x) { return x.profit; });
     var statement = el("section", { class: "card" }, [
       el("div", { class: "pl-head" }, [el("h2", { text: "Where the money went" }),
         el("button", { class: "btn secondary", id: "pl-detail", type: "button", "aria-expanded": String(pl.detail), text: pl.detail ? "Hide details" : "Show details", onclick: function () { pl.detail = !pl.detail; renderProfit(); $("#pl-detail").focus(); } })]),
       el("table", null, [firmHead(), money]),
-      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again, except those in a claim that was approved or rejected. Claims count on the day they were paid, or raised if not paid. GST on sales, salaries and rent are not included."])
+      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again, except those in a claim that was approved or rejected. Claims count on the day they were paid, or raised if not paid. GST on sales is not included."])
     ]);
 
     /* Side column */
-    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Meesho orders sold below the saved price", t.lower], ["Marketplace fees", fees(t)], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer]].concat(t.claimLost || t.claimPaid ? [["Claims, products lost less money paid", t.claimLost - t.claimPaid]] : [], [[t.profit < 0 ? "Loss" : "Profit", t.profit]]).map(function (s, i, all) {
+    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Meesho orders sold below the saved price", t.lower], ["Marketplace fees", fees(t)], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer]].concat(t.claimLost || t.claimPaid ? [["Claims, products lost less money paid", t.claimLost - t.claimPaid]] : [], spent ? [["Other expenses", spent]] : [], [[left < 0 ? "Loss" : "Profit", left]]).map(function (s, i, all) {
       var of100 = 100 * s[1] / t.sales;
       var bar = el("i", { class: i < all.length - 1 ? "" : s[1] < 0 ? "down" : "up" }); bar.style.width = Math.min(100, Math.abs(of100)) + "%";
       return el("div", null, [el("span", null, [s[0], el("strong", { text: plRs(of100) })]), el("div", { class: "track" }, [bar])]);
     }));
-    var shipped = t.kept + t.returned;
     var counts = el("tbody", null, [["main", "Orders placed", t.orders], ["part", "Cancelled", t.cancelled, t.orders], ["part", "Still to ship", t.waiting, t.orders], ["main", "Shipped", shipped, t.orders], ["part", "Returned or coming back", t.returned, shipped], ["main", "Kept by customers so far", t.kept, shipped]].map(function (c) {
       return line(c[0], c[1], [c[2], c[3] ? Math.round(100 * c[2] / c[3]) + "%" : ""]);
     }));
@@ -3805,7 +3968,8 @@
     };
     var charges = function (x) { return x.rto + x.customer; };
     var cells = r.cells.slice().sort(function (a, b) { return r.firms.indexOf(a.firm) - r.firms.indexOf(b.firm) || r.platforms.indexOf(a.platform) - r.platforms.indexOf(b.platform); });
-    var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Sold below price", "Product cost", "Fees", "Return charges", "Claims", "Ads", "Packing"], cells.map(function (x) {
+    var orderOnly = whole ? el("p", { class: "hint", text: "Before rent, salaries and other expenses." }) : null;
+    var byMarket = card("By firm and marketplace", [orderOnly, table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Sold below price", "Product cost", "Fees", "Return charges", "Claims", "Ads", "Packing"], cells.map(function (x) {
       return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, x.lower, cost(x), fees(x), x.returned && x.uncharged === x.returned ? "Not saved" : charges(x), x.claimPaid - x.claimLost, x.ads, x.packing];
     }))]);
     var skus = r.skus.filter(function (s) { return !pl.few || s.kept + s.returned >= 10; });
@@ -3814,6 +3978,7 @@
     var redo = function (change) { return function () { Object.assign(pl, change); renderProfit(); }; };
     var few = el("input", { type: "checkbox", onchange: function () { pl.few = this.checked; renderProfit(); } }); few.checked = pl.few;
     var bySku = card("Profit by master SKU", [
+      orderOnly && orderOnly.cloneNode(true),
       el("div", { class: "pl-pick" }, [
         el("div", { role: "group", "aria-label": "Order of the list" }, [["high", "Highest profit"], ["low", "Lowest profit"], ["all", "All products"]].map(function (o) { return plChip(o[1], pl.order === o[0], redo({ order: o[0] })); })),
         el("label", { class: "pl-check" }, [few, "Only products with 10 or more shipped orders"])]),
@@ -3860,14 +4025,17 @@
 
     $("#pl-body").replaceChildren.apply($("#pl-body"), [hero,
       r.early ? el("p", { class: "pl-warn", text: "These dates start before " + plDate(r.early) + ", when the app began collecting orders. Earlier orders look incomplete, so profit for those days may be too low." }) : null,
-      el("div", { class: "pl-cols" }, [statement, side]), profitDays(r, card), byMarket, bySku, byLess,
+      pl.platform && r.expenses.length ? el("p", { class: "pl-warn", text: "Rent, salaries and other expenses belong to the whole firm, so they are not taken off for one marketplace. Pick All marketplaces to see profit after them." }) : null,
+      el("section", { class: "card", id: "pl-expenses" }),
+      el("div", { class: "pl-cols" }, [statement, side]), profitDays(r, card, orderOnly && orderOnly.cloneNode(true)), byMarket, bySku, byLess,
       el("div", { class: "pl-cols" }, [
         card("Money settled to the bank", [el("p", { class: "hint", text: "By payment date, from the marketplaces' own payment records." }), el("table", null, [firmHead(), bank]),
           note("This is not the same as profit. You still pay for products and packing from it, and it includes payments for older orders while most recent orders are not paid yet.")]),
         fixes.length ? el("div", { class: "pl-side" }, [card("Fix these for a truer profit", fixes)]) : null])
     ].filter(Boolean));
+    renderExpenses();
   }
-  function profitDays(r, card) {
+  function profitDays(r, card, hint) {
     var bars = r.bars, all = bars.map(function (b) { return b.profit; });
     var high = Math.max.apply(null, all.concat(1)), low = Math.min.apply(null, all.concat(0)), unit = 170 / (high - low);
     var text = el("p", { id: "pl-day", class: "hint", "aria-live": "polite", text: "Point at or tap a bar to see its orders, sales and ads." });
@@ -3887,7 +4055,7 @@
       ["mouseenter", "focus", "click"].forEach(function (e) { button.addEventListener(e, show); });
       return button;
     }));
-    return card("Profit by order " + (r.step === "day" ? "date" : r.step), [text,
+    return card("Profit by order " + (r.step === "day" ? "date" : r.step), [hint, text,
       el("div", { class: "pl-ends" }, [el("span", { text: "Highest " + plRs(Math.max.apply(null, all)) + (low < 0 ? ", lowest " + plRs(low) : "") })]), plot,
       el("div", { class: "pl-ends" }, [el("span", { text: name(bars[0]) }), bars.length > 1 ? el("span", { text: name(bars[bars.length - 1]) }) : null]),
       el("div", { class: "pl-key" }, [["up", "Profit"], ["recent", "Profit, last 14 days: returns still coming"], ["down", "Loss"]].map(function (k) { return el("span", null, [el("i", { class: k[0] }), k[1]]); }))]);

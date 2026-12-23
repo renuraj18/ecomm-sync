@@ -41,6 +41,7 @@ import { prepareSheet, syncAll, syncFirm, testSheet } from "./sync.js";
 import { platformOfUrl } from "./sites.js";
 import { completeLists, markLeftReady, mayBeReadyList, readyPart, type ReadyPart } from "./ready-list.js";
 import { ordersSummary, overviewSummary, returnsSummary } from "./today.js";
+import { deleteExpense, saveExpense } from "./expenses.js";
 import { profitReport } from "./profit.js";
 import { ordersReport } from "./reports.js";
 import { addStages, findLabel, foundStock, markOrder, moveOrder, packingSummary, pulledFromPile, scanLabel, setStock, undoStep } from "./marks.js";
@@ -474,6 +475,8 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/orders/history" && m === "GET") return json(await orderHistory(env.DB, url.searchParams.get("firm"), url.searchParams.get("id")));
   if (p === "/profit" && m === "GET") return json(await profitReport(env.DB, url.searchParams));
   if (p === "/profit/rates" && m === "PUT") return json(await saveProfitRates(env.DB, await body(req)));
+  if (p === "/profit/expenses" && m === "PUT") return json(await saveExpense(env.DB, await body(req)));
+  if (p === "/profit/expenses" && m === "DELETE") return json(await deleteExpense(env.DB, await body(req)));
   if (p === "/reports" && m === "GET") return json(await ordersReport(env.DB, url.searchParams));
   if (p === "/daily" && m === "GET") {
     return json(await dailyOrders(env.DB, { from: url.searchParams.get("from"), to: url.searchParams.get("to") }));

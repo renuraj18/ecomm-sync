@@ -1,6 +1,7 @@
 import { getProfitRates, listFirms, type ProfitRates } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 import { UserError } from "./errors.js";
+import { expensesReport, listExpenses } from "./expenses.js";
 import { orderFees } from "./fees.js";
 import { consolidate, groupFacts, indiaToday, paymentDays, type FactRow, type Platform } from "./market-facts.js";
 import { periodStart, type Period } from "./reports.js";
@@ -16,6 +17,9 @@ import { dayNumber, VALUE } from "./today.js";
  *          - what those goods cost - marketplace fees - return courier charges
  *          - ads - packing on every order placed, cancelled ones included
  *          + claims paid - goods lost in claims paid or rejected
+ *
+ * Rent, salaries and other costs outside orders (expenses.ts) are sent beside it,
+ * for the page to take off the profit of whole firms.
  *
  * Returned goods are taken as fit to sell again, unless a claim was raised for
  * them. Many claims carry no order date, so a claim counts on the day it was
@@ -434,7 +438,7 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
   for (let d = now0 - SETTLED_AGE.to; d <= now0 - SETTLED_AGE.from; d++) wanted.add(d);
   const dates = JSON.stringify([...wanted].map((d) => formatSheetDate(d * DAY)));
 
-  const [{ results: rows }, { results: claims }, undated, { results: allFacts }, { products, masters }, firms, rates] = await Promise.all([
+  const [{ results: rows }, { results: claims }, undated, { results: allFacts }, { products, masters }, firms, rates, expenses] = await Promise.all([
     db.prepare(
       `SELECT order_date AS date, firm, platform, TRIM(sku) AS sku, MAX(product) AS title, ${MASTER_OF_ORDER} AS master, status, qty, ${VALUE} AS value,
          COUNT(*) AS orders, SUM(COALESCE(courier_return_charge, 0)) AS rto, SUM(COALESCE(customer_return_charge, 0)) AS customer,
@@ -455,6 +459,7 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
     readMaster(db),
     listFirms(db),
     getProfitRates(db),
+    listExpenses(db),
   ]);
 
   const facts = allFacts.filter((f) => (!firm || f.firm === firm) && (!platform || NAMES[f.platform] === platform));
@@ -473,9 +478,11 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
     from, to, today,
     early: first < dayNumber(ORDERS_SINCE)! ? toIso(dayNumber(ORDERS_SINCE)!) : null,
     firms: firms.map((f) => f.name),
+    activeFirms: firms.filter((f) => f.active).map((f) => f.name),
     platforms: SITES.map((s) => s.platform),
     rates,
     ...report,
+    expenses: expensesReport(expenses, firms, first, last, firm),
     settled,
     coming,
     /** Last day whose Meesho ads have been read; later days show none yet. */
