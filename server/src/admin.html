@@ -3719,20 +3719,25 @@
     var pack = r.rates.packing;
     add("main", "Sales, shipped and not returned", function (x) { return x.sales; });
     sites.forEach(function (s) { add("part", s, on(s, function (x) { return x.sales; })); });
+    // Meesho orders whose payment was read are exact; the rest go by the typed rates.
+    var guessed = sum(r.cells, function (x) { return x.platform === "Meesho" ? x.kept - x.paidOrders : 0; });
+    var fees = function (x) { return x.fees - x.lower; };
+    if (t.lower) {
+      add("main", "Meesho orders sold below the saved price", function (x) { return -x.lower; }, guessed ? weak(t.paidOrders ? "Part estimate" : "Estimate") : null);
+      if (t.paidOrders) add("part", plOrders(t.paidOrders, "read", "read"), function (x) { return -x.paidLower; });
+      if (guessed) add("part", plOrders(guessed, "with no payment read yet", "with no payment read yet"), function (x) { return x.paidLower - x.lower; }, "Estimate");
+    }
     add("main", "Product cost", function (x) { return -cost(x); });
     add("part", "From saved costs", function (x) { return -x.savedCost; });
     if (t.noCost) add("part", plOrders(t.noCost, "with no saved cost", "with no saved cost"), function (x) { return -x.estimatedCost; }, "Estimate");
-    // Meesho orders whose payment was read are exact; the rest go by the typed rates.
-    var guessed = sum(r.cells, function (x) { return x.platform === "Meesho" ? x.kept - x.paidOrders : 0; });
-    add("main", "Marketplace fees", function (x) { return -x.fees; }, others.length || guessed ? weak("Part estimate") : null);
+    add("main", "Marketplace fees", function (x) { return -fees(x); }, others.length || guessed ? weak("Part estimate") : null);
     var feeNames = { Flipkart: "Flipkart, fixed fee", Amazon: "Amazon, commission, closing fee and shipping" };
     sites.forEach(function (s) {
       if (s !== "Meesho") return add("part", feeNames[s] || s, on(s, function (x) { return -x.fees; }), "Estimate");
       if (t.paidOrders) {
-        add("part", "Meesho's charge, " + plOrders(t.paidOrders, "read", "read"), function (x) { return x.paidLower - x.paidFees; });
-        add("part", "Meesho, sold at a lower price than saved", function (x) { return -x.paidLower; });
+        add("part", "Meesho shipping (commission \u20b90), " + plOrders(t.paidOrders, "read", "read"), function (x) { return x.paidLower - x.paidFees; });
       }
-      if (guessed) add("part", "Meesho, " + plOrders(guessed, "with no payment read yet", "with no payment read yet"), on(s, function (x) { return x.paidFees - x.fees; }), "Estimate");
+      if (guessed) add("part", "Meesho shipping (commission \u20b90), " + plOrders(guessed, "not read yet", "not read yet"), on(s, function (x) { return x.paidFees - x.paidLower - fees(x); }), "Estimate");
     });
     add("main", "Return courier charges", function (x) { return -x.rto - x.customer; }, unsaved ? weak("Part missing") : null);
     sites.forEach(function (s) {
@@ -3766,7 +3771,7 @@
     ]);
 
     /* Side column */
-    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Marketplace fees", t.fees], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer]].concat(t.claimLost || t.claimPaid ? [["Claims, products lost less money paid", t.claimLost - t.claimPaid]] : [], [[t.profit < 0 ? "Loss" : "Profit", t.profit]]).map(function (s, i, all) {
+    var shares = el("div", { class: "pl-shares" }, [["Product cost", cost(t)], ["Ads", t.ads], ["Meesho orders sold below the saved price", t.lower], ["Marketplace fees", fees(t)], ["Packing", t.packing], ["Return courier charges", t.rto + t.customer]].concat(t.claimLost || t.claimPaid ? [["Claims, products lost less money paid", t.claimLost - t.claimPaid]] : [], [[t.profit < 0 ? "Loss" : "Profit", t.profit]]).map(function (s, i, all) {
       var of100 = 100 * s[1] / t.sales;
       var bar = el("i", { class: i < all.length - 1 ? "" : s[1] < 0 ? "down" : "up" }); bar.style.width = Math.min(100, Math.abs(of100)) + "%";
       return el("div", null, [el("span", null, [s[0], el("strong", { text: plRs(of100) })]), el("div", { class: "track" }, [bar])]);
@@ -3775,7 +3780,7 @@
     var counts = el("tbody", null, [["main", "Orders placed", t.orders], ["part", "Cancelled", t.cancelled, t.orders], ["part", "Still to ship", t.waiting, t.orders], ["main", "Shipped", shipped, t.orders], ["part", "Returned or coming back", t.returned, shipped], ["main", "Kept by customers so far", t.kept, shipped]].map(function (c) {
       return line(c[0], c[1], [c[2], c[3] ? Math.round(100 * c[2] / c[3]) + "%" : ""]);
     }));
-    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"], ["meeshoFee", "Meesho charge, \u20b9 per order not read yet"], ["meeshoLower", "Meesho sold at a lower price, % of orders not read yet"], ["amazonShipping", "Amazon shipping, \u20b9 per order"]].map(function (k) {
+    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"], ["meeshoFee", "Meesho shipping, \u20b9 per order not read yet"], ["meeshoLower", "Meesho sold at a lower price, % of orders not read yet"], ["amazonShipping", "Amazon shipping, \u20b9 per order"]].map(function (k) {
       var box = el("input", { type: "number", min: "0", max: k[0] === "meeshoLower" ? "100" : "10000", step: "any", inputmode: "decimal", value: String(r.rates[k[0]]) });
       box.addEventListener("change", function () {
         var body = {}; body[k[0]] = box.value === "" ? null : Number(box.value);
@@ -3790,7 +3795,7 @@
       t.sales ? card("Out of every \u20b9100 sold", [shares]) : null,
       card("Orders and returns", [el("table", null, [counts])]),
       card("Rates used", [el("p", { class: "hint", text: "Change one and the whole page is worked out again. The new rate is kept for everyone." }), rates,
-        el("p", { class: "note", text: "Flipkart takes no commission, only a fixed fee: \u20b917.70 an order, or \u20b929.50 from about \u20b91,500. Amazon takes \u20b956.64 a piece up to \u20b91,000. Above that it takes \u20b993.22 and a commission: 17.7% on sarees, 24.8% on shirts and sets with a shirt, 22.4% on the rest. All with GST." })])
+        el("p", { class: "note", text: "Meesho takes no commission, only a small shipping charge. Flipkart takes no commission, only a fixed fee: \u20b917.70 an order, or \u20b929.50 from about \u20b91,500. Amazon takes \u20b956.64 a piece up to \u20b91,000. Above that it takes \u20b993.22 and a commission: 17.7% on sarees, 24.8% on shirts and sets with a shirt, 22.4% on the rest. All with GST." })])
     ]);
 
     /* By firm and marketplace, and by master SKU */
@@ -3800,8 +3805,8 @@
     };
     var charges = function (x) { return x.rto + x.customer; };
     var cells = r.cells.slice().sort(function (a, b) { return r.firms.indexOf(a.firm) - r.firms.indexOf(b.firm) || r.platforms.indexOf(a.platform) - r.platforms.indexOf(b.platform); });
-    var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Product cost", "Fees", "Return charges", "Claims", "Ads", "Packing"], cells.map(function (x) {
-      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, cost(x), x.fees, x.returned && x.uncharged === x.returned ? "Not saved" : charges(x), x.claimPaid - x.claimLost, x.ads, x.packing];
+    var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Sold below price", "Product cost", "Fees", "Return charges", "Claims", "Ads", "Packing"], cells.map(function (x) {
+      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, x.lower, cost(x), fees(x), x.returned && x.uncharged === x.returned ? "Not saved" : charges(x), x.claimPaid - x.claimLost, x.ads, x.packing];
     }))]);
     var skus = r.skus.filter(function (s) { return !pl.few || s.kept + s.returned >= 10; });
     if (pl.order === "low") skus.reverse();
@@ -3812,10 +3817,10 @@
       el("div", { class: "pl-pick" }, [
         el("div", { role: "group", "aria-label": "Order of the list" }, [["high", "Highest profit"], ["low", "Lowest profit"], ["all", "All products"]].map(function (o) { return plChip(o[1], pl.order === o[0], redo({ order: o[0] })); })),
         el("label", { class: "pl-check" }, [few, "Only products with 10 or more shipped orders"])]),
-      skus.length ? table(["Master SKU", "Profit", "Per kept order", "Shipped", "Returned", "Sales", "Product cost", "Fees", "Return charges", "Claims", "Ads share", "Packing"], skus.map(function (s) {
+      skus.length ? table(["Master SKU", "Profit", "Per kept order", "Shipped", "Returned", "Sales", "Sold below price", "Product cost", "Fees", "Return charges", "Claims", "Ads share", "Packing"], skus.map(function (s) {
         var name = [s.code || "Not linked to a master SKU"];
         if (s.noCost && s.noCost * 2 >= s.kept) name.push(" ", pill("Cost estimated", "warn"));
-        return [name, s.profit, s.kept ? s.profit / s.kept : "\u2013", s.kept + s.returned, s.returned, s.sales, cost(s), s.fees, charges(s), s.claimPaid - s.claimLost, s.ads, s.packing];
+        return [name, s.profit, s.kept ? s.profit / s.kept : "\u2013", s.kept + s.returned, s.returned, s.sales, s.lower, cost(s), fees(s), charges(s), s.claimPaid - s.claimLost, s.ads, s.packing];
       })) : note(r.skus.length ? "No product has 10 shipped orders in these dates. Untick the box to see them all." : "No orders in these dates."),
       note("Ad spend is not saved per product, so each firm's ads on a marketplace are shared equally across its shipped orders there.")
     ]);
