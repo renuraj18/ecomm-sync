@@ -110,6 +110,46 @@ export function suggest(s: Listed, all: Listed[], masters: Master[], products: P
   return hits.length === 1 ? hits[0]!.code : null;
 }
 
+const skuKey = (s: { platform: string; firm: string; sku: string }) => `${s.platform}\n${s.firm}\n${s.sku.toLowerCase()}`;
+
+/**
+ * For linked SKUs that look wrongly linked, the master they fit better, by skuKey.
+ * It goes by the only master whose name is in the title, else by where nearly all
+ * SKUs starting the same way (VS-, SHIRT-) are linked. Only ever offered on Relink.
+ */
+export function betterMasters(all: Listed[], masters: Master[], products: Product[]): Map<string, string> {
+  const words = (v: string) => v.toLowerCase().replace(/_/g, " ").match(/[a-z]{3,}/g) ?? [];
+  const start = (sku: string) => /^([a-z]{2,})[-_ ]/i.exec(sku.trim())?.[1]!.toLowerCase() ?? null;
+  const named = masters.map((m) => {
+    const p = products.find((x) => x.id === m.productId);
+    return { code: m.code, need: words(`${p?.name ?? ""} ${p?.variety ?? ""} ${m.colour}`) };
+  }).filter((m) => m.need.length > 0);
+  const linked = all.filter((s) => s.master);
+  const votes = new Map<string, Map<string, number>>();
+  for (const s of linked) {
+    const k = start(s.sku);
+    if (!k) continue;
+    const v = votes.get(k) ?? new Map<string, number>();
+    v.set(s.master!, (v.get(s.master!) ?? 0) + 1);
+    votes.set(k, v);
+  }
+  const out = new Map<string, string>();
+  for (const s of linked) {
+    const have = new Set(words(`${s.sku} ${s.product ?? ""}`));
+    const hits = named.filter((m) => m.need.every((w) => have.has(w)));
+    let best = hits.length === 1 ? hits[0]!.code : null;
+    // Its own master fitting too means the link is fine.
+    if (hits.some((m) => m.code.toUpperCase() === s.master!.toUpperCase())) continue;
+    if (!best) {
+      const v = [...(votes.get(start(s.sku) ?? "") ?? [])].sort((a, b) => b[1] - a[1]);
+      const total = v.reduce((a, x) => a + x[1], 0);
+      if (v[0] && v[0][1] >= 5 && v[0][1] / total >= 0.8) best = v[0][0];
+    }
+    if (best && best.toUpperCase() !== s.master!.toUpperCase()) out.set(skuKey(s), best);
+  }
+  return out;
+}
+
 export async function readMaster(db: D1Database) {
   const [{ results: products }, { results: rows }] = await Promise.all([
     db.prepare("SELECT id, name, category, variety, cost FROM sku_product ORDER BY name").all<Product>(),
@@ -149,7 +189,8 @@ export async function skuOverview(db: D1Database) {
        ORDER BY orders DESC, sku`,
     ).all<Listed>(),
   ]);
-  const key = (s: { platform: string; firm: string; sku: string }) => `${s.platform}\n${s.firm}\n${s.sku.toLowerCase()}`;
+  const key = skuKey;
+  const better = betterMasters(skus, masters, products);
   const own = new Map(typed.map((t) => [key(t), t.price]));
   const findListing = listingFinder(listingRows);
   return {
@@ -170,6 +211,8 @@ export async function skuOverview(db: D1Database) {
       listingId: findListing(s)?.id ?? null,
       listingTyped: findListing(s)?.typed ?? false,
       suggestion: s.master ? null : suggest(s, skus, masters, products),
+      /** For a linked SKU that looks wrongly linked, the master it fits better. */
+      better: better.get(key(s)) ?? null,
     })),
   };
 }
