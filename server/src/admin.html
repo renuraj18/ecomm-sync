@@ -943,7 +943,7 @@
       </div>
       <div class="retkinds" id="ret-recv" role="group" aria-label="Scanned in by you">
         <button type="button" data-recv="" aria-pressed="true">All</button>
-        <button type="button" data-recv="yes" aria-pressed="false">Scanned <span></span></button>
+        <button type="button" data-recv="yes" aria-pressed="false">Received <span></span></button>
         <button type="button" data-recv="no" aria-pressed="false">Not scanned <span></span></button>
       </div>
       <div class="row">
@@ -2713,13 +2713,6 @@
     if (x.stage === "coming" && x.expected_date) return el("span", null, [document.createTextNode("Back by "), el("b", { text: shortDay(x.expected_date) })]);
     return null;
   }
-  // Received by you: the scan at the Returns in desk or, when nobody scanned it, the day the site says it came back.
-  function siteReceived(x) { return !x.received_at && (x.stage === "back" || !!x.received_date); }
-  function recvCell(x) {
-    if (!x.received_at && !siteReceived(x)) return [];
-    var sub = x.received_at ? [x.received_by, whenShort(x.received_at)] : [x.received_date ? shortDay(x.received_date) : "No date given", "by " + x.platform];
-    return [el("b", { text: "\u2713 Received" }), el("div", { class: "sub", text: sub.filter(Boolean).join(" \u00b7 "), title: x.received_at ? "" : "Not scanned in. This is " + x.platform + "'s own came-back date" })];
-  }
   function retRow(x) {
     var name = x.product || x.sku || "Unnamed product", k = RET_KIND[x.kind], st = retStatus(x);
     var reason = x.reason || (x.kind === "other" ? x.platform + " doesn't say" : "");
@@ -2732,7 +2725,8 @@
       el("td", { class: "c-order" }, [orderLink(x), el("div", { class: "sub", text: x.platform + " · " + x.firm })]),
       el("td", { class: "c-type" }, [el("span", { class: "rkind " + k[1], text: k[0] }), reason ? el("div", { class: "sub", text: reason }) : null]),
       el("td", { class: "c-status" }, [el("span", { class: "pill " + st[1], text: st[0], title: st[2] })]),
-      el("td", { class: "c-recv recv" }, recvCell(x)),
+      el("td", { class: "c-recv recv" }, x.received_at ? [el("b", { text: "\u2713 Received" }), el("div", { class: "sub", text: [x.received_by, whenShort(x.received_at)].filter(Boolean).join(" \u00b7 ") })]
+        : x.stage === "back" ? [el("span", { class: "pill bad", text: "Not scanned" }), x.received_date && daysAgo(x.received_date) != null ? el("div", { class: "sub", text: "Site says back " + (daysAgo(x.received_date) === 0 ? "today" : plural(daysAgo(x.received_date), "day", "days") + " ago") }) : null] : []),
       el("td", { class: "c-note" }, [noteButton(x)]),
       el("td", { class: "c-raised", text: x.raised_date ? shortDay(x.raised_date) : "—" }),
       el("td", { class: "c-back" }, [retBack(x)]),
@@ -2944,7 +2938,7 @@
     downloadCsv("returns-" + (retData.date || "") + ".csv", [["Marketplace", "Firm", "Order ID", "SKU", "Size", "Qty", "Product", "Return type", "Reason", "Status", "Raised", "Expected back", "Came back", "Courier", "Tracking", "Price (Rs)", "Return charge (Rs)", "Received by you", "Received at", "Quick notes", "Comment"]]
       .concat(list.map(function (x) {
         return [x.platform, x.firm, x.sub_order_id, x.sku, x.size, x.qty, x.product, RET_KIND[x.kind][0], x.reason, retStatus(x)[0], x.raised_date, x.expected_date, x.received_date, x.courier, x.awb,
-          x.value == null ? "" : x.value, x.charge == null ? "" : x.charge, x.received_at ? x.received_by || "" : siteReceived(x) ? x.platform + " (not scanned)" : "", x.received_at ? whenShort(x.received_at) : x.received_date || "", (x.tags || []).join("; "), x.note || ""];
+          x.value == null ? "" : x.value, x.charge == null ? "" : x.charge, x.received_by || "", whenShort(x.received_at), (x.tags || []).join("; "), x.note || ""];
       })));
   });
   // The charts, the day-by-day list and claim details load the first time they are opened.
