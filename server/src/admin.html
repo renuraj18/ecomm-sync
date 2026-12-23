@@ -511,6 +511,79 @@
   .msku-sug .name { font-size: 13px; font-weight: 600; }
   #msku-table .counts { font-size: 12.5px; color: var(--muted); }
   #msku-table td.mskuphone { display: none; }
+  #msku-table td.mskuphoto { width: 80px; padding-right: 0; }
+  @media (min-width: 761px) { #msku-table td { vertical-align: middle; } }
+  #msku-table .thumb.none, .msku-link .thumb.none, .msku-hero .thumb.none { display: inline-flex; align-items: center; justify-content: center; text-align: center; border-style: dashed; }
+  #msku-table .thumb.none::after, .msku-link .thumb.none::after, .msku-hero .thumb.none::after { content: "No photo yet"; font-size: 10.5px; line-height: 1.2; color: var(--muted); }
+  .msku-sug .thumb { width: 44px; height: 44px; }
+  .msku-sug > div:not(.thumb) { flex: 1; }
+  /* One master SKU: a full page on a computer, a sheet from the bottom on a phone. The same form is used in both. */
+  .mpage-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
+  .msku-hero { display: flex; gap: 14px; align-items: center; }
+  .msku-hero .thumb, .msku-hero .thumb.large { width: 72px; height: 72px; }
+  .msku-hero .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .msku-hero h2 { margin: 0; font-size: 18px; }
+  .msku-hero .sub { color: var(--muted); font-size: 12.5px; }
+  .msku-figs { display: none; }
+  .msku-figs > div { flex: 1 1 80px; font-size: 12px; color: var(--muted); }
+  .msku-figs b { display: block; font-size: 22px; color: var(--fg); }
+  .msku-figs b.profit { color: var(--ok); }
+  .msku-figs b.profit.neg { color: var(--bad); }
+  .msku-links-box { container-type: inline-size; margin-top: 16px; }
+  .msku-links-top { justify-content: space-between; align-items: center; }
+  .msku-tickbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; background: var(--ok-bg); border-radius: 8px; padding: 6px 10px; }
+  .msku-tickbar[hidden] { display: none; }
+  .msku-linkhead { display: none; }
+  .msku-link { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .msku-link:last-child { border-bottom: 0; }
+  .msku-link input[type="checkbox"], .msku-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .msku-link .name, .msku-pick .name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .msku-link .sub, .msku-pick .sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .msku-link .fig { display: none; }
+  .msku-link .acts { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+  .msku-link .acts .idbox { flex: 1; width: auto; }
+  .msku-link .acts .btn, .msku-link .acts .linkbtn { min-height: 40px; }
+  .mpage #msku-edit-form { display: grid; gap: 16px; }
+  .mpage .sheet-head { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+  .mpage .iconclose { display: none; }
+  .mpage .msku-hero { gap: 24px; flex: 1; flex-wrap: wrap; }
+  .mpage .msku-hero .thumb, .mpage .msku-hero .thumb.large { width: 168px; height: 168px; }
+  .mpage .msku-hero .grow { flex: 1 1 360px; }
+  .mpage .msku-hero h2 { font-size: 26px; line-height: 1.2; }
+  .mpage .msku-hero .sub { font-size: 14px; }
+  .mpage .msku-figs { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 18px; }
+  .mpage .sheet-body { padding: 0; overflow: visible; display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .mpage .msku-details { flex: 1 1 260px; }
+  .mpage .msku-links-box { flex: 999 1 560px; margin: 0; }
+  .mpage .msku-details, .mpage .msku-links-box { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 18px; }
+  .mpage .msku-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .mpage .msku-details > h3 { margin: 0 0 10px; font-size: 16px; }
+  .sheet .msku-details > h3 { display: none; }
+  .mpage #msku-links-title { font-size: 16px; }
+  .mpage .sheet-foot { padding: 14px 0 0; border: 0; flex-wrap: wrap; }
+  .mpage .sheet-foot .row { flex: 1 1 100%; order: -1; }
+  .mpage .sheet-foot .row .btn { flex: 1; }
+  @container (min-width: 700px) {
+    .msku-link, .msku-linkhead { display: grid; grid-template-columns: 20px 56px minmax(0, 1fr) 72px 76px 54px 176px 142px; gap: 10px; align-items: center; }
+    .msku-linkhead { padding: 8px 10px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--side); border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+    .msku-linkhead .num, .msku-link .num { text-align: right; }
+    .msku-link .fig { display: block; }
+    .msku-link .sub .more { display: none; }
+    .msku-link .acts { display: contents; }
+    .msku-link .acts .idbox { width: 176px; }
+    .msku-link .acts .two { display: flex; gap: 12px; justify-content: flex-end; }
+  }
+  .msku-link .acts .two { display: flex; gap: 12px; align-items: center; }
+  .msku-relink-what { display: grid; gap: 8px; max-height: 26vh; overflow: auto; background: var(--code); border-radius: 12px; padding: 12px; }
+  .msku-relink-what > div { display: flex; gap: 12px; align-items: center; }
+  .msku-relink-what .grow, .msku-pick .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .msku-relink-what .name { font-weight: 700; }
+  .msku-relink-what .sub { font-size: 12.5px; color: var(--muted); }
+  .msku-picks { border: 1px solid var(--line); border-radius: 12px; max-height: 40vh; overflow: auto; }
+  label.msku-pick { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-weight: 400; }
+  .msku-pick:has(input:checked) { background: var(--ok-bg); }
+  .msku-pick .thumb { width: 48px; height: 48px; }
+  .msku-pick .fig { font-size: 12.5px; color: var(--muted); text-align: right; }
   .profit { color: var(--ok); font-weight: 600; }
   .profit.neg { color: var(--bad); }
   dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(480px, 100vw); background: var(--panel); color: var(--fg); box-shadow: -8px 0 30px rgba(0, 0, 0, .18); }
@@ -527,7 +600,7 @@
   .msku-list:empty { display: none; }
   .msku-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .msku-item:last-child { border-bottom: 0; }
-  .msku-item > div { min-width: 0; overflow-wrap: anywhere; }
+  .msku-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .msku-item .name { font-size: 13px; font-weight: 600; }
   .msku-item .sub { font-size: 12px; color: var(--muted); }
   .msku-item .btn, .msku-item .linkbtn { flex: none; min-height: 40px; }
@@ -574,14 +647,17 @@
     dialog.sheet { margin: auto 0 0; width: 100vw; max-width: 100vw; height: 92dvh; border-radius: 18px 18px 0 0; }
     #msku-table thead { display: none; }
     #msku-table, #msku-table tbody { display: block; }
-    #msku-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    #msku-table tbody tr { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
     #msku-table td { border: 0; padding: 0; text-align: left; }
-    #msku-table td { grid-column: 1; }
+    #msku-table td { grid-column: 2; }
+    #msku-table td.mskuphoto { grid-column: 1; grid-row: 1 / span 3; width: auto; }
     #msku-table td.mskudesk { display: none; }
     #msku-table td.mskuphone { display: block; font-size: 12.5px; color: var(--muted); }
-    #msku-table td.mskuright { grid-column: 2; grid-row: 1; text-align: right; }
+    #msku-table td.mskuright { grid-column: 3; grid-row: 1; text-align: right; }
     .msku-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .msku-sug:nth-child(n+2) { display: none; }
+    .msku-sug { flex-wrap: wrap; }
+    .msku-sug .btn { flex: 1 1 100%; }
     .msku-filters > label { flex: 1 1 140px; }
     .msku-head .row { width: 100%; }
     .msku-head .row .btn { flex: 1 1 auto; }
@@ -1082,6 +1158,7 @@
     </div>
 
     <div data-panel="skus" hidden>
+      <div id="sku-main">
       <div class="row msku-head">
         <div style="flex:1 1 260px">
           <h2 style="margin:0;font-size:20px">Master SKUs</h2>
@@ -1114,7 +1191,7 @@
           <label>Firm <select id="msku-firm"></select></label>
         </div>
         <section class="card" style="padding:0;margin-top:12px">
-          <div class="scroll"><table id="msku-table"><thead><tr><th>Master SKU</th><th class="num">Cost</th><th class="num">Sells at</th><th class="num">Profit / pc</th><th>Seller SKUs</th><th class="num">Orders</th></tr></thead><tbody></tbody></table></div>
+          <div class="scroll"><table id="msku-table"><thead><tr><th aria-label="Photo"></th><th>Master SKU</th><th class="num">Cost</th><th class="num">Sells at</th><th class="num">Profit / pc</th><th>Seller SKUs</th><th class="num">Orders</th></tr></thead><tbody></tbody></table></div>
           <p class="hint" style="margin:0;padding:10px 12px" id="msku-more"></p>
         </section>
       </div>
@@ -1168,13 +1245,20 @@
         </section>
       </div>
 
+      </div>
+      <div id="msku-page" class="mpage" hidden>
+        <button class="linkbtn mpage-back" type="button" id="msku-back"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="msku-back-text"></span></button>
+      </div>
+
       <dialog id="msku-edit" class="sheet" aria-labelledby="msku-edit-title">
         <form id="msku-edit-form" method="dialog">
           <div class="sheet-head">
-            <h2 id="msku-edit-title"></h2>
+            <div class="msku-hero" id="msku-hero"></div>
             <button class="iconclose" type="button" id="msku-edit-close" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           </div>
           <div class="sheet-body">
+            <div class="msku-details">
+            <h3>Details</h3>
             <div class="msku-grid">
               <label>Master SKU code <input name="code" required autocomplete="off"></label>
               <label>Product <select name="productId" id="msku-edit-product"></select></label>
@@ -1187,7 +1271,9 @@
               <label>Product cost (₹) <input name="productCost" type="number" min="0" step="0.01" placeholder="not set"></label>
             </div>
             <p class="hint" id="msku-edit-note" style="margin:8px 0 0"></p>
-            <div class="row" style="justify-content:space-between;align-items:center;margin-top:16px">
+            </div>
+            <div class="msku-links-box">
+            <div class="row msku-links-top">
               <strong id="msku-links-title"></strong>
               <button class="btn secondary small" type="button" id="msku-link-open">+ Link SKUs</button>
             </div>
@@ -1197,15 +1283,33 @@
             </div>
             <div class="msku-chips" id="msku-link-platforms" style="margin-top:8px"></div>
             <input type="search" id="msku-links-search" placeholder="Find in these" aria-label="Find a linked seller SKU" style="width:100%;margin-top:8px">
+            <p class="hint" id="msku-relink-hint" style="margin:8px 0 0">Linked to the wrong master SKU? Use Relink. Tick several to relink them together.</p>
+            <div class="msku-tickbar" id="msku-tickbar" hidden><strong id="msku-ticked"></strong><button class="btn small" type="button" id="msku-relink-ticked">Relink ticked</button><button class="linkbtn" type="button" id="msku-untick">Clear</button></div>
             <div class="msku-list" id="msku-links" style="margin-top:8px"></div>
             <button class="linkbtn" type="button" id="msku-links-more" hidden></button>
+            </div>
           </div>
-          <div class="sheet-foot">
+          <div class="sheet-foot" id="msku-foot">
             <button class="btn danger" type="button" id="msku-delete">Delete</button>
             <div class="row">
               <button class="btn secondary" type="button" id="msku-edit-cancel">Cancel</button>
               <button class="btn" type="submit" id="msku-save">Save</button>
             </div>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="msku-relink" class="box-dialog" aria-labelledby="msku-relink-title">
+        <form id="msku-relink-form" method="dialog">
+          <h2 id="msku-relink-title">Relink to the correct master SKU</h2>
+          <div class="msku-relink-what" id="msku-relink-what"></div>
+          <label>Correct master SKU <input type="search" id="msku-relink-search" placeholder="Search by code or product" autocomplete="off"></label>
+          <div class="msku-picks" id="msku-relink-list" role="radiogroup" aria-label="Master SKUs"></div>
+          <button class="linkbtn" type="button" id="msku-relink-new">+ New master SKU</button>
+          <p class="hint" id="msku-relink-note" style="margin:0"></p>
+          <div class="row" style="justify-content:flex-end">
+            <button class="btn secondary" type="button" data-close>Cancel</button>
+            <button class="btn" type="submit" id="msku-relink-save"></button>
           </div>
         </form>
       </dialog>
@@ -1651,7 +1755,7 @@
     b.addEventListener("click", function () { showTab(b.dataset.tab); });
   });
   function showTab(name) {
-    stopCamera();
+    stopCamera(); closeMaster(true);
     $all("nav button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
     $all("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     if (name === "activity") loadCaptures();
@@ -4199,8 +4303,8 @@
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   /** Orders, the selling price (weighted by orders) and seller SKUs per platform, within the platform and firm picked. */
-  function masterStats(m) {
-    var skus = linkedTo(m.code), platform = $("#msku-platform").value, firm = $("#msku-firm").value;
+  function masterStats(m, everywhere) {
+    var skus = linkedTo(m.code), platform = everywhere ? "" : $("#msku-platform").value, firm = everywhere ? "" : $("#msku-firm").value;
     var scoped = skus.filter(function (s) { return (!platform || s.platform === platform) && (!firm || s.firm === firm); });
     var orders = 0, sum = 0, weight = 0, plain = [], counts = {};
     scoped.forEach(function (s) {
@@ -4209,6 +4313,14 @@
     });
     var price = weight ? sum / weight : plain.length ? plain.reduce(function (a, b) { return a + b; }, 0) / plain.length : null;
     return { skus: skus, scoped: scoped, orders: orders, price: price == null ? null : Math.round(price), counts: counts };
+  }
+  /** A master SKU's photo: its seller SKU with the most orders that has one (the list comes busiest first). */
+  function masterPhoto(skus) { var s = skus.find(function (x) { return x.image; }); return s ? s.image : null; }
+  /** A photo inside a row or label that is itself clickable: opening the photo does nothing else. */
+  function rowThumb(url, name) {
+    var t = thumb(url, name), stop = function (ev) { ev.stopPropagation(); };
+    if (t.tagName === "BUTTON") { t.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); }); t.addEventListener("keydown", stop); }
+    return t;
   }
   var MSKU_FILTERS = [
     ["all", "All", function () { return true; }],
@@ -4236,7 +4348,8 @@
       var m = r.m, st = r.st, cost = m.effectiveCost, profit = cost == null || st.price == null ? null : st.price - cost;
       var counts = Object.keys(st.counts).sort().map(function (k) { return k + " " + st.counts[k]; }).join(" · ");
       var open = function () { openMaster(m.code); };
-      tb.append(el("tr", { tabindex: "0", "aria-label": "Edit " + m.code, onclick: open, onkeydown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } } }, [
+      tb.append(el("tr", { tabindex: "0", "aria-label": "Open " + m.code, onclick: open, onkeydown: function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } } }, [
+        el("td", { class: "mskuphoto" }, [rowThumb(masterPhoto(st.skus), m.code)]),
         el("td", null, [el("div", { class: "mcode" }, [m.code, m.type === "combo" ? " " : null, m.type === "combo" ? pill("Combo", "info") : null]),
           el("div", { class: "sub", text: [productName(m.product), m.colour].filter(Boolean).join(" · ") })]),
         el("td", { class: "num mskudesk" }, [cost == null ? pill("No cost", "warn") : document.createTextNode(rupees(cost))]),
@@ -4247,14 +4360,14 @@
         el("td", { class: "mskuphone", text: [cost == null ? null : "Cost " + rupees(cost), st.price == null ? null : "sells at " + rupees(st.price), plural(st.orders, "order", "orders")].filter(Boolean).join(" · ") })
       ]));
     });
-    if (!list.length) tb.append(el("tr", null, [el("td", { colspan: "6", class: "hint", text: skuData.masters.length ? "Nothing matches." : "No master SKUs yet. Add one, or use Import." })]));
-    $("#msku-more").textContent = list.length ? list.length + " of " + skuData.masters.length + " shown. " + (window.innerWidth <= 760 ? "Tap" : "Click") + " one to edit it." : "";
+    if (!list.length) tb.append(el("tr", null, [el("td", { colspan: "7", class: "hint", text: skuData.masters.length ? "Nothing matches." : "No master SKUs yet. Add one, or use Import." })]));
+    $("#msku-more").textContent = list.length ? list.length + " of " + skuData.masters.length + " shown. " + (window.innerWidth <= 760 ? "Tap" : "Click") + " one to open it." : "";
 
     var unlinked = skuData.skus.filter(function (s) { return !s.master; });
     $("#msku-unlinked").hidden = !unlinked.length;
     $("#msku-unlinked-title").textContent = plural(unlinked.length, "seller SKU is", "seller SKUs are") + " not linked to a master SKU yet";
     $("#msku-sugs").replaceChildren.apply($("#msku-sugs"), unlinked.filter(function (s) { return s.suggestion; }).slice(0, 3).map(function (s) {
-      return el("div", { class: "msku-sug" }, [
+      return el("div", { class: "msku-sug" }, [thumb(s.image, s.sku),
         el("div", null, [el("div", { class: "name", text: s.sku }), el("div", { class: "sub", text: [s.platform, s.firm, plural(s.orders, "order", "orders")].join(" · ") })]),
         el("button", { class: "btn secondary small", type: "button", text: "Link to " + s.suggestion + "?", onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } })
       ]);
@@ -4366,9 +4479,12 @@
   function openMaster(code) {
     var m = findMaster(code);
     if (!m) return;
-    mskuEditing = m.code; mskuLinkPlatform = ""; mskuLinksAll = false;
+    mskuEditing = m.code; mskuLinkPlatform = ""; mskuLinksAll = false; mskuTicked.clear();
+    $("#msku-linker").hidden = true; $("#msku-link-search").value = ""; $("#msku-links-search").value = "";
+    fillMaster(m); renderMasterHero(); renderLinks(); showMaster();
+  }
+  function fillMaster(m) {
     var f = $("#msku-edit-form").elements, select = $("#msku-edit-product");
-    $("#msku-edit-title").textContent = "Edit " + m.code;
     select.replaceChildren.apply(select, skuData.products.map(function (p) { return el("option", { value: String(p.id), text: productName(p) }); })
       .concat([el("option", { value: "new", text: "+ New product…" })]));
     f.code.value = m.code; select.value = String(m.productId);
@@ -4377,9 +4493,53 @@
     f.cost.value = m.cost == null ? "" : m.cost;
     f.productCost.value = m.product && m.product.cost != null ? m.product.cost : "";
     f.productCost.dataset.for = String(m.productId);
-    $("#msku-linker").hidden = true; $("#msku-link-search").value = ""; $("#msku-links-search").value = "";
-    syncEditForm(); renderLinks();
-    if (!$("#msku-edit").open) $("#msku-edit").showModal();
+    syncEditForm();
+  }
+  /* On a computer the form sits on its own page, on a phone in the sheet. */
+  var mskuTicked = new Set(), mskuScroll = 0;
+  function masterPageOpen() { return !$("#msku-page").hidden; }
+  function masterOpen() { return $("#msku-edit").open || masterPageOpen(); }
+  function showMaster() {
+    if (masterOpen()) return;
+    var form = $("#msku-edit-form"), wide = window.innerWidth > 760;
+    $("#msku-edit-cancel").textContent = wide ? "Undo" : "Cancel";
+    $("#msku-delete").textContent = wide ? "Delete this master SKU" : "Delete";
+    // On the page Save sits with the details; in the sheet it stays at the bottom.
+    (wide ? $(".msku-details", form) : form).append($("#msku-foot"));
+    if (!wide) { $("#msku-edit").append(form); $("#msku-edit").showModal(); return; }
+    mskuScroll = scrollY;
+    $("#msku-page").append(form);
+    $("#msku-back-text").textContent = $("[data-skupanel=top]").hidden ? "All master SKUs" : "Top performers";
+    $("#sku-main").hidden = true; $("#msku-page").hidden = false;
+    // The browser's Back button returns to the list too.
+    if (!history.state || !history.state.master) history.pushState({ master: true }, "", "#skus");
+    scrollTo(0, 0); $("#msku-back").focus({ preventScroll: true });
+  }
+  /** Back to the list; quiet when the tab is changing or the browser has already gone back. */
+  function closeMaster(quiet) {
+    if ($("#msku-edit").open) $("#msku-edit").close();
+    if (!masterPageOpen()) return;
+    $("#msku-page").hidden = true; $("#sku-main").hidden = false;
+    if (quiet) return;
+    scrollTo(0, mskuScroll);
+    if (history.state && history.state.master) history.back();
+  }
+  window.addEventListener("popstate", function () {
+    if (masterPageOpen() && !(history.state && history.state.master)) { closeMaster(true); scrollTo(0, mskuScroll); return; }
+    // Going back past a page opened here: show the tab the address names.
+    var panel = $('[data-panel="' + location.hash.slice(1).replace(/[^a-z]/g, "") + '"]');
+    if (panel && panel.hidden && !$("#app").hidden) showTab(panel.dataset.panel);
+  });
+  $("#msku-back").addEventListener("click", function () { closeMaster(); });
+  function renderMasterHero() {
+    var m = findMaster(mskuEditing), st = masterStats(m, true), cost = m.effectiveCost, profit = cost == null || st.price == null ? null : st.price - cost;
+    var sites = Object.keys(st.counts).sort();
+    var fig = function (name, value, cls) { return el("div", null, [document.createTextNode(name), el("b", { class: cls || "", text: value })]); };
+    $("#msku-hero").replaceChildren(thumb(masterPhoto(st.skus), m.code, true), el("div", { class: "grow" }, [
+      el("h2", { id: "msku-edit-title", text: m.code }),
+      el("div", { class: "sub", text: [productName(m.product), m.colour, m.type === "combo" ? "Combo" : null, plural(st.skus.length, "seller SKU", "seller SKUs") + (sites.length ? " on " + sites.join(", ") : "")].filter(Boolean).join(" · ") }),
+      el("div", { class: "msku-figs" }, [fig("Orders", String(st.orders)), fig("Sells at", rupees(st.price)), fig("Cost", rupees(cost)), fig("Profit / pc", rupees(profit), profit == null ? "" : "profit" + (profit < 0 ? " neg" : ""))])
+    ]));
   }
   function editedProduct() {
     var v = $("#msku-edit-product").value;
@@ -4419,15 +4579,86 @@
       return (!mskuLinkPlatform || s.platform === mskuLinkPlatform) && (!query || [s.sku, s.firm, s.product].join(" ").toLowerCase().indexOf(query) >= 0);
     });
     var shown = mskuLinksAll ? list : list.slice(0, 20), box = $("#msku-links");
-    box.replaceChildren.apply(box, shown.map(function (s) {
-      return el("div", { class: "msku-item" }, [skuLine(s), idBox(s),
-        el("button", { class: "linkbtn unlink", type: "button", text: "Unlink", "aria-label": "Unlink " + s.sku, onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })]);
+    var cost = (findMaster(mskuEditing) || {}).effectiveCost;
+    box.replaceChildren.apply(box, shown.length ? [el("div", { class: "msku-linkhead" }, [el("span"), el("span"), el("span", { text: "Seller SKU" }), el("span", { class: "num", text: "Sells at" }),
+      el("span", { class: "num", text: "Profit / pc" }), el("span", { class: "num", text: "Orders" }), el("span", { text: "Catalog ID, FSN or ASIN" }), el("span")])] : []);
+    box.append.apply(box, shown.map(function (s) {
+      var tick = el("input", { type: "checkbox", "aria-label": "Tick " + s.sku }), profit = s.price == null || cost == null ? null : Math.round((s.price - cost) * 100) / 100;
+      tick.checked = mskuTicked.has(skuKey(s));
+      tick.addEventListener("change", function () { if (tick.checked) mskuTicked.add(skuKey(s)); else mskuTicked.delete(skuKey(s)); renderTicked(); });
+      return el("div", { class: "msku-link" }, [tick, thumb(s.image, s.sku),
+        el("div", null, [el("div", { class: "name", text: s.sku }), el("div", { class: "sub" }, [s.platform + " · " + s.firm,
+          el("span", { class: "more", text: (s.price == null ? "" : " · " + rupees(s.price)) + " · " + plural(s.orders, "order", "orders") })])]),
+        el("span", { class: "fig num", text: rupees(s.price) }), el("span", { class: "fig num profit" + (profit < 0 ? " neg" : ""), text: rupees(profit) }), el("span", { class: "fig num", text: String(s.orders) }),
+        el("div", { class: "acts" }, [idBox(s), el("div", { class: "two" }, [
+          el("button", { class: "btn secondary small", type: "button", text: "Relink", "aria-label": "Relink " + s.sku, onclick: function () { openRelink([s]); } }),
+          el("button", { class: "linkbtn unlink", type: "button", text: "Unlink", "aria-label": "Unlink " + s.sku, onclick: function (ev) { act(ev.target, function () { return mapTo([s], ""); }); } })])])]);
     }));
+    $("#msku-relink-hint").hidden = !all.length;
+    renderTicked();
     if (!all.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: "No seller SKUs linked yet. Use + Link SKUs." }));
     else if (!list.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: "Nothing matches." }));
     $("#msku-links-more").hidden = shown.length >= list.length;
     $("#msku-links-more").textContent = "Show all " + list.length;
   }
+  function tickedSkus() { return linkedTo(mskuEditing).filter(function (s) { return mskuTicked.has(skuKey(s)); }); }
+  function renderTicked() {
+    var n = tickedSkus().length;
+    $("#msku-tickbar").hidden = !n; $("#msku-ticked").textContent = n + " ticked";
+  }
+  $("#msku-untick").addEventListener("click", function () { mskuTicked.clear(); renderLinks(); });
+  $("#msku-relink-ticked").addEventListener("click", function () { openRelink(tickedSkus()); });
+
+  /* Relink: moves seller SKUs from this master SKU to the correct one. */
+  var relinkSkus = [], relinkTo = null;
+  /** The master SKU offered first: the one every picked SKU fits better, if there is one. */
+  function relinkBest() { var b = relinkSkus.length ? relinkSkus[0].better : null; return b && relinkSkus.every(function (s) { return s.better === b; }) ? b : null; }
+  function openRelink(skus) {
+    if (!skus.length) return;
+    relinkSkus = skus; relinkTo = relinkBest();
+    $("#msku-relink-search").value = "";
+    $("#msku-relink-what").replaceChildren.apply($("#msku-relink-what"), skus.map(function (s) {
+      return el("div", null, [thumb(s.image, s.sku, false), el("div", { class: "grow" }, [el("div", { class: "name", text: s.sku }),
+        el("div", { class: "sub", text: [s.platform, s.firm, plural(s.orders, "order", "orders")].join(" · ") }),
+        s.product ? el("div", { class: "sub", text: s.product.length > 90 ? s.product.slice(0, 90) + "…" : s.product }) : null])]);
+    }));
+    renderRelink();
+    $("#msku-relink").showModal();
+    if (matchMedia("(pointer: fine)").matches) $("#msku-relink-search").focus();
+  }
+  function renderRelink() {
+    var query = $("#msku-relink-search").value.trim().toLowerCase(), best = relinkBest(), from = findMaster(mskuEditing);
+    var list = skuData.masters.filter(function (m) { return m !== from; }).map(function (m) { return { m: m, st: masterStats(m, true) }; }).filter(function (r) {
+      return !query || [r.m.code, productName(r.m.product), r.m.colour].join(" ").toLowerCase().indexOf(query) >= 0;
+    }).sort(function (a, b) { return (b.m.code === best) - (a.m.code === best) || b.st.orders - a.st.orders || a.m.code.localeCompare(b.m.code); });
+    // A search that hides the picked one also unpicks it: what is saved is always on screen.
+    if (!list.some(function (r) { return r.m.code === relinkTo; })) relinkTo = null;
+    var box = $("#msku-relink-list");
+    box.replaceChildren.apply(box, list.map(function (r) {
+      var input = el("input", { type: "radio", name: "to", value: r.m.code });
+      input.checked = r.m.code === relinkTo;
+      input.addEventListener("change", function () { relinkTo = r.m.code; relinkNote(); });
+      return el("label", { class: "msku-pick" }, [input, rowThumb(masterPhoto(r.st.skus), r.m.code),
+        el("span", { class: "grow" }, [el("span", { class: "name", text: r.m.code + " " }), r.m.code === best ? pill("Best match", "info") : null, el("div", { class: "sub", text: [productName(r.m.product), r.m.colour].filter(Boolean).join(" · ") })]),
+        el("span", { class: "fig" }, [el("div", { text: r.m.effectiveCost == null ? "No cost" : "Cost " + rupees(r.m.effectiveCost) }), el("div", { text: plural(r.st.orders, "order", "orders") })])]);
+    }));
+    if (!list.length) box.append(el("p", { class: "hint", style: "margin:0;padding:10px 12px", text: "No master SKU matches." }));
+    relinkNote();
+  }
+  function relinkNote() {
+    var from = findMaster(mskuEditing), to = relinkTo && findMaster(relinkTo), n = relinkSkus.reduce(function (a, s) { return a + s.orders; }, 0), save = $("#msku-relink-save");
+    save.disabled = !to; save.textContent = to ? "Relink to " + to.code : "Pick a master SKU";
+    $("#msku-relink-note").textContent = !to ? "Now linked to " + mskuEditing + "." : "Now linked to " + mskuEditing + ". " +
+      (n === 1 ? "Its order will count under " : "All " + n + " orders will count under ") + to.code + ", past ones too." +
+      (from.effectiveCost === to.effectiveCost ? "" : " Cost per piece changes from " + (from.effectiveCost == null ? "none" : rupees(from.effectiveCost)) + " to " + (to.effectiveCost == null ? "none" : rupees(to.effectiveCost)) + " in profit figures.");
+  }
+  $("#msku-relink-search").addEventListener("input", renderRelink);
+  $("#msku-relink-new").addEventListener("click", function () { $("#msku-relink").close(); openNewMaster(relinkSkus); });
+  $("#msku-relink-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!relinkTo) return;
+    act($("#msku-relink-save"), async function () { var to = relinkTo; await mapTo(relinkSkus, to); $("#msku-relink").close(); });
+  });
   function renderLinker() {
     if ($("#msku-linker").hidden) return;
     var query = $("#msku-link-search").value.trim().toLowerCase(), code = mskuEditing.toUpperCase();
@@ -4438,16 +4669,16 @@
     }).sort(function (a, b) { return (b.suggestion === mskuEditing) - (a.suggestion === mskuEditing) || b.orders - a.orders; }).slice(0, 12);
     var box = $("#msku-link-results");
     box.replaceChildren.apply(box, list.map(function (s) {
-      return el("div", { class: "msku-item" }, [skuLine(s, s.master ? "now on " + s.master : s.suggestion === mskuEditing ? "suggested" : null),
+      return el("div", { class: "msku-item" }, [thumb(s.image, s.sku), skuLine(s, s.master ? "now on " + s.master : s.suggestion === mskuEditing ? "suggested" : null),
         el("button", { class: "btn secondary small", type: "button", text: s.master ? "Move here" : "Link", onclick: function (ev) { act(ev.target, function () { return mapTo([s], mskuEditing); }); } })]);
     }));
     if (!list.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: query ? "No seller SKU matches." : "Every seller SKU is linked. Type to find one linked elsewhere." }));
   }
   /** After a save the lists are read again; an open panel shows the new links and keeps what is typed. */
   function refreshEdit() {
-    if (!$("#msku-edit").open) return;
-    if (!findMaster(mskuEditing)) { $("#msku-edit").close(); return; }
-    renderLinks(); renderLinker();
+    if (!masterOpen()) return;
+    if (!findMaster(mskuEditing)) { closeMaster(); return; }
+    renderMasterHero(); renderLinks(); renderLinker();
   }
   $("#msku-edit-form").addEventListener("input", function (ev) { if (["code", "productId", "type"].indexOf(ev.target.name) >= 0) syncEditForm(); });
   $("#msku-edit-form").addEventListener("change", function (ev) { if (["productId", "type"].indexOf(ev.target.name) >= 0) syncEditForm(); });
@@ -4455,7 +4686,8 @@
   $("#msku-links-more").addEventListener("click", function () { mskuLinksAll = true; renderLinks(); });
   $("#msku-link-open").addEventListener("click", function () { var box = $("#msku-linker"); box.hidden = !box.hidden; renderLinker(); if (!box.hidden) $("#msku-link-search").focus(); });
   $("#msku-link-search").addEventListener("input", renderLinker);
-  ["#msku-edit-close", "#msku-edit-cancel"].forEach(function (id) { $(id).addEventListener("click", function () { $("#msku-edit").close(); }); });
+  $("#msku-edit-close").addEventListener("click", function () { closeMaster(); });
+  $("#msku-edit-cancel").addEventListener("click", function () { if (masterPageOpen()) fillMaster(findMaster(mskuEditing)); else closeMaster(); });
   $all("dialog.sheet, dialog.box-dialog").forEach(function (d) {
     d.addEventListener("click", function (ev) { if (ev.target === d) d.close(); });
     $all("[data-close]", d).forEach(function (b) { b.addEventListener("click", function () { d.close(); }); });
@@ -4476,16 +4708,18 @@
       if (!isNew && p && String(p.cost == null ? "" : p.cost) !== f.productCost.value.trim()) {
         await api("POST", "/skus/product", { id: p.id, name: p.name, category: p.category, variety: p.variety, cost: f.productCost.value.trim() });
       }
-      $("#msku-edit").close();
       toast("Saved " + code + ".");
+      // The page stays open on what was saved, under its new code; the sheet closes.
+      if (masterPageOpen()) mskuEditing = code; else closeMaster();
       await loadSkus();
+      if (masterPageOpen()) fillMaster(findMaster(code));
     });
   });
   $("#msku-delete").addEventListener("click", function (ev) {
     var n = linkedTo(mskuEditing).length;
     if (!confirm("Delete master SKU " + mskuEditing + "?" + (n ? " Its " + plural(n, "seller SKU becomes", "seller SKUs become") + " not linked." : ""))) return;
     var code = mskuEditing;
-    act(ev.target, async function () { await api("DELETE", "/skus/master", { code: code }); $("#msku-edit").close(); toast("Deleted " + code + "."); await loadSkus(); });
+    act(ev.target, async function () { await api("DELETE", "/skus/master", { code: code }); closeMaster(); toast("Deleted " + code + "."); await loadSkus(); });
   });
 
   /* Export. */

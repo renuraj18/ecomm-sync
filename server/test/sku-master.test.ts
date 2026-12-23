@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firmForAccount, masterCost, parseComponents, suggest, type Master, type Product } from "../src/sku-master.js";
+import { betterMasters, firmForAccount, masterCost, parseComponents, suggest, type Master, type Product } from "../src/sku-master.js";
 
 const products: Product[] = [
   { id: 1, name: "Kolam", category: "", variety: "", cost: 400 },
@@ -22,6 +22,16 @@ describe("SKU master", () => {
     expect(firmForAccount("key2global", firms)).toBe("Key2Global");
     expect(firmForAccount("shanthi-tex", firms)).toBe("Shanthi Boutique");
     expect(firmForAccount("other", firms)).toBeNull();
+  });
+
+  it("offers a better master for SKUs linked to the wrong one", () => {
+    const row = (sku: string, product: string, held: string | null) => ({ platform: "Meesho", firm: "A", sku, product, orders: 1, master: held });
+    const right = [10, 11, 12, 13, 14, 15, 16, 17].map((n) => row(`VS-FS-${n}`, "Dhoti set", "VS"));
+    const better = betterMasters([
+      ...right, row("VS-FS-07", "Dhoti set", "KOL"), row("abc", "Vesti shirt (pure cotton)", "KOL"),
+      row("VS-KOL", "Kolam saree", "KOL"), row("zzz-1", "Plain", "KOL"), row("VS-FS-08", "Dhoti set", null),
+    ], masters.slice(0, 2), products);
+    expect([...better]).toEqual([["Meesho\nA\nvs-fs-07", "VS"], ["Meesho\nA\nabc", "VS"]]);
   });
 
   it("suggests the same SKU elsewhere, else the only master whose name fits", () => {
