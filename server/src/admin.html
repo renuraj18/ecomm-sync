@@ -3723,7 +3723,11 @@
     add("part", "From saved costs", function (x) { return -x.savedCost; });
     if (t.noCost) add("part", plOrders(t.noCost, "with no saved cost", "with no saved cost"), function (x) { return -x.estimatedCost; }, "Estimate");
     add("main", "Marketplace fees", function (x) { return -x.fees; }, weak("Estimate"));
-    sites.forEach(function (s) { add("part", s + ", " + r.rates[s] + "% of sales", on(s, function (x) { return -x.fees; }), "Estimate"); });
+    var feeNames = { Meesho: "Meesho, about \u20b9" + r.rates.meeshoFee + " per order", Flipkart: "Flipkart, fixed fee", Amazon: "Amazon, commission, closing fee and shipping" };
+    sites.forEach(function (s) {
+      add("part", feeNames[s] || s, on(s, function (x) { return x.lower - x.fees; }), "Estimate");
+      if (s === "Meesho") add("part", "Meesho orders sold below the saved price, " + r.rates.meeshoLower + "% of sales", function (x) { return -x.lower; }, "Estimate");
+    });
     add("main", "Return courier charges", function (x) { return -x.rto - x.customer; }, unsaved ? weak("Part missing") : null);
     sites.forEach(function (s) {
       add("part", s + " customer returns", on(s, function (x) { return -x.customer; }));
@@ -3765,8 +3769,8 @@
     var counts = el("tbody", null, [["main", "Orders placed", t.orders], ["part", "Cancelled", t.cancelled, t.orders], ["part", "Still to ship", t.waiting, t.orders], ["main", "Shipped", shipped, t.orders], ["part", "Returned or coming back", t.returned, shipped], ["main", "Kept by customers so far", t.kept, shipped]].map(function (c) {
       return line(c[0], c[1], [c[2], c[3] ? Math.round(100 * c[2] / c[3]) + "%" : ""]);
     }));
-    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"]].concat(r.platforms.map(function (s) { return [s, s + " fee, %"]; })).map(function (k) {
-      var box = el("input", { type: "number", min: "0", max: k[0] === "packing" ? "10000" : "100", step: "any", inputmode: "decimal", value: String(r.rates[k[0]]) });
+    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"], ["meeshoFee", "Meesho fee, \u20b9 per order"], ["meeshoLower", "Meesho sold below the saved price, % of sales"], ["amazonShipping", "Amazon shipping, \u20b9 per order"]].map(function (k) {
+      var box = el("input", { type: "number", min: "0", max: k[0] === "meeshoLower" ? "100" : "10000", step: "any", inputmode: "decimal", value: String(r.rates[k[0]]) });
       box.addEventListener("change", function () {
         var body = {}; body[k[0]] = box.value === "" ? null : Number(box.value);
         act(null, async function () {
@@ -3779,7 +3783,8 @@
     var side = el("div", { class: "pl-side" }, [
       t.sales ? card("Out of every \u20b9100 sold", [shares]) : null,
       card("Orders and returns", [el("table", null, [counts])]),
-      card("Rates used", [el("p", { class: "hint", text: "Change one and the whole page is worked out again. The new rate is kept for everyone." }), rates])
+      card("Rates used", [el("p", { class: "hint", text: "Change one and the whole page is worked out again. The new rate is kept for everyone." }), rates,
+        el("p", { class: "note", text: "Flipkart takes no commission, only a fixed fee: \u20b917.70 an order, or \u20b929.50 from about \u20b91,500. Amazon takes \u20b956.64 a piece up to \u20b91,000. Above that it takes \u20b993.22 and a commission: 17.7% on sarees, 24.8% on shirts and sets with a shirt, 22.4% on the rest. All with GST." })])
     ]);
 
     /* By firm and marketplace, and by master SKU */

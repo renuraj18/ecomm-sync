@@ -3,6 +3,8 @@ import { DEFAULT_PROFIT_RATES } from "../src/config.js";
 import { readFacts } from "../src/market-facts.js";
 import { amazonAds, buildProfit, claimPayment, flipkartCharges, meeshoAds, settledFrom, type ByDay, type ClaimRow, type OrderRow } from "../src/profit.js";
 
+/** 4% of Meesho sales, so the sums stay easy to follow. */
+const RATES = { ...DEFAULT_PROFIT_RATES, meeshoFee: 0, meeshoLower: 4 };
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 const byDate = (m: ByDay) => Object.fromEntries([...m].map(([d, n]) => [new Date(d * 86_400_000).toISOString().slice(0, 10), Math.round(n * 100) / 100]));
 const total = (m: ByDay) => Math.round([...m.values()].reduce((a, n) => a + n, 0) * 100) / 100;
@@ -15,7 +17,7 @@ const order = (o: Partial<OrderRow>): OrderRow => ({
   date: "10-Dec-2026", firm: "One", platform: "Meesho", sku: "s", title: "Saree", master: "A", status: "Shipped", qty: 1, value: 500, orders: 1, rto: 0, customer: 0, ...o,
 });
 const run = (rows: OrderRow[], o: Partial<Parameters<typeof buildProfit>[0]> = {}) =>
-  buildProfit({ from: day("2026-12-01"), to: day("2026-12-31"), today: day("2026-12-31"), rows, masters, ads: new Map(), rates: DEFAULT_PROFIT_RATES, ...o });
+  buildProfit({ from: day("2026-12-01"), to: day("2026-12-31"), today: day("2026-12-31"), rows, masters, ads: new Map(), rates: RATES, ...o });
 
 describe("profit", () => {
   it("counts sales and cost of kept orders only, and packing on every order", () => {

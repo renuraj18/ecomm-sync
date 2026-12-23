@@ -1,6 +1,7 @@
 import { getProfitRates, listFirms, type ProfitRates } from "./config.js";
 import { formatSheetDate } from "./dates.js";
 import { UserError } from "./errors.js";
+import { orderFees } from "./fees.js";
 import { consolidate, groupFacts, indiaToday, paymentDays, type FactRow, type Platform } from "./market-facts.js";
 import { periodStart, type Period } from "./reports.js";
 import { SITES } from "./sites.js";
@@ -18,8 +19,8 @@ import { dayNumber, VALUE } from "./today.js";
  *
  * Returned goods are taken as fit to sell again, unless a claim was raised for
  * them. Many claims carry no order date, so a claim counts on the day it was
- * paid, or raised if it wasn't. No site gives a fee per order,
- * so fees are a % of sales (saved rates). Days are day numbers (see dayNumber).
+ * paid, or raised if it wasn't. Fees are worked
+ * out per order from each site's slabs (fees.ts). Days are day numbers (see dayNumber).
  */
 
 const DAY = 86_400_000;
@@ -156,7 +157,7 @@ export function claimPayment(reply: string | null): { amount: number; day: numbe
 
 const ZERO = {
   orders: 0, cancelled: 0, waiting: 0, kept: 0, returned: 0, sales: 0, savedCost: 0, estimatedCost: 0, noCost: 0,
-  rto: 0, customer: 0, uncharged: 0, fees: 0, ads: 0, packing: 0, badPrice: 0,
+  rto: 0, customer: 0, uncharged: 0, fees: 0, lower: 0, ads: 0, packing: 0, badPrice: 0,
   claimsApproved: 0, claimsRejected: 0, claimsOpen: 0, claimPaid: 0, claimLost: 0, claimOpenCost: 0, profit: 0,
 };
 export type Totals = typeof ZERO;
@@ -219,7 +220,9 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
     if (r.stage !== "kept") return t;
     const cost = costOf(r), pieces = r.qty ?? 1;
     t.sales = (r.value ?? 0) * r.orders;
-    t.fees = t.sales * (rates[r.platform as keyof ProfitRates] ?? 0) / 100;
+    const fee = orderFees(r, rates);
+    t.fees = fee.fees * r.orders;
+    t.lower = fee.lower * r.orders;
     if (cost === null) {
       t.noCost = r.orders;
       t.estimatedCost = t.sales * shareOf(r.firm);

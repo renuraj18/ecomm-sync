@@ -122,11 +122,23 @@ async function putSetting(db: D1Database, key: string, value: unknown): Promise<
 }
 
 /** What the profit page takes off: ₹ per order placed for packing, and each site's fee as a % of sales. */
-export interface ProfitRates { packing: number; Meesho: number; Flipkart: number; Amazon: number }
-export const DEFAULT_PROFIT_RATES: ProfitRates = { packing: 20, Meesho: 4, Flipkart: 20, Amazon: 20 };
+/**
+ * The typed rates of the Profit and loss tab; the fee slabs are in fees.ts. Packing, the Meesho fee
+ * and Amazon shipping are rupees per order with GST. meeshoLower is the % of sales lost because
+ * some orders sell below the saved price. The defaults are averages of settled orders, December 2026.
+ */
+export interface ProfitRates { packing: number; meeshoFee: number; meeshoLower: number; amazonShipping: number }
+export const DEFAULT_PROFIT_RATES: ProfitRates = { packing: 20, meeshoFee: 11, meeshoLower: 2.2, amazonShipping: 107 };
+const RATE_NAMES: Record<keyof ProfitRates, string> = {
+  packing: "Packing", meeshoFee: "Meesho fee", meeshoLower: "Meesho sold below the saved price", amazonShipping: "Amazon shipping",
+};
 
 export async function getProfitRates(db: D1Database): Promise<ProfitRates> {
-  return { ...DEFAULT_PROFIT_RATES, ...((await getSetting<Partial<ProfitRates>>(db, "profit_rates")) ?? {}) };
+  // Settings saved before the fee slabs also hold a flat % per site, no longer used.
+  const saved = (await getSetting<Partial<ProfitRates>>(db, "profit_rates")) ?? {};
+  const rates = { ...DEFAULT_PROFIT_RATES };
+  for (const key of Object.keys(rates) as (keyof ProfitRates)[]) rates[key] = saved[key] ?? rates[key];
+  return rates;
 }
 
 export async function saveProfitRates(db: D1Database, input: unknown): Promise<ProfitRates> {
@@ -135,9 +147,9 @@ export async function saveProfitRates(db: D1Database, input: unknown): Promise<P
   for (const key of Object.keys(DEFAULT_PROFIT_RATES) as (keyof ProfitRates)[]) {
     if (sent[key] === undefined) continue;
     const n = typeof sent[key] === "number" ? sent[key] : NaN;
-    const max = key === "packing" ? 10_000 : 100;
+    const max = key === "meeshoLower" ? 100 : 10_000;
     if (!Number.isFinite(n) || n < 0 || n > max) {
-      throw new UserError(`${key === "packing" ? "Packing" : `${key} fee`} must be a number from 0 to ${max}.`);
+      throw new UserError(`${RATE_NAMES[key]} must be a number from 0 to ${max}.`);
     }
     rates[key] = n;
   }
