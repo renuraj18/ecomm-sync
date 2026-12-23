@@ -61,11 +61,16 @@ function orderPatch(o: Obj): OrderPatch | null {
   };
 }
 
-function returnPatch(r: Obj): OrderPatch | null {
+const returnOrderId = (r: Obj): string | null => str(obj(obj(r.orderInfo).orderId).value);
+
+/** `ofOrder`: every return request of the same order on this list. Two items can come back as two requests. */
+function returnPatch(r: Obj, ofOrder: Obj[]): OrderPatch | null {
   const info = obj(r.orderInfo);
-  const id = str(obj(info.orderId).value);
+  const id = returnOrderId(r);
   if (!id || !ORDER_ID.test(id)) return null;
   const items = list(r.items);
+  // An item can be on two requests (a second request for the same saree): count it once.
+  const back = [...new Map(ofOrder.flatMap((x) => list(x.items)).map((i, n) => [str(i.orderItemId) ?? String(n), i])).values()];
   const label = obj(r.labelInfo);
   const state = str(obj(r.requestState).value);
   const reason = joined(items.map((i) => str(obj(i.returnReason).value)));
@@ -74,9 +79,12 @@ function returnPatch(r: Obj): OrderPatch | null {
   return {
     platform: "Amazon",
     subOrderId: id,
-    sku: joined(items.map((i) => str(obj(i.merchantSKU).value))),
-    product: joined(items.map((i) => str(obj(i.product).value))),
-    qty: items.reduce((n, i) => n + num(i.returnQuantity), 0) || null,
+    // Only what came back, which can be less than what was ordered.
+    itemFallback: {
+      sku: joined(back.map((i) => str(obj(i.merchantSKU).value))),
+      product: joined(back.map((i) => str(obj(i.product).value))),
+      qty: back.reduce((n, i) => n + num(i.returnQuantity), 0) || null,
+    },
     priceFallback: total > 0 ? total : null,
     orderDate: normalizeDate(r.orderDate),
     ...placed(r.orderDate),
@@ -172,8 +180,9 @@ export function extractAmazon(body: unknown): OrderPatch[] {
   const root = obj(body);
   if (root.safetClaims) return list(root.safetClaims).map(claimPatch).filter((p): p is OrderPatch => p !== null);
   if (root.orderCharges) return chargePatches(list(root.orderCharges), num(root.from));
+  const returns = list(root.returnRequests);
   const detail = root.order ? [detailPatch(obj(root.order))] : [];
-  return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch), ...detail].filter(
+  return [...list(root.orders).map(orderPatch), ...returns.map((r) => returnPatch(r, returns.filter((x) => returnOrderId(x) === returnOrderId(r)))), ...detail].filter(
     (p): p is OrderPatch => p !== null,
   );
 }

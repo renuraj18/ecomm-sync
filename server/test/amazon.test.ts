@@ -1,4 +1,3 @@
-import { emptyOrder, mergeOrder } from "../src/merge.js";
 import { describe, expect, it } from "vitest";
 import { amazonStatus } from "../src/amazon.js";
 import { extract } from "../src/extract.js";
@@ -69,6 +68,36 @@ describe("Amazon", () => {
     expect(mergeOrder(emptyOrder("F", patch.subOrderId), patch).row.price).toBe(1999);
     const priced = { ...emptyOrder("F", patch.subOrderId), price: 1899 };
     expect(mergeOrder(priced, patch).row.price).toBe(1899);
+  });
+
+  describe("items on a return", () => {
+    const id = "405-0000000-0000005";
+    const request = (sku: string, orderItemId: string) => ({
+      orderInfo: { orderId: { value: id }, totalOrderValue: { currencyValue: "1900.0" } }, requestState: { value: "Completed" },
+      closeDate: Date.UTC(2026, 11, 11, 6), items: [{ orderItemId, merchantSKU: { value: sku }, product: { value: `Saree ${sku}` }, returnQuantity: 1 }],
+    });
+    const read = (...returnRequests: unknown[]) => extract({ returnRequests }, `${AZ}/returns/api/return-requests`).patches;
+    const apply = (row: ReturnType<typeof emptyOrder>, patches: ReturnType<typeof read>) => patches.reduce((r, p) => mergeOrder(r, p).row, row);
+
+    it("keeps the ordered quantity when one of two pieces comes back", () => {
+      const ordered = { ...emptyOrder("F", id), sku: "A", product: "Saree A", qty: 2, price: 1900 };
+      expect(apply(ordered, read(request("A", "1")))).toMatchObject({ sku: "A", qty: 2, price: 1900, status: "Returned" });
+    });
+
+    it("keeps both SKUs when each comes back as its own request", () => {
+      const ordered = { ...emptyOrder("F", id), sku: "A, B", product: "Saree A, Saree B", qty: 2, price: 1900 };
+      expect(apply(ordered, read(request("B", "2"), request("A", "1")))).toMatchObject({ sku: "A, B", product: "Saree A, Saree B", qty: 2 });
+    });
+
+    it("fills an order never seen on the order lists from all its requests, each item once", () => {
+      expect(apply(emptyOrder("F", id), read(request("A", "1"), request("B", "2"), request("A", "1")))).toMatchObject({ sku: "A, B", qty: 2, price: 1900 });
+    });
+
+    it("lets the order list correct what a return filled in", () => {
+      const filled = apply(emptyOrder("F", id), read(request("A", "1")));
+      const order = { orders: [{ amazonOrderId: id, orderItems: [{ sellerSku: "A", quantityOrdered: 2, unitPrice: { Amount: 950 } }] }] };
+      expect(apply(filled, extract(order, `${AZ}/x`).patches)).toMatchObject({ qty: 2, price: 1900 });
+    });
   });
 
   it("ignores Amazon responses that are not orders", () => {
