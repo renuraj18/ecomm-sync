@@ -3609,6 +3609,7 @@
       money.append(line(kind, label, columns.map(function (c) { return sum(r.cells.filter(c.has), pick); }), tag));
     };
     var on = function (site, pick) { return function (x) { return x.platform === site ? pick(x) : 0; }; };
+    var others = sites.filter(function (s) { return s !== "Meesho"; });
     var unsaved = sum(r.cells, function (x) { return x.uncharged; });
     var weak = function (tag) { return pl.detail ? null : tag; };
     var pack = r.rates.packing;
