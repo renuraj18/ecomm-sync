@@ -4,8 +4,8 @@ import type { OrderPatch } from "./types.js";
 
 /**
  * Reads Flipkart Seller Hub responses: the order lists (shipments) and the
- * cancelled orders list. One patch per Flipkart order id (OD…). Returns and
- * claim pages have no reader yet.
+ * cancelled orders list, the returns list and the order-wise settlements. One
+ * patch per Flipkart order id (OD…). Claim pages have no reader yet.
  */
 
 type Obj = Record<string, unknown>;
@@ -98,8 +98,55 @@ function cancelledLine(i: Obj): Line[] {
   ];
 }
 
+/** "DIFFERENT_COLOR_RECEIVED" -> "Different color received" */
+const words = (v: string | null) => (v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, " ") : null);
+
+/**
+ * The returns list. The order lists show an order a customer sent back as delivered, so this is
+ * the only place that says it was returned, and the only one that tells the two kinds apart.
+ */
+function returnPatch(item: Obj): OrderPatch | null {
+  const r = obj(item.data);
+  const id = str(obj(item.order_id).orderId);
+  const customer = r.return_type === "customer_return";
+  if (!id || !ORDER_ID.test(id) || (!customer && r.return_type !== "courier_return")) return null;
+  const shipment = str(r.shipment_status);
+  const back = shipment === "delivered";
+  const reason = customer ? words(str(list(r.order_items)[0]?.sub_reason)) : null;
+  const raised = normalizeDate(r.created_date) ?? normalizeDate(r.approved_date);
+  const received = back ? normalizeDate(r.completed_date) : null;
+  const expected = normalizeDate(r.promise_date);
+  const tracking = str(r.tracking_id);
+  return {
+    platform: "Flipkart",
+    subOrderId: id,
+    knownOnly: true,
+    status: back ? "Returned" : shipment === "lost" ? "Return lost" : "Return in transit",
+    returnType: customer ? `Customer return${reason ? ` (${reason})` : ""}` : "Courier return (RTO)",
+    ...(raised ? { returnDate: raised } : {}),
+    ...(received ? { returnReceived: received } : {}),
+    ...(expected ? { returnExpected: expected } : {}),
+    // A customer's return comes back under its own tracking number: a scan of it finds the order.
+    ...(customer && tracking ? { shipmentCode: tracking } : {}),
+  };
+}
+
+/** Flipkart gives back the sale, so what it settles on a returned order is below zero by its charges (fees and their GST). */
+function settlementPatches(rows: Obj[]): OrderPatch[] {
+  const cost = new Map<string, number>();
+  for (const r of rows) {
+    const id = str(r.orderId);
+    if (!id || !ORDER_ID.test(id) || r.status !== "RETURNED" || r.kind !== "Return" || typeof r.settled !== "number") continue;
+    cost.set(id, (cost.get(id) ?? 0) - r.settled);
+  }
+  return [...cost].map(([subOrderId, c]) => ({ platform: "Flipkart", subOrderId, knownOnly: true, returnCharge: Math.max(0, Math.round(c * 100) / 100) }));
+}
+
 export function extractFlipkart(body: unknown): OrderPatch[] {
   const root = obj(body);
+  if (root.orderSettlements) return settlementPatches(list(root.orderSettlements));
+  const returned = list(obj(obj(root.data).response).return_item_list);
+  if (returned.length) return returned.map(returnPatch).filter((p): p is OrderPatch => p !== null);
   const groups = list(obj(obj(root.data).filteredShipmentGroups).shipmentGroups);
   const lines = [
     ...groups.flatMap((g) => list(g.shipments).flatMap(shipmentLines)),

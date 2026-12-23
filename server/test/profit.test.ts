@@ -30,6 +30,12 @@ describe("profit", () => {
     expect(run([order({ status: "Cancelled", customer: 157 })]).total.profit).toBe(-177);
   });
 
+  it("counts returns with no charge read, on Flipkart and Amazon", () => {
+    const back = (o: Partial<OrderRow>) => order({ status: "Returned", uncharged: 1, ...o });
+    expect(run([back({ platform: "Amazon" }), back({ platform: "Flipkart", uncharged: 0, customer: 150 }), back({}), order({ platform: "Amazon", uncharged: 1 })]).total)
+      .toMatchObject({ returned: 3, uncharged: 1, customer: 150 });
+  });
+
   it("multiplies cost by quantity and flags a price below it", () => {
     const { total: t } = run([order({ qty: 3, value: 500 })]);
     expect(t).toMatchObject({ savedCost: 600, badPrice: 1 });

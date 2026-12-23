@@ -2629,7 +2629,7 @@
       el("td", { class: "c-track" }, x.awb ? [el("code", { text: x.awb }), x.courier ? el("div", { class: "sub", text: x.courier }) : null] : []),
       el("td", { class: "c-price num" }, [x.value ? document.createTextNode(money(x.value)) : el("span", { class: "pill warn", text: "No price", title: "Fill it in the Missing prices box on the Sync tab" })]),
       el("td", { class: "c-charge num" + (x.charge ? " charged" : x.charge == null ? " none" : "") , text: x.charge == null ? "—" : money(x.charge),
-        title: x.charge == null ? x.platform + " doesn't give the return charge" : "" })
+        title: x.charge == null ? x.platform + " has not given a return charge yet" : "" })
     ]);
   }
   function retMatches(x, ignoreKind) {
@@ -3609,8 +3609,7 @@
       money.append(line(kind, label, columns.map(function (c) { return sum(r.cells.filter(c.has), pick); }), tag));
     };
     var on = function (site, pick) { return function (x) { return x.platform === site ? pick(x) : 0; }; };
-    var others = sites.filter(function (s) { return s !== "Meesho"; });
-    var unsaved = sum(r.cells, function (x) { return x.platform === "Meesho" ? 0 : x.returned; });
+    var unsaved = sum(r.cells, function (x) { return x.uncharged; });
     var weak = function (tag) { return pl.detail ? null : tag; };
     var pack = r.rates.packing;
     add("main", "Sales, shipped and not returned", function (x) { return x.sales; });
@@ -3621,11 +3620,11 @@
     add("main", "Marketplace fees", function (x) { return -x.fees; }, weak("Estimate"));
     sites.forEach(function (s) { add("part", s + ", " + r.rates[s] + "% of sales", on(s, function (x) { return -x.fees; }), "Estimate"); });
     add("main", "Return courier charges", function (x) { return -x.rto - x.customer; }, unsaved ? weak("Part missing") : null);
-    if (sites.indexOf("Meesho") >= 0) {
-      add("part", "Meesho customer returns", on("Meesho", function (x) { return -x.customer; }));
-      add("part", "Meesho RTO", on("Meesho", function (x) { return -x.rto; }));
-    }
-    if (unsaved && pl.detail) money.append(line("part", others.join(" and ") + ", " + unsaved + (unsaved === 1 ? " return" : " returns"), columns.map(function () { return "\u2013"; }), "Not saved"));
+    sites.forEach(function (s) {
+      add("part", s + " customer returns", on(s, function (x) { return -x.customer; }));
+      add("part", s + " courier returns (RTO)", on(s, function (x) { return -x.rto; }));
+    });
+    if (unsaved && pl.detail) money.append(line("part", "No charge read, " + unsaved + (unsaved === 1 ? " return" : " returns"), columns.map(function () { return "\u2013"; }), "Not saved"));
     var claims = t.claimsApproved + t.claimsRejected;
     if (claims || t.claimsOpen) {
       add("main", "Claims", function (x) { return x.claimPaid - x.claimLost; });
@@ -3686,7 +3685,7 @@
     var charges = function (x) { return x.rto + x.customer; };
     var cells = r.cells.slice().sort(function (a, b) { return r.firms.indexOf(a.firm) - r.firms.indexOf(b.firm) || r.platforms.indexOf(a.platform) - r.platforms.indexOf(b.platform); });
     var byMarket = card("By firm and marketplace", [table(["Marketplace", "Profit", "Orders", "Cancelled", "Returns", "Sales", "Product cost", "Fees", "Return charges", "Claims", "Ads", "Packing"], cells.map(function (x) {
-      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, cost(x), x.fees, x.platform !== "Meesho" && x.returned ? "Not saved" : charges(x), x.claimPaid - x.claimLost, x.ads, x.packing];
+      return [x.firm + ", " + x.platform, x.profit, x.orders, x.cancelled, x.returned, x.sales, cost(x), x.fees, x.returned && x.uncharged === x.returned ? "Not saved" : charges(x), x.claimPaid - x.claimLost, x.ads, x.packing];
     }))]);
     var skus = r.skus.filter(function (s) { return !pl.few || s.kept + s.returned >= 10; });
     if (pl.order === "low") skus.reverse();

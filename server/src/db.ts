@@ -275,9 +275,10 @@ async function saveClaims(db: D1Database, firm: string, patches: OrderPatch[]): 
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
 }
 
-export async function applyPatches(db: D1Database, firm: string, patches: OrderPatch[]): Promise<number> {
-  if (patches.length === 0) return 0;
-  const existing = await loadOrders(db, firm, [...new Set(patches.map((p) => p.subOrderId))]);
+export async function applyPatches(db: D1Database, firm: string, all: OrderPatch[]): Promise<number> {
+  if (all.length === 0) return 0;
+  const existing = await loadOrders(db, firm, [...new Set(all.map((p) => p.subOrderId))]);
+  const patches = all.filter((p) => !p.knownOnly || existing.has(p.subOrderId));
   const changed = new Map<string, OrderRow>();
   for (const p of patches) {
     const current = changed.get(p.subOrderId) ?? existing.get(p.subOrderId) ?? emptyOrder(firm, p.subOrderId);

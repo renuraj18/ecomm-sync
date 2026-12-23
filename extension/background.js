@@ -452,14 +452,19 @@ async function readAmazonTracking(tabId, pagesDone) {
   if (ids.length) pagesDone.push(`Amazon: tracking numbers (${got} of ${ids.length})`);
 }
 
-/** Amazon's payment page lists one payout type; asks the open page for all of them. False if any is missing. */
-async function readAmazonPayouts(tabId) {
-  const r = await repeatInTab(tabId, { path: "/payments/api/groups/" });
-  for (const [i, text] of (r.texts || []).entries()) {
-    await addCapture({ pageUrl: "https://sellercentral.amazon.in/payments/dashboard/index.html", apiUrl: r.urls[i], text });
+/** Lists the open page shows only in part, or not at all: asks the page for the whole of each. Gives the ones that failed. */
+async function readAlso(tabId, page) {
+  const failed = [];
+  for (const { label, path, patch } of page.also || []) {
+    checkStop();
+    const { url } = await chrome.tabs.get(tabId);
+    const r = await repeatInTab(tabId, { path, patch, waitMs: 8000 });
+    for (const [i, text] of (r.texts || []).entries()) await addCapture({ pageUrl: url, apiUrl: r.urls[i], text });
+    if (r.ok) continue;
+    console.warn(`${label}: ${r.error}`);
+    failed.push(label);
   }
-  if (!r.ok) console.warn(`Amazon payouts: ${r.error}`);
-  return r.ok;
+  return failed;
 }
 
 /** Reads the first screen of a platform's pages for this kind of sync, in a tab of its own that is closed afterwards. */
@@ -546,7 +551,7 @@ async function readPlatform(platform, config, pagesDone, mode) {
         continue;
       }
       await chrome.tabs.sendMessage(tabId, { type: "scroll", seconds: 4 }).catch(() => {});
-      if (page.payouts && !(await readAmazonPayouts(tabId))) missed.push("Payments (all payout types)");
+      missed.push(...(await readAlso(tabId, page)));
       pagesDone.push(`${platform.name}: ${page.label}`);
       read++;
       await wait(1500); // a pause between pages keeps the computer responsive

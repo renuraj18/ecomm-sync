@@ -25,6 +25,13 @@ function previousPayments() {
   return `/index.html#dashboard/payments/previous-payments?query=${encodeURIComponent(JSON.stringify(query))}`;
 }
 
+/** What Flipkart settled on each order placed in the last 90 days: a returned order's is what the return cost. */
+function orderSettlements() {
+  const day = (back) => new Date(Date.now() + 19_800_000 - back * 86_400_000).toISOString().slice(0, 10); // in India
+  const query = { search_param: "", main_tab: "orderItem", sub_tab: "sale,returns", start_date: day(89), end_date: day(0), sort_direction: "desc" };
+  return `/index.html#dashboard/payments/order-wise-settlements?query=${encodeURIComponent(JSON.stringify(query))}`;
+}
+
 export const PLATFORMS = [
   {
     id: "flipkart",
@@ -39,7 +46,7 @@ export const PLATFORMS = [
     prime: "Completed Orders",
     pages: [
       ...Object.entries(ORDER_TABS).map(([tab, status]) => ({ label: tab, path: "/index.html#dashboard/my-orders", clicks: FILTERED_TABS.includes(tab) ? [tab, "All", "Order ID"] : [tab, "Order ID"], recent: RECENT_TABS.includes(tab), list: { status } })),
-      { label: "Returns", path: "/index.html#dashboard/returnsV2?tab=all_returns&state=all" },
+      { label: "Returns", path: "/index.html#dashboard/returnsV2?tab=all_returns&state=all", also: [{ label: "Returns (whole list)", path: "/napi/graphql", patch: { list: "returns" } }] },
       ...CLAIM_TABS.map((tab) => ({ label: `Claims: ${tab}`, path: "/index.html#dashboard/payments/spf", clicks: [tab] })),
       { label: "Cancellations", path: "/index.html#dashboard/cancelled_orders", recent: true },
       // Stock, payment and ads figures.
@@ -47,6 +54,8 @@ export const PLATFORMS = [
       { label: "Inventory", path: "/index.html#dashboard/unifiedInventoryNew" },
       { label: "Payments", path: "/index.html#dashboard/payments/account-summary" },
       { label: "Previous payments", get path() { return previousPayments(); } },
+      // After Returns, which says whether each one is a customer or a courier return.
+      { label: "Order settlements", get path() { return orderSettlements(); }, also: [{ label: "Return charges", path: "/napi/graphql", patch: { list: "settlements" } }] },
       // The ads screen is slow to load, and is the last page read.
       { label: "Ads", path: "/index.html#dashboard/ads/campaigns", seconds: 18 },
     ],
@@ -77,7 +86,10 @@ export const PLATFORMS = [
         label: `Listings: ${filter}`,
         path: `/myinventory/inventory?listingStatus=${filter}&pageSize=${filter === "OutOfStock" ? 50 : 20}`,
       })),
-      { label: "Payments", path: "/payments/dashboard/index.html", payouts: true },
+      { label: "Payments", path: "/payments/dashboard/index.html", also: [
+        { label: "Payments (all payout types)", path: "/payments/api/groups/" },
+        { label: "Return charges", path: "/payments/api/events-view" },
+      ] },
       // Amazon's ads site, signed in separately, so its account name is checked again. Its
       // table loads as it is scrolled to, with whatever filters and dates are saved there.
       { label: "Ads", origin: "https://advertising.amazon.in", path: "/campaign-manager/all-campaigns", seconds: 12 },

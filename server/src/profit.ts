@@ -127,6 +127,8 @@ export interface OrderRow {
   orders: number;
   rto: number;
   customer: number;
+  /** Orders with no return charge read. */
+  uncharged?: number;
 }
 
 /** A Meesho claim on a returned order. */
@@ -154,7 +156,7 @@ export function claimPayment(reply: string | null): { amount: number; day: numbe
 
 const ZERO = {
   orders: 0, cancelled: 0, waiting: 0, kept: 0, returned: 0, sales: 0, savedCost: 0, estimatedCost: 0, noCost: 0,
-  rto: 0, customer: 0, fees: 0, ads: 0, packing: 0, badPrice: 0,
+  rto: 0, customer: 0, uncharged: 0, fees: 0, ads: 0, packing: 0, badPrice: 0,
   claimsApproved: 0, claimsRejected: 0, claimsOpen: 0, claimPaid: 0, claimLost: 0, claimOpenCost: 0, profit: 0,
 };
 export type Totals = typeof ZERO;
@@ -212,6 +214,8 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
   const totalsOf = (r: (typeof dated)[number]): Totals => {
     const t = { ...ZERO, orders: r.orders, rto: r.rto, customer: r.customer, packing: r.orders * rates.packing };
     t[r.stage] = r.orders;
+    // Meesho gives a charge with every return it charges for.
+    if (r.stage === "returned" && r.platform !== "Meesho") t.uncharged = r.uncharged ?? 0;
     if (r.stage !== "kept") return t;
     const cost = costOf(r), pieces = r.qty ?? 1;
     t.sales = (r.value ?? 0) * r.orders;
@@ -411,7 +415,8 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
   const [{ results: rows }, { results: claims }, undated, { results: allFacts }, { products, masters }, firms, rates] = await Promise.all([
     db.prepare(
       `SELECT order_date AS date, firm, platform, TRIM(sku) AS sku, MAX(product) AS title, ${MASTER_OF_ORDER} AS master, status, qty, ${VALUE} AS value,
-         COUNT(*) AS orders, SUM(COALESCE(courier_return_charge, 0)) AS rto, SUM(COALESCE(customer_return_charge, 0)) AS customer
+         COUNT(*) AS orders, SUM(COALESCE(courier_return_charge, 0)) AS rto, SUM(COALESCE(customer_return_charge, 0)) AS customer,
+         SUM(courier_return_charge IS NULL AND customer_return_charge IS NULL) AS uncharged
        FROM orders
        WHERE order_date IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR firm = ?2) AND (?3 IS NULL OR platform = ?3)
        GROUP BY order_date, firm, platform, TRIM(sku), status, qty, price`,

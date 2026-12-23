@@ -102,8 +102,42 @@ function detailPatch(order: Obj): OrderPatch | null {
   return awb ? { platform: "Amazon", subOrderId: id, awb } : null;
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * What Amazon kept on each refunded order, from its payment entries: shipping, and on a customer's
+ * return also the refund commission and closing fee. When the order was never delivered, Amazon
+ * gives back the whole sale and all of its fees except shipping. Those returns are not on Amazon's
+ * returns list, so this is the only place that shows them.
+ */
+function chargePatches(rows: Obj[], from: number): OrderPatch[] {
+  const orders = new Map<string, Obj[]>();
+  for (const r of rows) {
+    const id = str(r.orderId);
+    if (id && ORDER_ID.test(id)) orders.set(id, [...(orders.get(id) ?? []), r]);
+  }
+  return [...orders].flatMap(([id, all]): OrderPatch[] => {
+    const of = (kind: string) => all.filter((r) => r.kind === kind);
+    const sum = (some: Obj[], key: string) => some.reduce((n, r) => n + num(r[key]), 0);
+    const paid = of("Order Payment"), refunds = of("Refund");
+    // At the start of the dates read, an order's earlier entries can be missing.
+    if (!paid.length || !refunds.length || Math.min(...all.map((r) => num(r.at))) < from + 7 * DAY_MS) return [];
+    const shipping = [...of("Amazon Easy Ship Charges"), ...of("Service Fees")];
+    const settled = [...paid, ...refunds];
+    const undelivered = Math.abs(sum(settled, "goods")) < 1 && Math.abs(sum(settled, "fees")) < 1;
+    return [{
+      platform: "Amazon",
+      subOrderId: id,
+      knownOnly: true,
+      returnCharge: Math.max(0, Math.round(-sum([...settled, ...shipping], "fees") * 100) / 100),
+      ...(undelivered ? { status: "Return in transit", returnTypeFallback: "Courier return (RTO)", returnDate: normalizeDate(Math.max(...refunds.map((r) => num(r.at)))) } : {}),
+    }];
+  });
+}
+
 export function extractAmazon(body: unknown): OrderPatch[] {
   const root = obj(body);
+  if (root.orderCharges) return chargePatches(list(root.orderCharges), num(root.from));
   const detail = root.order ? [detailPatch(obj(root.order))] : [];
   return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch), ...detail].filter(
     (p): p is OrderPatch => p !== null,

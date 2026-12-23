@@ -117,7 +117,8 @@ The admin page's **Reports** tab shows orders per day (30), week (12, Monday to 
 The **Profit and loss** tab works out profit for any dates up to a year, by order date (`src/profit.ts`): sales of orders shipped and not returned, less product cost (master SKU cost × quantity), marketplace fees, return courier charges, ads, and packing on every order placed. Returned goods are counted as fit to sell again. The page labels what is weak:
 
 - **Fees** are a % of sales. The packing cost and fee rates are typed on the page and kept in `settings` (`profit_rates`).
-- **Return charges** are read from Meesho only.
+- **Return charges** are read per order in a full sync (needs extension 0.8.6). Meesho gives them on its returns list. Flipkart's is what it settled on a returned order (Order-wise Settlements, last 90 days). Amazon's is every fee it kept on a refunded order (Transaction View, last 90 days): shipping, and for a customer's return the refund commission and closing fee too. A return with none read yet shows as "No charge read".
+- **Amazon courier returns (RTO)** are on no Amazon returns list. An order whose sale and fees, other than shipping, were all given back is taken as one, from the day of the refund (`chargePatches` in `src/amazon.ts`). It stays "Return in transit" until it is scanned in, because Amazon doesn't say when it arrived.
 - **Meesho ads** come from the payouts they were taken from: a payout covers ads up to two days before it.
 - **Flipkart and Amazon ads** are only shown as running totals, so each read is kept under its day (`service-charges` and `ad-spend` in `market_facts`) and the increase is spread over the days between reads. Flipkart's are its service charges, most likely ads. Migration `0033_profit_history.sql` starts that history from responses already stored.
 - **Ads per master SKU** are each firm's ads on a site, shared equally over its shipped orders there.
@@ -149,7 +150,7 @@ Enter a firm's seller account name, as the site's header shows it, on the admin 
 - **Flipkart:** each order tab, All Returns, each claim status and Cancellations. Only those view tabs, their "All (n)" list filter and the Order ID view are clicked (`extension/bridge.js`).
 - **Amazon:** unshipped, shipped and cancelled Easy Ship orders, returns and claims, by address only. Nothing is clicked. If Seller Central asks which account to use, the sync stops and says so.
 
-Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns and claims pages are not read yet. Each platform's orders are written to the firm's own tab, named like its Meesho tab with the platform swapped in (`Key2Global Amazon Sync`); a missing tab is added with its header row. Pages are listed in `extension/platforms.js`.
+Only the first screen of each page is read. Buyer details are removed in the page. Amazon orders and returns (`src/amazon.ts`) and Flipkart orders and cancellations (`src/flipkart.ts`) are read into orders and shown on the admin page (their stored responses are kept 3 days); Flipkart's returns list says whether each return is from the customer or the courier, and its claims pages are not read yet. Each platform's orders are written to the firm's own tab, named like its Meesho tab with the platform swapped in (`Key2Global Amazon Sync`); a missing tab is added with its header row. Pages are listed in `extension/platforms.js`.
 
 ## Problems and refreshing
 

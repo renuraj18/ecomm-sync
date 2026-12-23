@@ -111,12 +111,17 @@
   // Flipkart serves everything from one address: only this query on it is ever repeated.
   const FK_API = "/orchestrator/graphql";
   const FK_QUERY = "GetShipmentListByOrderId";
+  // Flipkart's Returns and Order-wise settlements screens: each list is one query on this address.
+  const FK_SCREENS = "/napi/graphql";
+  const FK_SCREEN_QUERIES = { returns: "returns_getReturnsV2", settlements: "TransactionPage_getTransactionsTableData" };
+  // What Amazon charged and refunded on each order.
+  const AMAZON_EVENTS = "/payments/api/events-view";
   const FK_LISTS = ["pendingToAccept", "pendingToPack", "pendingToDispatch", "inTransit", "pendingService", "completed"];
   // The only calls ever repeated on each site, and the only values that may be changed.
   const REPEATABLE = {
     meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"] },
-    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [], [AMAZON_PAYOUTS]: [] },
-    flipkart: { [FK_API]: ["status"] },
+    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [], [AMAZON_PAYOUTS]: [], [AMAZON_EVENTS]: [] },
+    flipkart: { [FK_API]: ["status"], [FK_SCREENS]: ["list"] },
   }[site];
   const MAX_PAGES = 100;
   const PAUSE_MS = 1000;
@@ -141,6 +146,10 @@
       if (site === "amazon") templates[path] = { url: new URL(url, location.href).href, method, headers, body };
       else if (site === "flipkart") {
         const sent = JSON.parse(body);
+        if (path === FK_SCREENS) {
+          if (Object.values(FK_SCREEN_QUERIES).includes(sent.operationName) && /^\s*query\b/.test(sent.query)) templates[sent.operationName] = { headers, body: sent };
+          return;
+        }
         if (sent.operationName !== FK_QUERY || !/^\s*query\b/.test(sent.query) || !sent.variables.input.shipmentParams) return;
         templates[path] = { headers, body: sent };
       } else templates[path] = { headers, body: JSON.parse(body) };
@@ -253,11 +262,86 @@
     return { ok: !failed, error: failed, texts, urls };
   }
 
+  /** All of Flipkart's returns, or what was settled on every order, for the dates the page itself asked for. */
+  async function repeatFlipkartScreen(list, waitMs) {
+    if (!Object.hasOwn(FK_SCREEN_QUERIES, list)) return { ok: false, error: "not allowed" };
+    const query = FK_SCREEN_QUERIES[list];
+    for (const end = Date.now() + (Number(waitMs) || 0); !templates[query] && Date.now() < end; ) await sleep(250);
+    const own = templates[query];
+    if (!own) return { ok: false, error: "the page has not made this request" };
+    const body = JSON.parse(JSON.stringify(own.body));
+    const url = new URL(FK_SCREENS, location.href).href;
+    const texts = [];
+    const rows = [];
+    let got = 0;
+    for (let n = 0; n < MAX_PAGES; n++) {
+      if (n) await sleep(PAUSE_MS);
+      if (list === "returns") body.variables.pagination = { ...body.variables.pagination, starting_page: String(n + 1), page_size: "100" };
+      else Object.assign(body.variables, { token: got, size: 100 });
+      const { parsed, error } = await send(FK_SCREENS, "POST", own.headers, JSON.stringify(body));
+      if (error) return { ok: false, refused: true, error };
+      if (list === "returns") {
+        const found = parsed.data && parsed.data.response;
+        if (!found || !Array.isArray(found.return_item_list)) return { ok: false, error: "the returns list looks different" };
+        texts.push(JSON.stringify(redact(parsed, 0)));
+        got += found.return_item_list.length;
+        if (got >= Number(found.count)) return { ok: true, texts, urls: texts.map(() => url) };
+        if (!found.return_item_list.length) return { ok: false, error: `the list stopped at ${got} of ${found.count}` };
+      } else {
+        const found = parsed.data && parsed.data.getTransactionTableData;
+        if (!found || !Array.isArray(found.transactions)) return { ok: false, error: "the settlements list looks different" };
+        for (const t of found.transactions) {
+          const f = Object.fromEntries((t.fields || []).map((x) => [x.key, x.value]));
+          rows.push({ orderId: f.order_id, status: f.order_status, kind: f.description, settled: Number(f.settlement_value) });
+        }
+        got += found.transactions.length;
+        // Sent as one list: an order with several items must be added up from all of them. The time
+        // keeps the server from skipping an unchanged list, whose orders may only now be known as returns.
+        if (!found.is_next) return { ok: true, texts: [JSON.stringify({ orderSettlements: rows, at: Date.now() })], urls: [url] };
+        if (!found.transactions.length) return { ok: false, error: `the list stopped at ${got}` };
+      }
+    }
+    return { ok: false, error: "the list did not end" };
+  }
+
+  /**
+   * Amazon's payment entries of the last 90 days that belong to an order: only the kind, day, product
+   * amount and fees of each. All or nothing, as an order's charge is added up from several entries.
+   */
+  async function repeatAmazonEvents() {
+    const from = Date.now() - 90 * 86_400_000;
+    const url = new URL(AMAZON_EVENTS, location.origin);
+    url.search = new URLSearchParams({ limit: "50", accountType: "ALL", fiqlFiltersString: `(startTimestamp==${from})`, sortType: "DESC" });
+    const rows = [];
+    let got = 0;
+    for (let n = 1; n <= MAX_PAGES; n++) {
+      if (n > 1) await sleep(PAUSE_MS / 2);
+      url.searchParams.set("offset", String(n)); // a page number, not a row
+      const { parsed, error } = await send(url.href, "GET", {}, undefined);
+      if (error) return { ok: false, refused: true, error };
+      const total = parsed.tableMetadata && parsed.tableMetadata.numberOfRows;
+      if (!Array.isArray(parsed.tableRows) || typeof total !== "number") return { ok: false, error: "the payment entries look different" };
+      for (const row of parsed.tableRows) {
+        const cell = Object.fromEntries((row.tableCells || []).map((c) => [c.columnIdentifier, c.value || {}]));
+        const orderId = cell.ORDER_ID && cell.ORDER_ID.textContent;
+        if (!/^\d{3}-\d{7}-\d{7}$/.test(orderId || "")) continue;
+        const amount = (key) => Number(cell[key] && cell[key].currency && cell[key].currency.amount) || 0;
+        rows.push({ orderId, kind: String((cell.TRANSACTION_TYPE || {}).textContent || "").trim(), at: (cell.POSTED_DATE || {}).dateEpochMillis, goods: amount("PRODUCT_CHARGES"), fees: amount("FEES_TOTAL") });
+      }
+      got += parsed.tableRows.length;
+      if (got >= total) return { ok: true, texts: [JSON.stringify({ orderCharges: rows, from })], urls: [url.href] };
+      if (!parsed.tableRows.length) return { ok: false, error: `the list stopped at ${got} of ${total}` };
+    }
+    return { ok: false, error: "the list did not end" };
+  }
+
   /** Sends the remembered request with the changes asked for, following the order list's cursor when all of it is wanted. */
   async function repeat({ path, patch, all, waitMs }) {
     if (!Object.hasOwn(REPEATABLE, path)) return { ok: false, error: "not allowed" };
     if (site === "amazon" && path === AMAZON_DETAIL) return repeatAmazonDetail(patch && patch.id, waitMs);
     if (site === "amazon" && path === AMAZON_PAYOUTS) return repeatAmazonPayouts();
+    if (site === "amazon" && path === AMAZON_EVENTS) return repeatAmazonEvents();
+    if (site === "flipkart" && path === FK_SCREENS) return repeatFlipkartScreen(patch && patch.list, waitMs);
     // The page may still be making its first request.
     for (const end = Date.now() + (Number(waitMs) || 0); !templates[path] && Date.now() < end; ) await sleep(250);
     const own = templates[path];
@@ -358,6 +442,33 @@
     }
     return res;
   };
+
+  // Flipkart puts its own fetch over the one above, and its returns and payment screens never reach it.
+  // So whatever is there is wrapped again, only to remember the two list requests; the call itself is untouched.
+  if (site === "flipkart") {
+    let latest = window.fetch;
+    const rewrap = () => {
+      if (window.fetch === latest) return;
+      const theirs = window.fetch;
+      latest = window.fetch = function (...args) {
+        try {
+          const [request, init] = args;
+          const url = (request && request.url) || String(request);
+          if (repeatablePath(url) === FK_SCREENS) {
+            const headers = Object.fromEntries(new Headers((init && init.headers) || (request && request.headers) || {}));
+            const body = init && init.body !== undefined ? Promise.resolve(init.body) : request && typeof request.clone === "function" ? request.clone().text() : Promise.resolve(null);
+            body.then((b) => typeof b === "string" && remember(FK_SCREENS, { headers, body: b })).catch(() => {});
+          }
+        } catch {
+          /* never break the page */
+        }
+        return theirs.apply(this, args);
+      };
+    };
+    // Often while the page starts, then now and then: screens loaded later may replace it again.
+    const early = setInterval(rewrap, 50);
+    setTimeout(() => { clearInterval(early); setInterval(rewrap, 1000); }, 20_000);
+  }
 
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;

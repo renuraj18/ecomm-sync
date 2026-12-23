@@ -36,6 +36,12 @@ export interface OrderPatch {
   returnType?: string | null;
   courierReturnCharge?: number | null;
   customerReturnCharge?: number | null;
+  /** What a return cost, when the source doesn't say which kind it was: saved by the order's own return type. */
+  returnCharge?: number | null;
+  /** A return type used only when the order has none yet. */
+  returnTypeFallback?: string | null;
+  /** Payment entries also cover orders from before the sync began: never add an order for one. */
+  knownOnly?: boolean;
   claimRaised?: string | null;
   claimStatus?: string | null;
   claimDate?: string | null;

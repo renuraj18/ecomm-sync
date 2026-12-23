@@ -72,6 +72,18 @@ export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRo
     row.price = patch.priceFallback;
     changed = true;
   }
+  if (patch.returnTypeFallback && !row.returnType) {
+    row.returnType = patch.returnTypeFallback;
+    changed = true;
+  }
+  // Kept only once the return type is known (the returns lists are read before the payment pages).
+  if (typeof patch.returnCharge === "number" && row.returnType) {
+    const key = row.returnType.startsWith("Courier return") ? "courierReturnCharge" : "customerReturnCharge";
+    if (row[key] !== patch.returnCharge) {
+      row[key] = patch.returnCharge;
+      changed = true;
+    }
+  }
   if (patch.adOrder && !row.adOrder) {
     row.adOrder = true;
     changed = true;
