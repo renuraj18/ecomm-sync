@@ -28,6 +28,7 @@ import {
 import { findProblems } from "./alerts.js";
 import { listedOrders, markUnlistedShipped, saveListed } from "./listed.js";
 import { marketSection, readFacts, saveFacts, type Section } from "./market-facts.js";
+import { paymentLists, readOrderPayments, saveOrderPayments } from "./order-payments.js";
 import { readListings, saveListings, setListing, topSkus } from "./listings.js";
 import type { ClaimRow } from "./today.js";
 import { UserError } from "./errors.js";
@@ -231,6 +232,7 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     // Saved even when the response is already stored: unchanged figures are still current.
     const facts = readFacts(apiUrl, c.pageUrl, parseJsonSafe(c.text));
     await saveFacts(env.DB, device.firm, facts, new Date().toISOString());
+    await saveOrderPayments(env.DB, device.firm, readOrderPayments(apiUrl, c.pageUrl, parseJsonSafe(c.text)), new Date().toISOString());
     // The catalog ID / FSN / ASIN of each seller SKU in it, for the SKU master.
     await saveListings(env.DB, device.firm, readListings(c.pageUrl, parseJsonSafe(c.text)), new Date().toISOString());
     const id = await storeCapture(env.DB, {
@@ -358,6 +360,9 @@ async function handleExtensionApi(req: Request, env: Env, url: URL): Promise<Res
   if (url.pathname === "/api/capture" && req.method === "POST") return handleCapture(req, env, device);
   if (url.pathname === "/api/sync" && req.method === "POST") return json(await syncFirm(env, device.firm, "extension"));
   if (url.pathname === "/api/status" && req.method === "GET") return json(await firmStatus(env, device.firm));
+  if (url.pathname === "/api/meesho/payment-lists" && req.method === "GET") {
+    return json({ lists: await paymentLists(env.DB, device.firm) });
+  }
   if (url.pathname === "/api/amazon/needs-tracking" && req.method === "GET") {
     return json({ ids: await amazonNeedingTracking(env.DB, device.firm) });
   }
@@ -581,6 +586,7 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       if (parsed === null) continue;
       const { patches, prices } = extract(parsed, c.page_url);
       await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
+      await saveOrderPayments(env.DB, c.firm, readOrderPayments(c.api_url, c.page_url, parsed), c.created_at);
       await saveListings(env.DB, c.firm, readListings(c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);
       await savePackets(env.DB, c.firm, patches, c.created_at);

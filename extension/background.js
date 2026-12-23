@@ -366,6 +366,7 @@ async function setBadge(text, color) {
 const ORDER_LISTS = { pending: 1, "ready-to-ship": 3, shipped: 4, cancelled: 5 };
 const ORDERS_API = "/api/fulfillment/orders";
 const SEARCH_API = "/api/services/catalogManagement/fetchV2SearchResults";
+const PAYMENTS_API = "/api/payouts/payments/all-ui-data";
 
 function orderListOf(path) {
   const type = (path.match(/\/orders\/([a-z-]+)\/?$/) || [])[1];
@@ -383,6 +384,41 @@ async function repeatInTab(tabId, request) {
 /** The same account check as for page addresses, on the store the request was made for. */
 function checkStore(seen, expected, firm) {
   if (seen) checkAccount(`${PANEL}/panel/v3/new/fulfillment/${encodeURIComponent(seen)}/`, expected, firm);
+}
+
+/**
+ * What Meesho pays for each order: those with no payout day yet, the coming payouts, and past ones
+ * not read before (the server says which). A list that can't be read is left for the next full sync.
+ */
+async function readMeeshoPayments(tabId, storeId, firm, pagesDone) {
+  let lists = [];
+  try {
+    ({ lists } = await serverFetch("/api/meesho/payment-lists"));
+  } catch (e) {
+    console.warn(`Order payments: ${e.message}`);
+    return;
+  }
+  const page = (list) => `${PANEL}/panel/v3/new/payouts/${encodeURIComponent(storeId)}/payments/payment-details/${list.status === "paid" ? 2 : 3}/${list.day}?tab=order-details&page=1`;
+  let read = 0;
+  for (const [i, list] of lists.entries()) {
+    checkStop();
+    await setProgress({ step: i + 1, total: lists.length, page: `Order payments ${i + 1} of ${lists.length}`, phase: list.day });
+    if (i === 0) {
+      await chrome.tabs.update(tabId, { url: page(list) });
+      await waitForLoad(tabId, 30_000);
+    }
+    const r = await repeatInTab(tabId, { path: PAYMENTS_API, patch: list, waitMs: 12_000 });
+    if (!r.ok) {
+      console.warn(`Order payments, ${list.day}: ${r.error}`);
+      if (r.refused || i === 0) break;
+      continue;
+    }
+    checkStore(r.store, storeId, firm);
+    await addCapture({ pageUrl: page(list), apiUrl: r.urls[0], text: r.texts[0] });
+    read++;
+    await wait(1000);
+  }
+  if (lists.length) pagesDone.push(`Order payments (${read} of ${lists.length} lists)`);
 }
 
 /* ---------- the sync tab ---------- */
@@ -748,6 +784,14 @@ async function runSync(trigger, requestedMode = "recent") {
         await serverFetch("/api/price-lookups", { method: "POST", body: JSON.stringify({ skus: [sku] }) }).catch(() => {});
       }
       if (looked.length) pagesDone.push(`${looked.length} price lookups`);
+
+      if (mode === "full" && direct && tabId !== null) {
+        // The payout days just read must reach the server first: they decide which lists are asked for.
+        clearTimeout(flushTimer);
+        await flush();
+        syncTabId = null;
+        await readMeeshoPayments(tabId, storeId, config.firm, pagesDone);
+      }
 
       await setProgress({ phase: "Sending data to the server…" });
       await wait(3000); // let the last responses arrive

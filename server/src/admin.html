@@ -3722,11 +3722,17 @@
     add("main", "Product cost", function (x) { return -cost(x); });
     add("part", "From saved costs", function (x) { return -x.savedCost; });
     if (t.noCost) add("part", plOrders(t.noCost, "with no saved cost", "with no saved cost"), function (x) { return -x.estimatedCost; }, "Estimate");
-    add("main", "Marketplace fees", function (x) { return -x.fees; }, weak("Estimate"));
-    var feeNames = { Meesho: "Meesho, about \u20b9" + r.rates.meeshoFee + " per order", Flipkart: "Flipkart, fixed fee", Amazon: "Amazon, commission, closing fee and shipping" };
+    // Meesho orders whose payment was read are exact; the rest go by the typed rates.
+    var guessed = sum(r.cells, function (x) { return x.platform === "Meesho" ? x.kept - x.paidOrders : 0; });
+    add("main", "Marketplace fees", function (x) { return -x.fees; }, others.length || guessed ? weak("Part estimate") : null);
+    var feeNames = { Flipkart: "Flipkart, fixed fee", Amazon: "Amazon, commission, closing fee and shipping" };
     sites.forEach(function (s) {
-      add("part", feeNames[s] || s, on(s, function (x) { return x.lower - x.fees; }), "Estimate");
-      if (s === "Meesho") add("part", "Meesho orders sold below the saved price, " + r.rates.meeshoLower + "% of sales", function (x) { return -x.lower; }, "Estimate");
+      if (s !== "Meesho") return add("part", feeNames[s] || s, on(s, function (x) { return -x.fees; }), "Estimate");
+      if (t.paidOrders) {
+        add("part", "Meesho's charge, " + plOrders(t.paidOrders, "read", "read"), function (x) { return x.paidLower - x.paidFees; });
+        add("part", "Meesho, sold at a lower price than saved", function (x) { return -x.paidLower; });
+      }
+      if (guessed) add("part", "Meesho, " + plOrders(guessed, "with no payment read yet", "with no payment read yet"), on(s, function (x) { return x.paidFees - x.fees; }), "Estimate");
     });
     add("main", "Return courier charges", function (x) { return -x.rto - x.customer; }, unsaved ? weak("Part missing") : null);
     sites.forEach(function (s) {
@@ -3769,7 +3775,7 @@
     var counts = el("tbody", null, [["main", "Orders placed", t.orders], ["part", "Cancelled", t.cancelled, t.orders], ["part", "Still to ship", t.waiting, t.orders], ["main", "Shipped", shipped, t.orders], ["part", "Returned or coming back", t.returned, shipped], ["main", "Kept by customers so far", t.kept, shipped]].map(function (c) {
       return line(c[0], c[1], [c[2], c[3] ? Math.round(100 * c[2] / c[3]) + "%" : ""]);
     }));
-    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"], ["meeshoFee", "Meesho fee, \u20b9 per order"], ["meeshoLower", "Meesho sold below the saved price, % of sales"], ["amazonShipping", "Amazon shipping, \u20b9 per order"]].map(function (k) {
+    var rates = el("div", { class: "pl-rates", id: "pl-rates" }, [["packing", "Packing, \u20b9 per order"], ["meeshoFee", "Meesho charge, \u20b9 per order not read yet"], ["meeshoLower", "Meesho sold at a lower price, % of orders not read yet"], ["amazonShipping", "Amazon shipping, \u20b9 per order"]].map(function (k) {
       var box = el("input", { type: "number", min: "0", max: k[0] === "meeshoLower" ? "100" : "10000", step: "any", inputmode: "decimal", value: String(r.rates[k[0]]) });
       box.addEventListener("change", function () {
         var body = {}; body[k[0]] = box.value === "" ? null : Number(box.value);
@@ -3814,6 +3820,15 @@
       note("Ad spend is not saved per product, so each firm's ads on a marketplace are shared equally across its shipped orders there.")
     ]);
 
+    /* Meesho orders paid at less than the saved price */
+    var less = r.soldLess.slice(0, pl.allLess ? undefined : 10);
+    var lessTotal = sum(r.soldLess, function (s) { return s.less; });
+    var byLess = r.soldLess.length ? card("Meesho SKUs that sold for less than the saved price", [
+      el("p", { class: "hint", text: plOrders(sum(r.soldLess, function (s) { return s.orders; }), "was", "were") + " paid " + plRs(lessTotal) + " less in all. The likely reason is your Prepaid discount and Wrong/Defective Return Price discount: Meesho Supplier Panel, Pricing, Reduce RTOs & Returns. A price changed after the order also shows here." }),
+      table(["Seller SKU", "Less in all", "Less per order", "Orders sold for less", "Orders read", "Firm"], less.map(function (s) { return [s.sku || "No SKU", s.less, s.less / s.orders, s.orders, s.read, s.firm]; })),
+      r.soldLess.length > 10 ? el("button", { class: "btn secondary small", type: "button", text: pl.allLess ? "Show 10" : "Show all " + r.soldLess.length, onclick: redo({ allLess: !pl.allLess }) }) : null
+    ]) : null;
+
     /* Bank */
     var bank = el("tbody"), bankRow = function (kind, label, list, tag) {
       bank.append(line(kind, label, columns.map(function (c) { return sum(list.filter(c.has), function (x) { return x.amount; }); }), tag));
@@ -3831,7 +3846,7 @@
     if (r.combos.length) fix(r.combos.length === 1 ? "1 listing looks like a combo but has a single-item cost" : r.combos.length + " listings look like combos but have a single-item cost",
       "Their profit may be shown too high: " + r.combos.slice(0, 6).map(function (c) { return c.sku + " (" + c.firm + ", linked to " + c.master + ")"; }).join("; ") + (r.combos.length > 6 ? "; and more" : "") + ".", "Check them in SKUs", go("skus"));
     if (others.length) {
-      fix(others.join(" and ") + " fees are guesses", "Set your real percentage in Rates used, from a settlement report.", "Go to rates", function () { $("#pl-rates").scrollIntoView({ block: "center" }); $("#pl-rates input").focus({ preventScroll: true }); });
+      fix(others.join(" and ") + " fees are estimates", "They are worked out from the marketplace's fee slabs, not read for each order.", "Go to rates", function () { $("#pl-rates").scrollIntoView({ block: "center" }); $("#pl-rates input").focus({ preventScroll: true }); });
       fix(others.join(" and ") + " ads have no dates", "Their totals are spread evenly over the days between reads."
         + (others.indexOf("Flipkart") >= 0 ? " Flipkart's are its service charges, most likely ads." : "")
         + (r.amazonUndatedAds && others.indexOf("Amazon") >= 0 ? " " + plRs(r.amazonUndatedAds) + " of older Amazon campaigns is left out, because its days are not known." : ""), "Open Ads", go("ads"));
@@ -3840,7 +3855,7 @@
 
     $("#pl-body").replaceChildren.apply($("#pl-body"), [hero,
       r.early ? el("p", { class: "pl-warn", text: "These dates start before " + plDate(r.early) + ", when the app began collecting orders. Earlier orders look incomplete, so profit for those days may be too low." }) : null,
-      el("div", { class: "pl-cols" }, [statement, side]), profitDays(r, card), byMarket, bySku,
+      el("div", { class: "pl-cols" }, [statement, side]), profitDays(r, card), byMarket, bySku, byLess,
       el("div", { class: "pl-cols" }, [
         card("Money settled to the bank", [el("p", { class: "hint", text: "By payment date, from the marketplaces' own payment records." }), el("table", null, [firmHead(), bank]),
           note("This is not the same as profit. You still pay for products and packing from it, and it includes payments for older orders while most recent orders are not paid yet.")]),

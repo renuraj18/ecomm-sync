@@ -116,10 +116,12 @@
   const FK_SCREEN_QUERIES = { returns: "returns_getReturnsV2", settlements: "TransactionPage_getTransactionsTableData" };
   // What Amazon charged and refunded on each order.
   const AMAZON_EVENTS = "/payments/api/events-view";
+  // Meesho's list of orders in one payout, or not in a payout yet, with the amount paid for each.
+  const PAYMENTS = "/api/payouts/payments/all-ui-data";
   const FK_LISTS = ["pendingToAccept", "pendingToPack", "pendingToDispatch", "inTransit", "pendingService", "completed"];
   // The only calls ever repeated on each site, and the only values that may be changed.
   const REPEATABLE = {
-    meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"] },
+    meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"], [PAYMENTS]: ["day", "status"] },
     amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [], [AMAZON_PAYOUTS]: [], [AMAZON_EVENTS]: [] },
     flipkart: { [FK_API]: ["status"], [FK_SCREENS]: ["list"] },
   }[site];
@@ -337,12 +339,43 @@
     return { ok: false, error: "the list did not end" };
   }
 
+  /**
+   * What Meesho pays for each order of one payout day, or of those with no day yet ("unscheduled").
+   * All or nothing: a day read in part would never be read again.
+   */
+  async function repeatMeeshoPayments({ day, status } = {}, waitMs) {
+    if (!/^(unscheduled|\d{4}-\d{2}-\d{2})$/.test(String(day)) || !["pending", "paid"].includes(status)) return { ok: false, error: "not allowed" };
+    for (const end = Date.now() + (Number(waitMs) || 0); !templates[PAYMENTS] && Date.now() < end; ) await sleep(250);
+    const own = templates[PAYMENTS];
+    if (!own || !own.body.payment_request) return { ok: false, error: "the page has not made this request" };
+    const rows = [];
+    let got = 0;
+    for (let n = 0; n < MAX_PAGES; n++) {
+      if (n) await sleep(PAUSE_MS);
+      const body = { ...own.body, date: day, payment_request: { ...own.body.payment_request, offset: got, status } };
+      const { parsed, error } = await send(PAYMENTS, "POST", own.headers, JSON.stringify(body));
+      if (error) return { ok: false, refused: true, error };
+      const found = parsed.supplier_payout_response;
+      if (!found || !Array.isArray(found.payoutUIList) || typeof found.count !== "number") return { ok: false, error: "the payment list looks different" };
+      for (const o of found.payoutUIList) {
+        rows.push({ subOrderNum: o.subOrderNum, liveOrderStatus: o.liveOrderStatus, netAmount: o.netAmount, claim: o.claim, compensation: o.compensation });
+      }
+      got += found.payoutUIList.length;
+      if (got >= found.count) {
+        return { ok: true, texts: [JSON.stringify({ orderPayments: rows, day, status })], urls: [new URL(PAYMENTS, location.href).href], store: own.body.supplier_identifier || null };
+      }
+      if (!found.payoutUIList.length) return { ok: false, error: `the list stopped at ${got} of ${found.count}` };
+    }
+    return { ok: false, error: "the list did not end" };
+  }
+
   /** Sends the remembered request with the changes asked for, following the order list's cursor when all of it is wanted. */
   async function repeat({ path, patch, all, waitMs }) {
     if (!Object.hasOwn(REPEATABLE, path)) return { ok: false, error: "not allowed" };
     if (site === "amazon" && path === AMAZON_DETAIL) return repeatAmazonDetail(patch && patch.id, waitMs);
     if (site === "amazon" && path === AMAZON_PAYOUTS) return repeatAmazonPayouts();
     if (site === "amazon" && path === AMAZON_EVENTS) return repeatAmazonEvents();
+    if (site === "meesho" && path === PAYMENTS) return repeatMeeshoPayments(patch, waitMs);
     if (site === "flipkart" && path === FK_SCREENS) return repeatFlipkartScreen(patch && patch.list, waitMs);
     // The page may still be making its first request.
     for (const end = Date.now() + (Number(waitMs) || 0); !templates[path] && Date.now() < end; ) await sleep(250);

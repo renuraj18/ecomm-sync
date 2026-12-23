@@ -20,7 +20,7 @@ import { dayNumber, VALUE } from "./today.js";
  * Returned goods are taken as fit to sell again, unless a claim was raised for
  * them. Many claims carry no order date, so a claim counts on the day it was
  * paid, or raised if it wasn't. Fees are worked
- * out per order from each site's slabs (fees.ts). Days are day numbers (see dayNumber).
+ * out per order from each site's slabs, or from what Meesho pays for the order once that is read (fees.ts). Days are day numbers (see dayNumber).
  */
 
 const DAY = 86_400_000;
@@ -130,6 +130,8 @@ export interface OrderRow {
   customer: number;
   /** Orders with no return charge read. */
   uncharged?: number;
+  /** What Meesho pays for one of these orders; null when not read yet. */
+  paid?: number | null;
 }
 
 /** A Meesho claim on a returned order. */
@@ -157,7 +159,9 @@ export function claimPayment(reply: string | null): { amount: number; day: numbe
 
 const ZERO = {
   orders: 0, cancelled: 0, waiting: 0, kept: 0, returned: 0, sales: 0, savedCost: 0, estimatedCost: 0, noCost: 0,
-  rto: 0, customer: 0, uncharged: 0, fees: 0, lower: 0, ads: 0, packing: 0, badPrice: 0,
+  rto: 0, customer: 0, uncharged: 0, fees: 0, lower: 0,
+  // Of the Meesho orders whose payment was read: how many, their fees with the lower prices, and those alone.
+  paidOrders: 0, paidFees: 0, paidLower: 0, ads: 0, packing: 0, badPrice: 0,
   claimsApproved: 0, claimsRejected: 0, claimsOpen: 0, claimPaid: 0, claimLost: 0, claimOpenCost: 0, profit: 0,
 };
 export type Totals = typeof ZERO;
@@ -223,6 +227,11 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
     const fee = orderFees(r, rates);
     t.fees = fee.fees * r.orders;
     t.lower = fee.lower * r.orders;
+    if (r.platform === "Meesho" && r.paid) {
+      t.paidOrders = r.orders;
+      t.paidFees = t.fees;
+      t.paidLower = t.lower;
+    }
     if (cost === null) {
       t.noCost = r.orders;
       t.estimatedCost = t.sales * shareOf(r.firm);
@@ -238,6 +247,7 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
   const days = new Map<number, Totals>();
   const skus = new Map<string, Totals>();
   const combos = new Map<string, { firm: string; platform: string; sku: string; master: string; orders: number }>();
+  const soldLess = new Map<string, { firm: string; sku: string; read: number; orders: number; less: number }>();
   const into = <K>(map: Map<K, Totals>, key: K, t: Totals) => { const have = map.get(key) ?? { ...ZERO }; add(have, t); map.set(key, have); };
 
   for (let d = from; d <= to; d++) days.set(d, { ...ZERO });
@@ -247,6 +257,13 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
     into(cells, `${r.firm}\n${r.platform}`, t);
     into(days, r.day, t);
     into(skus, r.master?.toUpperCase() ?? "", t);
+    if (t.paidOrders && r.value) {
+      const key = `${r.firm}\n${r.sku ?? ""}`;
+      const s = soldLess.get(key) ?? { firm: r.firm, sku: r.sku ?? "", read: 0, orders: 0, less: 0 };
+      s.read += t.paidOrders;
+      if (t.paidLower > 0) { s.orders += t.paidOrders; s.less += t.paidLower; }
+      soldLess.set(key, s);
+    }
     const m = r.master ? masters.get(r.master.toUpperCase()) : null;
     if (r.master && r.sku && m && r.stage === "kept" && looksCombo(r.title) && !m.combo && !namedCombo(r.master) && !namedCombo(m.name)) {
       const key = [r.firm, r.platform, r.sku].join("\n");
@@ -321,7 +338,7 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
   const bars = new Map<number, Totals>();
   for (const [day, t] of days) into(bars, Math.max(from, periodStart(day, step)), t);
 
-  const estimates = [...cells].reduce((n, [key, t]) => n + t.fees + t.estimatedCost + (key.endsWith("\nMeesho") ? 0 : t.ads), 0);
+  const estimates = [...cells].reduce((n, [key, t]) => n + t.fees - t.paidFees + t.estimatedCost + (key.endsWith("\nMeesho") ? 0 : t.ads), 0);
   return {
     total,
     later,
@@ -330,6 +347,8 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
     step,
     bars: [...bars].sort((a, b) => a[0] - b[0]).map(([day, t]) => ({ date: toIso(day), recent: day > today - SETTLED_AGE.from, ...finish(t) })),
     skus: [...skus].map(([code, t]) => ({ code, name: masters.get(code)?.name ?? "", ...finish(t) })).sort((a, b) => b.profit - a.profit),
+    /** Meesho listings with orders paid at less than the saved price. */
+    soldLess: [...soldLess.values()].filter((s) => s.orders).map((s) => ({ ...s, less: round(s.less) })).sort((a, b) => b.less - a.less),
     combos: [...combos.values()].sort((a, b) => b.orders - a.orders),
   };
 }
@@ -419,10 +438,10 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
     db.prepare(
       `SELECT order_date AS date, firm, platform, TRIM(sku) AS sku, MAX(product) AS title, ${MASTER_OF_ORDER} AS master, status, qty, ${VALUE} AS value,
          COUNT(*) AS orders, SUM(COALESCE(courier_return_charge, 0)) AS rto, SUM(COALESCE(customer_return_charge, 0)) AS customer,
-         SUM(courier_return_charge IS NULL AND customer_return_charge IS NULL) AS uncharged
-       FROM orders
+         SUM(courier_return_charge IS NULL AND customer_return_charge IS NULL) AS uncharged, p.amount AS paid
+       FROM orders LEFT JOIN order_payments p USING (firm, sub_order_id)
        WHERE order_date IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR firm = ?2) AND (?3 IS NULL OR platform = ?3)
-       GROUP BY order_date, firm, platform, TRIM(sku), status, qty, price`,
+       GROUP BY order_date, firm, platform, TRIM(sku), status, qty, price, p.amount`,
     ).bind(dates, firm, platform).all<OrderRow>(),
     db.prepare(
       `SELECT firm, platform, ${MASTER_OF_ORDER} AS master, orders.status AS "order", c.status AS status, claim_date AS raised, c.reply AS reply, qty, ${VALUE} AS value
