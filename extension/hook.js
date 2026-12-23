@@ -323,10 +323,12 @@
       if (!Array.isArray(parsed.tableRows) || typeof total !== "number") return { ok: false, error: "the payment entries look different" };
       for (const row of parsed.tableRows) {
         const cell = Object.fromEntries((row.tableCells || []).map((c) => [c.columnIdentifier, c.value || {}]));
-        const orderId = cell.ORDER_ID && cell.ORDER_ID.textContent;
-        if (!/^\d{3}-\d{7}-\d{7}$/.test(orderId || "")) continue;
+        // Some entries, such as a shipping fee given back, hold their texts as a list of lines.
+        const words = (key) => { const v = cell[key] || {}; return String(v.textContent || (v.multilineContent || []).map((l) => l.textContent).join(" ")).trim(); };
+        const orderId = words("ORDER_ID");
+        if (!/^\d{3}-\d{7}-\d{7}$/.test(orderId)) continue;
         const amount = (key) => Number(cell[key] && cell[key].currency && cell[key].currency.amount) || 0;
-        rows.push({ orderId, kind: String((cell.TRANSACTION_TYPE || {}).textContent || "").trim(), at: (cell.POSTED_DATE || {}).dateEpochMillis, goods: amount("PRODUCT_CHARGES"), fees: amount("FEES_TOTAL") });
+        rows.push({ orderId, kind: words("TRANSACTION_TYPE"), at: (cell.POSTED_DATE || {}).dateEpochMillis, goods: amount("PRODUCT_CHARGES"), fees: amount("FEES_TOTAL") });
       }
       got += parsed.tableRows.length;
       if (got >= total) return { ok: true, texts: [JSON.stringify({ orderCharges: rows, from })], urls: [url.href] };

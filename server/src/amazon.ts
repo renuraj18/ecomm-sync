@@ -107,8 +107,8 @@ const DAY_MS = 86_400_000;
 /**
  * What Amazon kept on each refunded order, from its payment entries: shipping, and on a customer's
  * return also the refund commission and closing fee. When the order was never delivered, Amazon
- * gives back the whole sale and all of its fees except shipping. Those returns are not on Amazon's
- * returns list, so this is the only place that shows them.
+ * gives back the whole sale and its fees, shipping too (an entry of its own, of the same kind as the
+ * charge). Those returns are not on Amazon's returns list, so this is the only place that shows them.
  */
 function chargePatches(rows: Obj[], from: number): OrderPatch[] {
   const orders = new Map<string, Obj[]>();

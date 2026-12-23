@@ -47,9 +47,14 @@ describe("Amazon return charges", () => {
       .toEqual([{ platform: "Amazon", subOrderId: A, knownOnly: true, returnCharge: 180 }]);
   });
 
-  it("finds orders that were never delivered: only shipping is kept", () => {
+  it("finds orders that were never delivered", () => {
     expect(read([entry(A, "Order Payment", 900, -50), entry(A, "Service Fees", 0, -60), entry(A, "Refund", -900, 50, 5)])[0])
       .toMatchObject({ status: "Return in transit", returnTypeFallback: "Courier return (RTO)", returnDate: "15-Dec-2026", returnCharge: 60 });
+  });
+
+  it("takes off the shipping fee Amazon gives back on those", () => {
+    expect(read([entry(A, "Order Payment", 900, -50), entry(A, "Service Fees", 0, -60), entry(A, "Refund", -900, 50, 5), entry(A, "Amazon Easy Ship Charges", 0, 60, 5)])[0])
+      .toMatchObject({ returnTypeFallback: "Courier return (RTO)", returnCharge: 0 });
   });
 
   it("leaves out orders not refunded, and those whose earlier entries may be missing", () => {
