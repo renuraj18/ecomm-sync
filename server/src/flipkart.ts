@@ -4,8 +4,8 @@ import type { OrderPatch } from "./types.js";
 
 /**
  * Reads Flipkart Seller Hub responses: the order lists (shipments) and the
- * cancelled orders list, the returns list and the order-wise settlements. One
- * patch per Flipkart order id (OD…). Claim pages have no reader yet.
+ * cancelled orders list, the returns list, the order-wise settlements and the
+ * seller protection fund (SPF) claims. One patch per Flipkart order id (OD…).
  */
 
 type Obj = Record<string, unknown>;
@@ -142,11 +142,46 @@ function settlementPatches(rows: Obj[]): OrderPatch[] {
   return [...cost].map(([subOrderId, c]) => ({ platform: "Flipkart", subOrderId, knownOnly: true, returnCharge: Math.max(0, Math.round(c * 100) / 100) }));
 }
 
+/**
+ * A seller protection fund claim, raised on a returned order. Flipkart shows an amount on rejected
+ * claims too, so it is kept only for approved ones.
+ */
+function claimPatch(c: Obj): OrderPatch | null {
+  const id = str(c.order_id);
+  const word = str(c.status);
+  if (!id || !ORDER_ID.test(id) || !word) return null;
+  const status = /approv/i.test(word) && !/not|dis|un/i.test(word) ? "Approved" : /reject|not_|disapprov|clos|cancel|expire/i.test(word) ? "Rejected" : "Open";
+  const amount = status === "Approved" && num(c.approved_amount) > 0 ? num(c.approved_amount) : null;
+  const ticket = str(c.claim_id);
+  const reason = str(c.reason_code_display);
+  const customer = c.return_type === "customer_return";
+  const updated = str(c.updated_at) ?? "";
+  return {
+    platform: "Flipkart",
+    subOrderId: id,
+    // A claim can be on an order from before the sync began: it is added, so its money still counts.
+    itemFallback: { sku: str(c.sku), product: str(c.product_details), qty: num(c.seller_requested_quantity) || null },
+    priceFallback: num(c.total_price) || null,
+    image: imageUrl(c.product_image),
+    ...(customer || c.return_type === "courier_return" ? { returnTypeFallback: customer ? "Customer return" : "Courier return (RTO)" } : {}),
+    status: `Claim ${status.toLowerCase()}`,
+    claimRaised: "Yes",
+    claimDate: normalizeDate(c.created_at),
+    claimStatus: `${status}${ticket ? ` (claim ${ticket})` : ""}${amount ? `; Rs ${amount} approved` : ""}`,
+    claim: {
+      ticket, status, issue: reason, reply: null, reopenTill: null, canReopen: false, updated,
+      amount, decided: status === "Open" ? null : normalizeDate(updated),
+    },
+  };
+}
+
 export function extractFlipkart(body: unknown): OrderPatch[] {
   const root = obj(body);
   if (root.orderSettlements) return settlementPatches(list(root.orderSettlements));
   const returned = list(obj(obj(root.data).response).return_item_list);
   if (returned.length) return returned.map(returnPatch).filter((p): p is OrderPatch => p !== null);
+  const claims = list(obj(obj(root.data).getSpfClaims).claims);
+  if (claims.length) return claims.map(claimPatch).filter((p): p is OrderPatch => p !== null);
   const groups = list(obj(obj(root.data).filteredShipmentGroups).shipmentGroups);
   const lines = [
     ...groups.flatMap((g) => list(g.shipments).flatMap(shipmentLines)),

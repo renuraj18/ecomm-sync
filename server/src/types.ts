@@ -38,6 +38,8 @@ export interface OrderPatch {
   customerReturnCharge?: number | null;
   /** What a return cost, when the source doesn't say which kind it was: saved by the order's own return type. */
   returnCharge?: number | null;
+  /** What was ordered, used only where the order doesn't say (a claim names one item of an order that can hold several). */
+  itemFallback?: { sku: string | null; product: string | null; qty: number | null };
   /** A return type used only when the order has none yet. */
   returnTypeFallback?: string | null;
   /** Payment entries also cover orders from before the sync began: never add an order for one. */
@@ -68,6 +70,9 @@ export interface ClaimInfo {
   reopenTill: string | null;
   canReopen: boolean;
   updated: string;
+  /** What an approved claim pays, and the day the site decided the claim, where the site gives them as figures. */
+  amount?: number | null;
+  decided?: string | null;
 }
 
 export interface PricePatch {

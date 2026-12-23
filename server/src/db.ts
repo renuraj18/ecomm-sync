@@ -257,24 +257,25 @@ async function saveReturnDates(db: D1Database, firm: string, patches: OrderPatch
   }
 }
 
-/** Merges patches into stored orders. Returns how many orders changed. */
 /** An older response read again never replaces a newer one. */
 async function saveClaims(db: D1Database, firm: string, patches: OrderPatch[]): Promise<void> {
   const stmts = patches.flatMap(({ subOrderId, claim: c }) =>
     c
       ? [db.prepare(
-          `INSERT INTO order_claims (firm, sub_order_id, ticket, status, issue, reply, reopen_till, can_reopen, updated)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO order_claims (firm, sub_order_id, ticket, status, issue, reply, reopen_till, can_reopen, updated, amount, decided)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (firm, sub_order_id) DO UPDATE SET ticket = excluded.ticket, status = excluded.status,
              issue = excluded.issue, reply = excluded.reply, reopen_till = excluded.reopen_till,
-             can_reopen = excluded.can_reopen, updated = excluded.updated
+             can_reopen = excluded.can_reopen, updated = excluded.updated,
+             amount = excluded.amount, decided = excluded.decided
            WHERE excluded.updated >= order_claims.updated`,
-        ).bind(firm, subOrderId, c.ticket, c.status, c.issue, c.reply, c.reopenTill, c.canReopen ? 1 : 0, c.updated)]
+        ).bind(firm, subOrderId, c.ticket, c.status, c.issue, c.reply, c.reopenTill, c.canReopen ? 1 : 0, c.updated, c.amount ?? null, c.decided ?? null)]
       : [],
   );
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
 }
 
+/** Merges patches into stored orders. Returns how many orders changed. */
 export async function applyPatches(db: D1Database, firm: string, all: OrderPatch[]): Promise<number> {
   if (all.length === 0) return 0;
   const existing = await loadOrders(db, firm, [...new Set(all.map((p) => p.subOrderId))]);

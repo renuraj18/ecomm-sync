@@ -3900,15 +3900,15 @@
       add("part", s + " courier returns (RTO)", on(s, function (x) { return -x.rto; }));
     });
     if (unsaved && pl.detail) money.append(line("part", "No charge read, " + unsaved + (unsaved === 1 ? " return" : " returns"), columns.map(function () { return "\u2013"; }), "Not saved"));
-    var claims = t.claimsApproved + t.claimsRejected;
-    if (claims || t.claimsOpen) {
-      add("main", "Claims", function (x) { return x.claimPaid - x.claimLost; });
-      if (claims) {
-        add("part", "Paid by Meesho, " + t.claimsApproved + " approved", function (x) { return x.claimPaid; });
-        add("part", "Products lost, " + t.claimsApproved + " approved and " + t.claimsRejected + " rejected", function (x) { return -x.claimLost; });
-      }
-      if (t.claimsOpen && pl.detail) money.append(line("part", t.claimsOpen + (t.claimsOpen === 1 ? " open claim" : " open claims") + ", products worth " + plRs(t.claimOpenCost), columns.map(function () { return "\u2013"; }), "Not counted yet"));
-    }
+    add("main", "Claims", function (x) { return x.claimPaid - x.claimLost; });
+    sites.forEach(function (s) {
+      var of = function (pick) { return sum(r.cells, on(s, pick)); };
+      var yes = of(function (x) { return x.claimsApproved; }), no = of(function (x) { return x.claimsRejected; }), open = of(function (x) { return x.claimsOpen; });
+      if (yes) add("part", s + ", money for " + yes + " approved", on(s, function (x) { return x.claimPaid; }));
+      if (yes || no) add("part", s + ", products lost, " + yes + " approved and " + no + " rejected", on(s, function (x) { return -x.claimLost; }));
+      if (open && pl.detail) money.append(line("part", s + ", " + open + " open, products worth " + plRs(of(function (x) { return x.claimOpenCost; })), columns.map(function () { return "\u2013"; }), "Not counted yet"));
+      if (!yes && !no && !open) add("part", s + ", no claims in these dates", function () { return 0; });
+    });
     var adsLate = sites.indexOf("Meesho") >= 0 && (!r.meeshoAdsTo || r.meeshoAdsTo < r.to);
     add("main", "Ads", function (x) { return -x.ads; }, others.length || adsLate ? weak("Part estimate") : null);
     sites.forEach(function (s) {
@@ -3931,7 +3931,7 @@
       el("div", { class: "pl-head" }, [el("h2", { text: "Where the money went" }),
         el("button", { class: "btn secondary", id: "pl-detail", type: "button", "aria-expanded": String(pl.detail), text: pl.detail ? "Hide details" : "Show details", onclick: function () { pl.detail = !pl.detail; renderProfit(); $("#pl-detail").focus(); } })]),
       el("table", null, [firmHead(), money]),
-      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again, except those in a claim that was approved or rejected. Claims count on the day they were paid, or raised if not paid. GST on sales is not included."])
+      el("p", { class: "note" }, [el("strong", { text: "How product cost is worked out: " }), "the cost saved for the master SKU \u00d7 quantity, for orders that shipped and did not come back. Returned goods are counted as fit to sell again, except those in a claim that was approved or rejected. Claims count on the day they were paid or decided, or raised if neither is known. GST on sales is not included."])
     ]);
 
     /* Side column */

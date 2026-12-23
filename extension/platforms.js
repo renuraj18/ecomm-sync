@@ -80,7 +80,7 @@ export const PLATFORMS = [
         list: { orderStatus: status },
       })),
       { label: "Returns", path: "/manage/returns/mfn" },
-      { label: "Claims", path: "/gp/chargebacks/home.html" },
+      { label: "Claims", path: "/safet-claims/ref=xx_safet_dnav_xx", also: [{ label: "Claims (last 90 days)", path: "/safet-claims/list/claim-list" }] },
       // Stock and payment figures. Each listing filter's page gives that filter's count.
       ...["Active", "Inactive", "SearchSuppressed", "OutOfStock"].map((filter) => ({
         label: `Listings: ${filter}`,

@@ -23,7 +23,7 @@ import { dayNumber, VALUE } from "./today.js";
  *
  * Returned goods are taken as fit to sell again, unless a claim was raised for
  * them. Many claims carry no order date, so a claim counts on the day it was
- * paid, or raised if it wasn't. Fees are worked
+ * paid or decided, or raised if neither is known. Fees are worked
  * out per order from each site's slabs, or from what Meesho pays for the order once that is read (fees.ts). Days are day numbers (see dayNumber).
  */
 
@@ -138,7 +138,7 @@ export interface OrderRow {
   paid?: number | null;
 }
 
-/** A Meesho claim on a returned order. */
+/** A claim on a returned order. */
 export interface ClaimRow {
   firm: string;
   platform: string;
@@ -150,6 +150,9 @@ export interface ClaimRow {
   raised: string | null;
   /** Meesho's latest message; for a paid claim it gives the amount and the day. */
   reply: string | null;
+  /** The amount approved and the day it was decided, on sites that give them as figures. */
+  amount?: number | null;
+  decided?: string | null;
   qty: number | null;
   value: number | null;
 }
@@ -277,8 +280,8 @@ export function buildProfit({ from, to, today, rows, claims = [], masters, ads, 
     }
   }
   for (const c of claims) {
-    const paid = c.status === "Approved" ? claimPayment(c.reply) : null;
-    const day = paid?.day ?? dayNumber(c.raised);
+    const paid = c.status === "Approved" ? claimPayment(c.reply) ?? (c.amount ? { amount: c.amount, day: dayNumber(c.decided ?? null) } : null) : null;
+    const day = paid?.day ?? dayNumber(c.decided ?? null) ?? dayNumber(c.raised);
     if (day === null || day < from || day > to) continue;
     const code = c.master?.toUpperCase() ?? "";
     const cost = masters.get(code)?.cost ?? null;
@@ -448,7 +451,7 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
        GROUP BY order_date, firm, platform, TRIM(sku), status, qty, price, p.amount`,
     ).bind(dates, firm, platform).all<OrderRow>(),
     db.prepare(
-      `SELECT firm, platform, ${MASTER_OF_ORDER} AS master, orders.status AS "order", c.status AS status, claim_date AS raised, c.reply AS reply, qty, ${VALUE} AS value
+      `SELECT firm, platform, ${MASTER_OF_ORDER} AS master, orders.status AS "order", c.status AS status, claim_date AS raised, c.reply AS reply, c.amount AS amount, c.decided AS decided, qty, ${VALUE} AS value
        FROM orders JOIN order_claims c USING (firm, sub_order_id)
        WHERE (?1 IS NULL OR firm = ?1) AND (?2 IS NULL OR platform = ?2)`,
     ).bind(firm, platform).all<ClaimRow>(),

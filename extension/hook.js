@@ -116,13 +116,15 @@
   const FK_SCREEN_QUERIES = { returns: "returns_getReturnsV2", settlements: "TransactionPage_getTransactionsTableData" };
   // What Amazon charged and refunded on each order.
   const AMAZON_EVENTS = "/payments/api/events-view";
+  // The list on Amazon's SAFE-T claims page. It answers with a piece of the page, not with data.
+  const AMAZON_CLAIMS = "/safet-claims/list/claim-list";
   // Meesho's list of orders in one payout, or not in a payout yet, with the amount paid for each.
   const PAYMENTS = "/api/payouts/payments/all-ui-data";
   const FK_LISTS = ["pendingToAccept", "pendingToPack", "pendingToDispatch", "inTransit", "pendingService", "completed"];
   // The only calls ever repeated on each site, and the only values that may be changed.
   const REPEATABLE = {
     meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"], [PAYMENTS]: ["day", "status"] },
-    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [], [AMAZON_PAYOUTS]: [], [AMAZON_EVENTS]: [] },
+    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [], [AMAZON_PAYOUTS]: [], [AMAZON_EVENTS]: [], [AMAZON_CLAIMS]: [] },
     flipkart: { [FK_API]: ["status"], [FK_SCREENS]: ["list"] },
   }[site];
   const MAX_PAGES = 100;
@@ -339,6 +341,37 @@
     return { ok: false, error: "the list did not end" };
   }
 
+  /** Amazon's SAFE-T claims of the last 90 days: the page opens on the last 30. Messages and photos are left out. */
+  async function repeatAmazonClaims() {
+    const url = new URL(AMAZON_CLAIMS, location.origin).href;
+    const body = new URLSearchParams({
+      dateFilterType: "CLAIM_DATE", dateFilterValue: "90", startDate: "", endDate: "", currentView: "all", fulfillmentChannelFilter: "ALL",
+      claimTypeFilter: "ALL", fbaTypeFilter: "removals", sortBy: "CLAIM_DATE", sortOrder: "DESCENDING", pageSize: "100",
+    }).toString();
+    const headers = { "content-type": "application/x-www-form-urlencoded; charset=UTF-8", "x-requested-with": "XMLHttpRequest" };
+    const res = await origFetch.call(window, url, { method: "POST", headers, body, credentials: "include", signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return { ok: false, refused: true, error: `the site answered ${res.status}` };
+    // Parsed apart from the page: nothing in it is loaded, run or shown.
+    const found = new DOMParser().parseFromString(await res.text(), "text/html");
+    const tidy = (node) => (node ? node.textContent.replace(/\s+/g, " ").trim() : "");
+    const claims = [...found.querySelectorAll('[id^="claim-content-wrapper-"]')].map((box) => {
+      const row = {};
+      for (const tr of box.querySelectorAll("table.a-lineitem tr")) {
+        const [name, value] = tr.children;
+        if (name && value) row[tidy(name).replace(/:$/, "").toLowerCase()] = tidy(value);
+      }
+      const text = tidy(box);
+      return {
+        orderId: (text.match(/\d{3}-\d{7}-\d{7}/) || [""])[0], claimId: row["safe-t claim id"], status: tidy(box.querySelector(".a-row .a-span3 .a-text-bold")),
+        raised: tidy(box.querySelector(".a-row .a-span2")), decided: (text.match(/Date (?:granted|denied|closed) (\w{3}, \w{3} \d{1,2}, \d{4})/i) || [])[1] || null,
+        product: row.product, qty: row.quantity, reason: row.reason, asked: row["claim amount"], paid: row["reimbursement amount"],
+      };
+    });
+    if (!claims.length && !/did not find any results/i.test(tidy(found.body))) return { ok: false, error: "the claims list looks different" };
+    if (claims.some((c) => !c.orderId || !c.status)) return { ok: false, error: "a claim looks different" };
+    return { ok: true, texts: [JSON.stringify({ safetClaims: claims })], urls: [url] };
+  }
+
   /**
    * What Meesho pays for each order of one payout day, or of those with no day yet ("unscheduled").
    * All or nothing: a day read in part would never be read again.
@@ -375,6 +408,7 @@
     if (site === "amazon" && path === AMAZON_DETAIL) return repeatAmazonDetail(patch && patch.id, waitMs);
     if (site === "amazon" && path === AMAZON_PAYOUTS) return repeatAmazonPayouts();
     if (site === "amazon" && path === AMAZON_EVENTS) return repeatAmazonEvents();
+    if (site === "amazon" && path === AMAZON_CLAIMS) return repeatAmazonClaims();
     if (site === "meesho" && path === PAYMENTS) return repeatMeeshoPayments(patch, waitMs);
     if (site === "flipkart" && path === FK_SCREENS) return repeatFlipkartScreen(patch && patch.list, waitMs);
     // The page may still be making its first request.

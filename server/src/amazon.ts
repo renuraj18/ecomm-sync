@@ -3,8 +3,8 @@ import { imageUrl } from "./images.js";
 import type { OrderPatch } from "./types.js";
 
 /**
- * Reads Amazon Seller Central responses (Easy Ship order search and the
- * seller-fulfilled returns list). One patch per Amazon order id; an order
+ * Reads Amazon Seller Central responses (Easy Ship order search, the
+ * seller-fulfilled returns list and SAFE-T claims). One patch per Amazon order id; an order
  * with several items lists their SKUs and adds up quantity and price.
  */
 
@@ -135,8 +135,42 @@ function chargePatches(rows: Obj[], from: number): OrderPatch[] {
   });
 }
 
+/** "Sat, Oct 24, 2026, 04:25 pm" (India time) -> 24-Oct-2026 */
+function claimDay(value: unknown): string | null {
+  const m = str(value)?.match(/([A-Za-z]{3}) (\d{1,2}), (\d{4})/);
+  return m ? normalizeDate(`${m[2]} ${m[1]} ${m[3]}`) : null;
+}
+
+/** A SAFE-T claim, from the list on Amazon's claims page. The money given is only on granted ones. */
+function claimPatch(c: Obj): OrderPatch | null {
+  const id = str(c.orderId);
+  const word = str(c.status);
+  if (!id || !ORDER_ID.test(id) || !word) return null;
+  const status = /grant/i.test(word) ? "Approved" : /den|reject|clos/i.test(word) ? "Rejected" : "Open";
+  const paid = num(String(c.paid ?? "").replace(/[^\d.]/g, ""));
+  const amount = status === "Approved" && paid > 0 ? paid : null;
+  const ticket = str(c.claimId);
+  const raised = claimDay(c.raised);
+  const decided = status === "Open" ? null : claimDay(c.decided);
+  return {
+    platform: "Amazon",
+    subOrderId: id,
+    itemFallback: { sku: null, product: str(c.product), qty: num(c.qty) || null },
+    status: `Claim ${status.toLowerCase()}`,
+    claimRaised: "Yes",
+    claimDate: raised,
+    claimStatus: `${status}${ticket ? ` (claim ${ticket})` : ""}${amount ? `; Rs ${amount} approved` : ""}`,
+    claim: {
+      ticket, status, issue: str(c.reason), reply: null, reopenTill: null, canReopen: false,
+      updated: "", // Amazon shows no change time: the latest read stands
+      amount, decided,
+    },
+  };
+}
+
 export function extractAmazon(body: unknown): OrderPatch[] {
   const root = obj(body);
+  if (root.safetClaims) return list(root.safetClaims).map(claimPatch).filter((p): p is OrderPatch => p !== null);
   if (root.orderCharges) return chargePatches(list(root.orderCharges), num(root.from));
   const detail = root.order ? [detailPatch(obj(root.order))] : [];
   return [...list(root.orders).map(orderPatch), ...list(root.returnRequests).map(returnPatch), ...detail].filter(

@@ -72,6 +72,12 @@ export function mergeOrder(current: OrderRow, patch: OrderPatch): { row: OrderRo
     row.price = patch.priceFallback;
     changed = true;
   }
+  for (const key of ["sku", "product", "qty"] as const) {
+    const v = patch.itemFallback?.[key];
+    if (!v || row[key]) continue;
+    (row as unknown as Record<string, unknown>)[key] = v;
+    changed = true;
+  }
   if (patch.returnTypeFallback && !row.returnType) {
     row.returnType = patch.returnTypeFallback;
     changed = true;
