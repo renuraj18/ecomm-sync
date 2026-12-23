@@ -18,6 +18,13 @@ const ORDER_TABS = {
 const FILTERED_TABS = ["To Accept", "To Pack", "To Dispatch"];
 const CLAIM_TABS = ["Awaiting your Response", "Processing", "Approved", "Closed for No Response", "Not Approved"];
 
+/** Flipkart's list of past payouts, with what reached the bank, for the last 90 days. */
+function previousPayments() {
+  const day = (back) => new Date(Date.now() + 19_800_000 - back * 86_400_000).toISOString().slice(0, 10); // in India
+  const query = { start_date: day(90), end_date: day(0), token: "0", page_size: "8" };
+  return `/index.html#dashboard/payments/previous-payments?query=${encodeURIComponent(JSON.stringify(query))}`;
+}
+
 export const PLATFORMS = [
   {
     id: "flipkart",
@@ -39,6 +46,7 @@ export const PLATFORMS = [
       { label: "Listings", path: "/index.html#dashboard/listings-management" },
       { label: "Inventory", path: "/index.html#dashboard/unifiedInventoryNew" },
       { label: "Payments", path: "/index.html#dashboard/payments/account-summary" },
+      { label: "Previous payments", get path() { return previousPayments(); } },
       // The ads screen is slow to load, and is the last page read.
       { label: "Ads", path: "/index.html#dashboard/ads/campaigns", seconds: 18 },
     ],
@@ -69,7 +77,7 @@ export const PLATFORMS = [
         label: `Listings: ${filter}`,
         path: `/myinventory/inventory?listingStatus=${filter}&pageSize=${filter === "OutOfStock" ? 50 : 20}`,
       })),
-      { label: "Payments", path: "/payments/dashboard/index.html" },
+      { label: "Payments", path: "/payments/dashboard/index.html", payouts: true },
       // Amazon's ads site, signed in separately, so its account name is checked again. Its
       // table loads as it is scrolled to, with whatever filters and dates are saved there.
       { label: "Ads", origin: "https://advertising.amazon.in", path: "/campaign-manager/all-campaigns", seconds: 12 },

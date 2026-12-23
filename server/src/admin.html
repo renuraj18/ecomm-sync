@@ -3709,7 +3709,7 @@
     var bank = el("tbody"), bankRow = function (kind, label, list, tag) {
       bank.append(line(kind, label, columns.map(function (c) { return sum(list.filter(c.has), function (x) { return x.amount; }); }), tag));
     };
-    sites.forEach(function (s) { bankRow("", s, r.settled.filter(function (x) { return x.platform === s; }), s === "Meesho" ? null : "Check in bank"); });
+    sites.forEach(function (s) { bankRow("", s, r.settled.filter(function (x) { return x.platform === s; }), r.settled.some(function (x) { return x.platform === s && !x.complete; }) ? "Check in bank" : null); });
     bankRow("main", "Settled", r.settled);
     bankRow("", "Still to come, as last read", r.coming);
 

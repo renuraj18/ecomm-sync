@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupFacts, readFacts, type FactRow } from "../src/market-facts.js";
+import { groupFacts, paymentDays, readFacts, type FactRow } from "../src/market-facts.js";
 
 const PANEL = "https://supplier.meesho.com/panel/v3/new";
 const api = (call: string) => `https://supplier.meesho.com/api/x/${call}`;
@@ -89,5 +89,45 @@ describe("Marketplace facts", () => {
     });
     expect(facts).toHaveLength(1);
     expect(facts[0]).toMatchObject({ platform: "amazon", data: { status: "OUT_OF_BUDGET", start: "2026-12-04", spend: 605.68, roi: 1.34, daily: true } });
+  });
+
+  it("reads Flipkart's bank payouts: prepaid and postpaid together, zero when nothing was sent", () => {
+    const row = (payment_date: string, settlement_type: string, rest: object) => ({ payment_date, settlement_type, transfer_amount: null, ...rest });
+    const facts = readFacts("https://seller.flipkart.com/napi/graphql", FK, {
+      data: { payments_fetchPreviousPaymentTableData: { data: [
+        row("Nov 27,2026", "Prepaid", { event: "HOLIDAY" }),
+        row("Nov 25,2026", "Postpaid", { event: "POSTPAID_PAYOUT_UNTRIGGER", total_amount: "-195.6" }),
+        row("Nov 25,2026", "Prepaid", { event: "PAYOUT_TRIGGERED", settlement_status: "completed", transfer_amount: 300 }),
+        row("Oct 6,2026", "Postpaid", { event: "PAYOUT_TRIGGERED", settlement_status: "completed", transfer_amount: 40 }),
+        row("Oct 6,2026", "Prepaid", { event: "PAYOUT_TRIGGERED", settlement_status: "completed", transfer_amount: 50 }),
+      ] } },
+    });
+    expect(facts.map((f) => [f.kind, f.key, f.data.net ?? f.data.from])).toEqual([
+      ["pay-day", "2026-11-27", 0], ["pay-day", "2026-11-25", 300], ["pay-day", "2026-10-06", 90], ["pay-read", "", "2026-10-06"],
+    ]);
+    expect(readFacts("https://seller.flipkart.com/napi/graphql", FK, { data: { other: 1 } })).toEqual([]);
+  });
+
+  it("reads Amazon's payout periods and from when the list goes back", () => {
+    const ms = (d: string) => Date.parse(`${d}T10:00:00Z`);
+    const group = (status: string, start: string, end: string | null, amount: number) => ({
+      accountGroup: { accountType: "PAYABLE" }, totalAmount: { amount },
+      financialEventGroupMetadata: { status, groupStartTime: ms(start), groupEndTime: end && ms(end) },
+      fundTransferInformations: end ? [] : [{ fundTransferInitiatedTime: ms("2026-12-25") }],
+    });
+    const open = group("Open", "2026-12-18", null, 11);
+    const url = `${AZ}/payments/api/groups/?accountType=PAYABLE&includeSummary=true`;
+    const facts = readFacts(url, `${AZ}/payments/dashboard/index.html`, { financialEventGroups: [open, group("Closed", "2026-12-11", "2026-12-18", 14), group("Closed", "2026-12-04", "2026-12-11", -5)] });
+    expect(facts.map((f) => [f.kind, f.key])).toEqual([
+      ["pay-day", "2026-12-25#PAYABLE"], ["pay-day", "2026-12-18#PAYABLE"], ["pay-day", "2026-12-11#PAYABLE"], ["pay-read", "PAYABLE"],
+    ]);
+    expect(facts[3]!.data).toEqual({ from: "2026-12-04" });
+    expect(readFacts(url, `${AZ}/payments`, { financialEventGroups: [open] }).map((f) => f.kind)).toEqual(["pay-day"]);
+    // A payout below zero is taken from the next one, so it is not taken off what was received.
+    const rows = facts.map((f): FactRow => ({ firm: "One", platform: f.platform, kind: f.kind, key: f.key, data: JSON.stringify(f.data), at: "2026-12-20T00:00:00Z" }));
+    expect(paymentDays(groupFacts(rows)[0]!, "2026-12-22").map((d) => d.net)).toEqual([0, 14, 11]);
+    // The other payout type of the same day is added to it.
+    const other = { ...rows[1]!, key: "2026-12-18#NODAL", data: JSON.stringify({ state: "paid", net: 6 }) };
+    expect(paymentDays(groupFacts([...rows, other])[0]!, "2026-12-22").map((d) => d.net)).toEqual([0, 20, 11]);
   });
 });

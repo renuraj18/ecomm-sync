@@ -126,7 +126,7 @@ describe("ads by day", () => {
 });
 
 describe("money settled", () => {
-  const row = (platform: "meesho" | "amazon", kind: "pay-day" | "pay-transfer", key: string, data: object) =>
+  const row = (platform: "meesho" | "amazon", kind: "pay-day" | "pay-transfer" | "pay-read", key: string, data: object) =>
     ({ firm: "One", platform, kind, key, data: JSON.stringify(data), at: "2026-12-20T00:00:00Z" });
 
   it("adds paid amounts in the dates, once per payout type, without negative ones", () => {
@@ -137,8 +137,11 @@ describe("money settled", () => {
       row("meesho", "pay-day", "2026-12-15", { state: "paid", net: 40 }), row("meesho", "pay-day", "2026-12-28", { state: "upcoming", net: 80 }),
     ];
     expect(settledFrom(facts, "2026-12-01", "2026-12-31", "2026-12-22")).toEqual([
-      { firm: "One", platform: "Meesho", amount: 40 }, { firm: "One", platform: "Amazon", amount: 400 },
+      { firm: "One", platform: "Meesho", amount: 40, complete: true }, { firm: "One", platform: "Amazon", amount: 400, complete: false },
     ]);
+    const complete = (...types: string[]) => settledFrom([...facts, ...types.map((t) => row("amazon", "pay-read", t, { from: "2026-10-16" }))], "2026-12-01", "2026-12-31", "2026-12-22")[1]!.complete;
+    expect(complete("NODAL")).toBe(false);
+    expect(complete("NODAL", "PAYABLE")).toBe(true);
   });
 });
 

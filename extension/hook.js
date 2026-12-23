@@ -16,7 +16,7 @@
   const site = location.hostname === "seller.flipkart.com" ? "flipkart" : /^(sellercentral|advertising)\.amazon\.in$/.test(location.hostname) ? "amazon" : "meesho";
   // Flipkart and Amazon name buyers in more ways: drop these too, on those sites only.
   const NAME_PII = /first_?name|last_?name|full_?name|user_?name|^name_?on|^city$|consumer|shipping_?to|ship_?to/i;
-  const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return|listings_count|all_inventory|bifurcation_summary_list|campaignList|listingsV2|financialEventGroups|accountGroup|campaignName/i;
+  const OTHER_RELEVANT = /order_?id|order_?item|shipment|asin|claim|return|listings_count|all_inventory|bifurcation_summary_list|campaignList|listingsV2|financialEventGroups|accountGroup|campaignName|fetchPreviousPaymentTableData/i;
   // Calls on those sites that never hold orders.
   const NOISE = /\/trim\/|\/mons\/|weblab|\/homepage\/|account-switcher|\/i18n\/|\/prefs\/|manifest-v3|batch-events|getQuestionnaire|riddler|get-locations|snoopy|metrics|telemetry|\/events?\b|\/track\b|\/log(ging)?\b/i;
 
@@ -105,6 +105,9 @@
   const AMAZON_LISTS = ["unshipped", "shipped", "canceled"];
   // One order's page data: the tracking number a label carries. Asked for by id, never learned from a page.
   const AMAZON_DETAIL = "/orders-api/order";
+  // Amazon pays online and cash on delivery orders apart, and its page lists only one of the two.
+  const AMAZON_PAYOUTS = "/payments/api/groups/";
+  const AMAZON_ACCOUNTS = "/payments/api/account-types";
   // Flipkart serves everything from one address: only this query on it is ever repeated.
   const FK_API = "/orchestrator/graphql";
   const FK_QUERY = "GetShipmentListByOrderId";
@@ -112,7 +115,7 @@
   // The only calls ever repeated on each site, and the only values that may be changed.
   const REPEATABLE = {
     meesho: { [ORDERS]: ["type", "status"], [SEARCH]: ["query"] },
-    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [] },
+    amazon: { [AMAZON_ORDERS]: ["orderStatus"], [AMAZON_DETAIL]: [], [AMAZON_PAYOUTS]: [] },
     flipkart: { [FK_API]: ["status"] },
   }[site];
   const MAX_PAGES = 100;
@@ -222,10 +225,39 @@
     return { ok: true, texts: [JSON.stringify(redact(parsed, 0))], urls: [url] };
   }
 
+  /**
+   * The payouts of every payout type (about three months). Amazon goes on showing the type last
+   * asked for, so the seller's own one is asked for last.
+   */
+  async function repeatAmazonPayouts() {
+    const accounts = await send(AMAZON_ACCOUNTS, "GET", {}, undefined);
+    if (accounts.error) return { ok: false, refused: true, error: accounts.error };
+    const own = accounts.parsed.preferredAccountType;
+    const types = (accounts.parsed.displayableAccountTypes || []).map((t) => t.accountType).filter((t) => /^[A-Z_]{2,40}$/.test(t));
+    if (!types.length) return { ok: false, error: "the payout types look different" };
+    const texts = [];
+    const urls = [];
+    let failed = null;
+    for (const type of types.sort((a, b) => (a === own) - (b === own))) {
+      await sleep(PAUSE_MS);
+      const url = new URL(`${AMAZON_PAYOUTS}?accountType=${type}&includeSummary=true&limit=15`, location.origin).href;
+      const { parsed, error } = await send(url, "GET", {}, undefined);
+      const groups = parsed && parsed.financialEventGroups;
+      if (error || !Array.isArray(groups) || groups.some((g) => !g.accountGroup || g.accountGroup.accountType !== type)) {
+        failed = error || "the payout list looks different";
+        continue; // still ask for the seller's own type last
+      }
+      texts.push(JSON.stringify(redact(parsed, 0)));
+      urls.push(url);
+    }
+    return { ok: !failed, error: failed, texts, urls };
+  }
+
   /** Sends the remembered request with the changes asked for, following the order list's cursor when all of it is wanted. */
   async function repeat({ path, patch, all, waitMs }) {
     if (!Object.hasOwn(REPEATABLE, path)) return { ok: false, error: "not allowed" };
     if (site === "amazon" && path === AMAZON_DETAIL) return repeatAmazonDetail(patch && patch.id, waitMs);
+    if (site === "amazon" && path === AMAZON_PAYOUTS) return repeatAmazonPayouts();
     // The page may still be making its first request.
     for (const end = Date.now() + (Number(waitMs) || 0); !templates[path] && Date.now() < end; ) await sleep(250);
     const own = templates[path];
@@ -268,10 +300,10 @@
       .then((r) => window.postMessage({ ...r, __sellerDesk: "repeated", id: d.id }, location.origin));
   });
 
-  // Flipkart's ads screen asks through a fetch that never passes the one wrapped below,
-  // so its answers are picked up where the page reads them.
+  // Flipkart's ads and previous payments screens ask through a fetch that never passes the one
+  // wrapped below, so their answers are picked up where the page reads them.
   // The same is done for the campaign report on Amazon's ads site.
-  const readAt = site === "flipkart" ? /^\/fed-ads\// : location.hostname === "advertising.amazon.in" ? /\/retrieveReport$/ : null;
+  const readAt = site === "flipkart" ? /^\/(fed-ads\/|napi\/graphql$)/ : location.hostname === "advertising.amazon.in" ? /\/retrieveReport$/ : null;
   if (readAt && typeof Response === "function") {
     for (const method of ["json", "text"]) {
       const read = Response.prototype[method];

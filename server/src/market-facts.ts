@@ -11,7 +11,9 @@ export interface Fact {
   platform: Platform;
   kind: "stock-count" | "stock-out" | "pay-day" | "pay-total" | "pay-cards" | "ads-summary" | "ads-campaign"
     // For the profit page, kept per day they were read (see `dated`), and Amazon's bank transfers.
-    | "service-charges" | "ad-spend" | "pay-transfer";
+    | "service-charges" | "ad-spend" | "pay-transfer"
+    // From which date a site's own list of past payouts has been read (Amazon: per payout type).
+    | "pay-read";
   key: string;
   data: Record<string, unknown>;
 }
@@ -25,6 +27,12 @@ const money = (v: number) => Math.round(v * 100) / 100 || 0;
 /** An epoch time in milliseconds as the date in India. */
 const indiaDate = (ms: unknown): string => (typeof ms === "number" && ms > 0 ? new Date(ms + 19_800_000).toISOString().slice(0, 10) : "");
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** "Nov 25,2026" as 2026-11-25. */
+const monthDate = (v: string): string => {
+  const m = v.match(/^([A-Z][a-z]{2}) (\d{1,2}), ?(\d{4})$/);
+  const month = m ? "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m[1]!) / 3 : -1;
+  return m && Number.isInteger(month) && month >= 0 ? `${m[3]}-${String(month + 1).padStart(2, "0")}-${m[2]!.padStart(2, "0")}` : "";
+};
 type Reading = Omit<Fact, "platform">;
 const count = (key: string, value: unknown): Reading[] => (typeof value === "number" ? [{ kind: "stock-count", key, data: { value } }] : []);
 
@@ -186,6 +194,21 @@ function flipkart(apiUrl: string, body: unknown): Reading[] {
       return days;
     }
 
+    case "graphql": {
+      // The bank payouts themselves. Prepaid and postpaid orders are paid apart on the same day; a day
+      // whose balance was below zero, or a holiday, is listed without an amount.
+      const byDate = new Map<string, number>();
+      for (const row of list(obj(obj(root.data).payments_fetchPreviousPaymentTableData).data)) {
+        const date = monthDate(str(row.payment_date));
+        if (!date) continue;
+        const sent = row.event === "PAYOUT_TRIGGERED" && !/fail|reject|return|cancel/i.test(str(row.settlement_status));
+        byDate.set(date, (byDate.get(date) ?? 0) + (sent ? num(row.transfer_amount) : 0));
+      }
+      const days = [...byDate].map(([key, net]): Reading => ({ kind: "pay-day", key, data: { state: "paid", net: money(net) } }));
+      if (days.length) days.push({ kind: "pay-read", key: "", data: { from: [...byDate.keys()].sort()[0] } });
+      return days;
+    }
+
     case "api": {
       if (!apiUrl.includes("/fed-ads/")) return [];
       const account = obj(obj(obj(obj(root.data).getData).businessAccount).adAccount);
@@ -302,7 +325,18 @@ function amazon(apiUrl: string, pageUrl: string, body: unknown): Reading[] {
   }
 
   if (/\/payments\/api\/groups\/?$/.test(path)) {
-    return list(obj(body).financialEventGroups).flatMap((g): Reading[] => {
+    const groups = list(obj(body).financialEventGroups);
+    const starts = new Map<string, string>();
+    // The page also asks for the open period alone: that is not a list of past payouts.
+    if (groups.length > 1) {
+      for (const g of groups) {
+        const type = str(obj(g.accountGroup).accountType);
+        const start = indiaDate(obj(g.financialEventGroupMetadata).groupStartTime);
+        if (start && !(starts.get(type)! <= start)) starts.set(type, start);
+      }
+    }
+    const reads = [...starts].map(([key, from]): Reading => ({ kind: "pay-read", key, data: { from } }));
+    return groups.flatMap((g): Reading[] => {
       const meta = obj(g.financialEventGroupMetadata);
       const paid = meta.status === "Closed";
       // A closed period is paid when it closes; an open one only once a transfer date is set.
@@ -310,7 +344,7 @@ function amazon(apiUrl: string, pageUrl: string, body: unknown): Reading[] {
       if (!date) return [];
       const type = str(obj(g.accountGroup).accountType);
       return [{ kind: "pay-day", key: `${date}#${type}`, data: { state: paid ? "paid" : "upcoming", net: money(num(obj(g.totalAmount).amount)) } }];
-    });
+    }).concat(reads);
   }
   return [];
 }
@@ -390,6 +424,26 @@ function addUp(campaigns: Obj[]) {
   return { spend, revenue, orders: sum("orders"), clicks: sum("clicks"), views: sum("views"), roi: spend ? money(revenue / spend) : 0 };
 }
 
+/**
+ * Payment days, oldest first. Amazon's payout types are added up by date. Flipkart and Amazon send
+ * nothing for a payout below zero (the next one is smaller instead), so a paid one is zero there.
+ */
+function payoutDays(platform: Platform, rows: { key: string; data: Obj; at: string }[]) {
+  const days = new Map<string, Obj & { date: string; at: string }>();
+  for (const r of rows) {
+    const date = r.key.slice(0, 10);
+    if (platform === "meesho") {
+      days.set(r.key, { date, ...r.data, at: r.at });
+      continue;
+    }
+    const net = r.data.state === "paid" ? Math.max(0, num(r.data.net)) : num(r.data.net);
+    const key = `${date}|${str(r.data.state)}`;
+    const same = days.get(key);
+    days.set(key, { date, ...r.data, net: money(num(same?.net) + net), at: same && same.at > r.at ? same.at : r.at });
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** One card for each firm on each marketplace, with its figures and when they were last read. */
 export function groupFacts(rows: FactRow[]) {
   const cards = [...new Map(rows.map((r) => [`${r.firm}\n${r.platform}`, r])).values()].sort(
@@ -407,7 +461,7 @@ export function groupFacts(rows: FactRow[]) {
       at: mine.reduce((a, r) => (r.at > a ? r.at : a), ""),
       counts,
       outOfStock: counts.out_of_stock === 0 ? [] : latest(of("stock-out")).map((r) => r.data),
-      days: of("pay-day").map((r) => ({ date: r.key.slice(0, 10), ...r.data, at: r.at })).sort((a, b) => a.date.localeCompare(b.date)),
+      days: payoutDays(platform, of("pay-day")),
       totals: Object.fromEntries(of("pay-total").map((r) => [r.key, num(r.data.net)])),
       cards: one("pay-cards"),
       summary: one("ads-summary") ?? (platform === "meesho" ? null : addUp(campaigns)),
@@ -455,12 +509,15 @@ export const indiaToday = (now = Date.now()) => new Date(now + 19_800_000).toISO
 /**
  * A card's payment days as paid or coming. A coming day whose date has passed, still on the newest
  * coming list read, has been paid but not read as paid yet: it counts as paid. One left off a newer
- * list (Meesho folds a negative day into a later one) counts nowhere.
+ * list (Meesho folds a negative day into a later one) counts nowhere. Flipkart and Amazon send
+ * nothing when a payout is below zero, and take it from the next one, so it counts as zero.
  */
 export function paymentDays(card: GroupedCard, today: string): { date: string; state: string; net: number; at: string }[] {
   const listed = (card.days as Obj[]).map((d) => ({ date: str(d.date), state: str(d.state), net: num(d.net), at: str(d.at) }));
   const newestComing = listed.filter((d) => d.state === "upcoming").reduce((a, d) => Math.max(a, Date.parse(d.at) || 0), 0);
+  const carried = card.platform !== "meesho";
   return listed.flatMap((d) => {
+    if (carried && d.net < 0 && d.date < today) return [{ ...d, state: "paid", net: 0 }];
     if (d.state !== "upcoming" || d.date >= today) return [d];
     return newestComing - (Date.parse(d.at) || 0) <= SAME_READ_MS ? [{ ...d, state: "paid" }] : [];
   });

@@ -379,7 +379,10 @@ export function settledFrom(facts: FactRow[], from: string, to: string, today: s
       const date = key.slice(0, 10);
       if (net > 0 && date >= from && date <= to && date <= today) amount += net;
     }
-    return { firm: card.firm, platform: NAMES[card.platform], amount: round(amount) };
+    // Whether the site's own payout lists cover the dates: Amazon has one for each of its two payout types.
+    const reads = rows.filter((f) => f.kind === "pay-read" && (JSON.parse(f.data) as { from: string }).from <= from).length;
+    const complete = card.platform === "meesho" || reads >= (card.platform === "amazon" ? 2 : 1);
+    return { firm: card.firm, platform: NAMES[card.platform], amount: round(amount), complete };
   });
 }
 
@@ -421,7 +424,7 @@ export async function profitReport(db: D1Database, query: URLSearchParams, now =
     db.prepare(
       `SELECT COUNT(*) AS n FROM orders WHERE order_date IS NULL AND (?1 IS NULL OR firm = ?1) AND (?2 IS NULL OR platform = ?2)`,
     ).bind(firm, platform).first<{ n: number }>(),
-    db.prepare("SELECT * FROM market_facts WHERE kind IN ('pay-day', 'pay-total', 'pay-transfer', 'service-charges', 'ad-spend')").all<FactRow>(),
+    db.prepare("SELECT * FROM market_facts WHERE kind IN ('pay-day', 'pay-total', 'pay-transfer', 'pay-read', 'service-charges', 'ad-spend')").all<FactRow>(),
     readMaster(db),
     listFirms(db),
     getProfitRates(db),

@@ -124,7 +124,7 @@ The **Profit and loss** tab works out profit for any dates up to a year, by orde
 - **Claims** (Meesho only) add what was paid for approved ones and take off the cost of the goods, approved or rejected; open ones are only shown. The amount and day come from Meesho's reply (`order_claims.reply`). Many claims carry no order date, so a claim counts on the day it was paid, or raised if it wasn't.
 - **After later returns** takes off the returns still to come, if orders under 14 days old come back as often as those 14 to 27 days old.
 
-Money settled to the bank goes by payment date; payouts below zero are never sent, so they are not counted.
+Money settled to the bank goes by payment date; payouts below zero are never sent, so they are not counted. Flipkart or Amazon shows "Check in bank" until its own payout lists have been read for all the chosen dates (needs extension 0.8.5).
 
 ## Stock, payments and ads
 
@@ -133,7 +133,7 @@ The **Stock**, **Payments** and **Ads** tabs show each marketplace's own summary
 | | Meesho | Flipkart | Amazon |
 |---|---|---|---|
 | Stock | counts, out-of-stock products | counts | counts, first 50 out-of-stock products |
-| Payments | payout days, 30-day totals | upcoming and past payout days, outstanding | card/net-banking payout periods, balances |
+| Payments | payout days, 30-day totals | upcoming payout days, outstanding, the bank payouts of the last 90 days | online and cash on delivery payout periods of about three months, balances |
 | Ads | totals, first page of campaigns | campaigns (totals added up) | campaigns on advertising.amazon.in (totals added up), with the filters and dates saved there |
 
 ## SKU master

@@ -171,7 +171,8 @@ async function addCapture(c) {
     /\/napi\/(listing\/listingsCountForStates|sfx\/getAllStates|payments\/fetch)|\/fed-ads\/api|\/myinventory\/gql|\/payments\/api\/|\/retrieveReport/.test(c.apiUrl);
   // Flipkart's order lists too: the server tells from them which open orders it has stopped listing.
   const orderList = c.pageUrl.includes("seller.flipkart.com/index.html#dashboard/my-orders") && c.text.includes('"filteredShipmentGroups"');
-  if (seen.has(h) && !readyList && !figures && !orderList) return;
+  const payouts = c.pageUrl.startsWith("https://seller.flipkart.com/") && c.text.includes("fetchPreviousPaymentTableData");
+  if (seen.has(h) && !readyList && !figures && !orderList && !payouts) return;
   seen.add(h);
   if (seen.size > 2000) seen.clear();
   queue.push({ pageUrl: c.pageUrl, apiUrl: c.apiUrl, text: c.text });
@@ -451,6 +452,16 @@ async function readAmazonTracking(tabId, pagesDone) {
   if (ids.length) pagesDone.push(`Amazon: tracking numbers (${got} of ${ids.length})`);
 }
 
+/** Amazon's payment page lists one payout type; asks the open page for all of them. False if any is missing. */
+async function readAmazonPayouts(tabId) {
+  const r = await repeatInTab(tabId, { path: "/payments/api/groups/" });
+  for (const [i, text] of (r.texts || []).entries()) {
+    await addCapture({ pageUrl: "https://sellercentral.amazon.in/payments/dashboard/index.html", apiUrl: r.urls[i], text });
+  }
+  if (!r.ok) console.warn(`Amazon payouts: ${r.error}`);
+  return r.ok;
+}
+
 /** Reads the first screen of a platform's pages for this kind of sync, in a tab of its own that is closed afterwards. */
 async function readPlatform(platform, config, pagesDone, mode) {
   const pages = mode === "full" ? platform.pages : platform.pages.filter((p) => p.recent);
@@ -535,6 +546,7 @@ async function readPlatform(platform, config, pagesDone, mode) {
         continue;
       }
       await chrome.tabs.sendMessage(tabId, { type: "scroll", seconds: 4 }).catch(() => {});
+      if (page.payouts && !(await readAmazonPayouts(tabId))) missed.push("Payments (all payout types)");
       pagesDone.push(`${platform.name}: ${page.label}`);
       read++;
       await wait(1500); // a pause between pages keeps the computer responsive
