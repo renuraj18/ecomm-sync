@@ -13,6 +13,7 @@ import {
   saveFirm,
   saveProfitRates,
   saveSettings,
+  saveSkuAutolink,
 } from "./config.js";
 import {
   applyPatches,
@@ -55,7 +56,7 @@ import { returnsList } from "./returns-list.js";
 import { QUICK_NOTES, receiveOne, receiveTally, saveReturnNote, scanReturn, undoReceive } from "./return-checks.js";
 import { amazonNeedingTracking, saveLabelFlags, savePackets } from "./labels.js";
 import {
-  deleteMaster, deleteProduct, importMaster, importSheet, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
+  autoLinkSkus, deleteMaster, deleteProduct, importMaster, importSheet, keepLinks, mapSkus, MASTER_OF_ORDER, saveMaster, saveProduct, setPrice, skuOverview,
 } from "./sku-master.js";
 import type { Env } from "./types.js";
 import { EXTENSION_VERSION, SERVER_VERSION } from "./version.js";
@@ -489,7 +490,17 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
   if (p === "/skus" && m === "GET") return json(await skuOverview(env.DB));
   if (p === "/skus/import" && m === "POST") return json(await importMaster(env.DB, await body(req)));
   if (p === "/skus/sheet" && m === "POST") return json(await importSheet(env.DB, await body(req)));
-  if (p === "/skus/map" && m === "PUT") return json(await mapSkus(env.DB, await body(req)));
+  if (p === "/skus/map" && m === "PUT") {
+    const input = await body<Parameters<typeof mapSkus>[1]>(req);
+    const saved = await mapSkus(env.DB, input);
+    // A link made by hand can make the match of others sure.
+    return json({ ...saved, auto: input.code ? (await autoLinkSkus(env.DB)).linked : 0 });
+  }
+  if (p === "/skus/keep" && m === "POST") return json(await keepLinks(env.DB, await body(req)));
+  if (p === "/skus/autolink" && m === "PUT") {
+    const saved = await saveSkuAutolink(env.DB, (await body<{ on?: unknown }>(req)).on === true);
+    return json({ ...saved, auto: (await autoLinkSkus(env.DB)).linked });
+  }
   if (p === "/skus/master" && m === "POST") return json(await saveMaster(env.DB, await body(req)));
   if (p === "/skus/master" && m === "DELETE") return json(await deleteMaster(env.DB, await body(req)));
   if (p === "/skus/product" && m === "POST") return json(await saveProduct(env.DB, await body(req)));
@@ -654,6 +665,7 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
+        await autoLinkSkus(env.DB).catch((e) => console.error(`Linking SKUs failed: ${e instanceof Error ? e.message : e}`));
         const results = await syncAll(env, "schedule");
         for (const r of results) if ("error" in r) console.error(`Sheet sync failed for ${r.firm}: ${r.error}`);
         // Old captures and sync history are removed once a day (the 21:00 UTC run, 2:30 AM India time), not every 15 minutes.

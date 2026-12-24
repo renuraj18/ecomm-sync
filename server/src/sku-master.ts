@@ -1,7 +1,8 @@
-import { listFirms } from "./config.js";
 import { UserError } from "./errors.js";
 import { SITES } from "./sites.js";
+import { getSkuAutolink, listFirms } from "./config.js";
 import { listingFinder, readListingRows } from "./listings.js";
+import { doubtfulLinks, skuMatcher, type Guess } from "./sku-match.js";
 
 /**
  * The SKU master: products with a cost, master SKUs under them, and the
@@ -95,60 +96,7 @@ interface Listed {
   master: string | null;
 }
 
-/** The likeliest master for an unmapped SKU, or null. Only ever offered, never applied by itself. */
-export function suggest(s: Listed, all: Listed[], masters: Master[], products: Product[]): string | null {
-  const same = all.find((x) => x.master && norm(x.sku) === norm(s.sku));
-  if (same) return same.master;
-  const words = (v: string) => v.toLowerCase().match(/[a-z]{3,}/g) ?? [];
-  const have = new Set(words(`${s.sku} ${s.product ?? ""}`.replace(/_/g, " ")));
-  const hits = masters.filter((m) => {
-    const p = products.find((x) => x.id === m.productId);
-    const need = words(`${p?.name ?? ""} ${p?.variety ?? ""} ${m.colour}`);
-    return need.length > 0 && need.every((w) => have.has(w)) && (m.type === "combo") === /couple|combo/i.test(`${s.sku} ${s.product ?? ""}`);
-  });
-  // Two candidates is no suggestion: a wrong one costs more than none.
-  return hits.length === 1 ? hits[0]!.code : null;
-}
-
 const skuKey = (s: { platform: string; firm: string; sku: string }) => `${s.platform}\n${s.firm}\n${s.sku.toLowerCase()}`;
-
-/**
- * For linked SKUs that look wrongly linked, the master they fit better, by skuKey.
- * It goes by the only master whose name is in the title, else by where nearly all
- * SKUs starting the same way (VS-, SHIRT-) are linked. Only ever offered on Relink.
- */
-export function betterMasters(all: Listed[], masters: Master[], products: Product[]): Map<string, string> {
-  const words = (v: string) => v.toLowerCase().replace(/_/g, " ").match(/[a-z]{3,}/g) ?? [];
-  const start = (sku: string) => /^([a-z]{2,})[-_ ]/i.exec(sku.trim())?.[1]!.toLowerCase() ?? null;
-  const named = masters.map((m) => {
-    const p = products.find((x) => x.id === m.productId);
-    return { code: m.code, need: words(`${p?.name ?? ""} ${p?.variety ?? ""} ${m.colour}`) };
-  }).filter((m) => m.need.length > 0);
-  const linked = all.filter((s) => s.master);
-  const votes = new Map<string, Map<string, number>>();
-  for (const s of linked) {
-    const k = start(s.sku);
-    if (!k) continue;
-    const v = votes.get(k) ?? new Map<string, number>();
-    v.set(s.master!, (v.get(s.master!) ?? 0) + 1);
-    votes.set(k, v);
-  }
-  const out = new Map<string, string>();
-  for (const s of linked) {
-    const have = new Set(words(`${s.sku} ${s.product ?? ""}`));
-    const hits = named.filter((m) => m.need.every((w) => have.has(w)));
-    let best = hits.length === 1 ? hits[0]!.code : null;
-    // Its own master fitting too means the link is fine.
-    if (hits.some((m) => m.code.toUpperCase() === s.master!.toUpperCase())) continue;
-    if (!best) {
-      const v = [...(votes.get(start(s.sku) ?? "") ?? [])].sort((a, b) => b[1] - a[1]);
-      const total = v.reduce((a, x) => a + x[1], 0);
-      if (v[0] && v[0][1] >= 5 && v[0][1] / total >= 0.8) best = v[0][0];
-    }
-    if (best && best.toUpperCase() !== s.master!.toUpperCase()) out.set(skuKey(s), best);
-  }
-  return out;
-}
 
 export async function readMaster(db: D1Database) {
   const [{ results: products }, { results: rows }] = await Promise.all([
@@ -160,10 +108,42 @@ export async function readMaster(db: D1Database) {
   return { products, masters };
 }
 
+interface AutoRow {
+  platform: string;
+  firm: string;
+  sku: string;
+  master_code: string;
+  state: "linked" | "undone" | "kept";
+  why: string;
+  at: string;
+}
+const readAuto = async (db: D1Database) =>
+  (await db.prepare("SELECT platform, firm, sku, master_code, state, why, at FROM sku_autolink").all<AutoRow>()).results;
+
+type Priced = Listed & { listingId: string | null };
+
+/** The guesser, taught by the links made or left standing by a person: not by the automatic ones, so a wrong one can't spread. */
+function matcherFor(skus: Priced[], masters: Master[], products: Product[], auto: Map<string, AutoRow>) {
+  const byHand = skus.filter((s) => s.master && !linkedByItself(s, auto));
+  return {
+    byHand,
+    guess: skuMatcher(byHand.map((s) => ({ ...s, master: s.master! })), masters.map((m) => {
+      const p = products.find((x) => x.id === m.productId);
+      return { code: m.code, name: [p?.name, p?.variety].filter(Boolean).join(" ") };
+    })),
+  };
+}
+function linkedByItself(s: Listed, auto: Map<string, AutoRow>): AutoRow | null {
+  const a = auto.get(skuKey(s));
+  return a?.state === "linked" && s.master?.toUpperCase() === a.master_code.toUpperCase() ? a : null;
+}
+
 /** Everything the SKUs tab shows: the master SKUs, and every SKU seen on orders or mapped. */
 export async function skuOverview(db: D1Database) {
-  const [{ products, masters }, listingRows, { results: typed }, { results: skus }] = await Promise.all([
+  const [{ products, masters }, autoRows, autoOn, listingRows, { results: typed }, { results: seen }] = await Promise.all([
     readMaster(db),
+    readAuto(db),
+    getSkuAutolink(db),
     readListingRows(db),
     db.prepare("SELECT platform, firm, sku, price FROM sku_price").all<{ platform: string; firm: string; sku: string; price: number }>(),
     db.prepare(
@@ -190,10 +170,19 @@ export async function skuOverview(db: D1Database) {
     ).all<Listed>(),
   ]);
   const key = skuKey;
-  const better = betterMasters(skus, masters, products);
   const own = new Map(typed.map((t) => [key(t), t.price]));
   const findListing = listingFinder(listingRows);
+  const auto = new Map(autoRows.map((a) => [key(a), a]));
+  const skus = seen.map((s) => {
+    const listing = findListing(s);
+    return { ...s, listingId: listing?.id ?? null, listingTyped: listing?.typed ?? false };
+  });
+  const { byHand, guess } = matcherFor(skus, masters, products, auto);
+  const better = new Map<string, Guess>();
+  doubtfulLinks(byHand.map((s) => ({ ...s, master: s.master! })), guess).forEach((g, i) => { if (g) better.set(key(byHand[i]!), g); });
   return {
+    /** New seller SKUs with a sure match are linked by themselves. */
+    autolink: autoOn,
     products,
     masters: masters.map((m) => ({
       ...m,
@@ -207,12 +196,13 @@ export async function skuOverview(db: D1Database) {
       /** The price from orders or inventory, and whether a typed one replaces it. */
       seenPrice: s.price ?? null,
       typed: own.has(key(s)),
-      /** The Meesho catalog ID, Flipkart FSN or Amazon ASIN; listingTyped when typed on this tab. */
-      listingId: findListing(s)?.id ?? null,
-      listingTyped: findListing(s)?.typed ?? false,
-      suggestion: s.master ? null : suggest(s, skus, masters, products),
-      /** For a linked SKU that looks wrongly linked, the master it fits better. */
-      better: better.get(key(s)) ?? null,
+      /** For a SKU not linked: the guess, why, and whether it was unlinked by hand. */
+      guess: s.master ? null : guess(s),
+      undone: !s.master && auto.get(key(s))?.state === "undone",
+      /** Set when it was linked by itself: why, and when. */
+      auto: linkedByItself(s, auto) && { why: auto.get(key(s))!.why, at: auto.get(key(s))!.at },
+      /** For a linked SKU that looks wrongly linked, the master it fits better; not once the link was said to be right. */
+      better: auto.get(key(s))?.state === "kept" && auto.get(key(s))!.master_code.toUpperCase() === s.master?.toUpperCase() ? null : better.get(key(s)) ?? null,
     })),
   };
 }
@@ -220,7 +210,52 @@ export async function skuOverview(db: D1Database) {
 const SET_MAP = `INSERT INTO sku_map (platform, firm, sku, master_code) VALUES (?, ?, ?, ?)
   ON CONFLICT (platform, firm, sku) DO UPDATE SET master_code = excluded.master_code`;
 
-/** Maps seller-site SKUs to a master SKU; no code removes their mapping. */
+/**
+ * Links the SKUs seen on orders that have no master SKU and a sure match. One
+ * unlinked by hand is left alone, and a link made meanwhile is never replaced.
+ */
+export async function autoLinkSkus(db: D1Database, now = new Date()): Promise<{ linked: number }> {
+  if (!(await getSkuAutolink(db))) return { linked: 0 };
+  const waiting = await db.prepare(
+    `SELECT 1 FROM orders o WHERE TRIM(COALESCE(o.sku, '')) <> ''
+       AND NOT EXISTS (SELECT 1 FROM sku_map m WHERE m.platform = o.platform AND m.firm = o.firm AND m.sku = TRIM(o.sku))
+       AND NOT EXISTS (SELECT 1 FROM sku_autolink a WHERE a.platform = o.platform AND a.firm = o.firm AND a.sku = TRIM(o.sku) AND a.state = 'undone') LIMIT 1`,
+  ).first();
+  if (!waiting) return { linked: 0 };
+  const { skus } = await skuOverview(db);
+  const sure = skus.filter((s) => !s.master && !s.undone && s.guess?.sure);
+  const at = now.toISOString();
+  for (let i = 0; i < sure.length; i += 50) {
+    await db.batch(sure.slice(i, i + 50).flatMap((s) => {
+      const id = [s.platform, s.firm, s.sku] as const;
+      return [
+        db.prepare(`INSERT INTO sku_autolink (platform, firm, sku, master_code, state, why, at) SELECT ?1, ?2, ?3, ?4, 'linked', ?5, ?6
+          WHERE NOT EXISTS (SELECT 1 FROM sku_map WHERE platform = ?1 AND firm = ?2 AND sku = ?3)
+            AND EXISTS (SELECT 1 FROM sku_master WHERE code = ?4)
+          ON CONFLICT (platform, firm, sku) DO UPDATE SET master_code = excluded.master_code, state = 'linked', why = excluded.why, at = excluded.at
+            WHERE sku_autolink.state <> 'undone'`).bind(...id, s.guess!.code, s.guess!.why, at),
+        db.prepare(`INSERT INTO sku_map (platform, firm, sku, master_code)
+          SELECT platform, firm, sku, master_code FROM sku_autolink WHERE platform = ? AND firm = ? AND sku = ? AND state = 'linked' AND at = ?
+          ON CONFLICT (platform, firm, sku) DO NOTHING`).bind(...id, at),
+      ];
+    }));
+  }
+  return { linked: sure.length };
+}
+
+/** Says the present link of these seller SKUs is right, so they are no longer listed as looking wrong. */
+export async function keepLinks(db: D1Database, input: { items?: { platform?: string; firm?: string; sku?: string }[] }) {
+  const items = Array.isArray(input.items) ? input.items : [];
+  if (!items.length || items.length > 500) throw new UserError("Pick between 1 and 500 SKUs.");
+  const at = new Date().toISOString();
+  await db.batch(items.map((i) => db.prepare(`INSERT INTO sku_autolink (platform, firm, sku, master_code, state, at)
+    SELECT platform, firm, sku, master_code, 'kept', ? FROM sku_map WHERE platform = ? AND firm = ? AND sku = ?
+    ON CONFLICT (platform, firm, sku) DO UPDATE SET master_code = excluded.master_code, state = 'kept', why = '', at = excluded.at`)
+    .bind(at, text(i.platform), text(i.firm), text(i.sku))));
+  return { kept: items.length };
+}
+
+/** Maps seller-site SKUs to a master SKU; no code removes their mapping, and they are then never linked by themselves. */
 export async function mapSkus(db: D1Database, input: { items?: { platform?: string; firm?: string; sku?: string }[]; code?: string | null }) {
   const items = Array.isArray(input.items) ? input.items : [];
   if (!items.length || items.length > 500) throw new UserError("Pick between 1 and 500 SKUs.");
@@ -231,11 +266,18 @@ export async function mapSkus(db: D1Database, input: { items?: { platform?: stri
     if (!found) throw new UserError(`There is no master SKU ${text(input.code)}. Add it first.`);
     code = found.code;
   }
-  await db.batch(items.map((i) =>
-    code
-      ? db.prepare(SET_MAP).bind(text(i.platform), text(i.firm), text(i.sku), code)
-      : db.prepare("DELETE FROM sku_map WHERE platform = ? AND firm = ? AND sku = ?").bind(text(i.platform), text(i.firm), text(i.sku)),
-  ));
+  const at = new Date().toISOString();
+  await db.batch(items.flatMap((i) => {
+    const id = [text(i.platform), text(i.firm), text(i.sku)] as const;
+    return code
+      ? [db.prepare(SET_MAP).bind(...id, code), db.prepare("DELETE FROM sku_autolink WHERE platform = ? AND firm = ? AND sku = ?").bind(...id)]
+      : [
+        db.prepare(`INSERT INTO sku_autolink (platform, firm, sku, master_code, state, at)
+          SELECT platform, firm, sku, master_code, 'undone', ? FROM sku_map WHERE platform = ? AND firm = ? AND sku = ?
+          ON CONFLICT (platform, firm, sku) DO UPDATE SET master_code = excluded.master_code, state = 'undone', why = '', at = excluded.at`).bind(at, ...id),
+        db.prepare("DELETE FROM sku_map WHERE platform = ? AND firm = ? AND sku = ?").bind(...id),
+      ];
+  }));
   return { changed: items.length };
 }
 
@@ -275,6 +317,7 @@ export async function saveMaster(db: D1Database, input: Record<string, unknown>)
   ];
   if (renaming) {
     statements.push(db.prepare("UPDATE sku_map SET master_code = ? WHERE master_code = ?").bind(code, old));
+    statements.push(db.prepare("UPDATE sku_autolink SET master_code = ? WHERE master_code = ?").bind(code, old));
     for (const m of masters) {
       if (!m.components.some((c) => c.code.toUpperCase() === old)) continue;
       const parts = m.components.map((c) => (c.code.toUpperCase() === old ? { ...c, code } : c));
@@ -502,7 +545,10 @@ export async function importSheet(db: D1Database, input: { rows?: unknown; apply
     const [overview, firms] = await Promise.all([skuOverview(db), listFirms(db)]);
     const plan = planLinks(table, overview.skus, overview.masters, firms.map((f) => f.name));
     rows = plan.rows;
-    for (const l of plan.links) statements.push(db.prepare(SET_MAP).bind(l.platform, l.firm, l.sku, l.master));
+    for (const l of plan.links) {
+      statements.push(db.prepare(SET_MAP).bind(l.platform, l.firm, l.sku, l.master));
+      statements.push(db.prepare("DELETE FROM sku_autolink WHERE platform = ? AND firm = ? AND sku = ?").bind(l.platform, l.firm, l.sku));
+    }
     for (const p of plan.prices) statements.push(db.prepare(SET_PRICE).bind(p.platform, p.firm, p.sku, p.price));
   }
   const saved = input.apply === true && statements.length > 0;
@@ -544,6 +590,7 @@ export async function deleteMaster(db: D1Database, input: { code?: unknown }) {
   if (used.length) throw new UserError(`${code} is a part of ${used.map((m) => m.code).join(", ")}. Change those first.`);
   await db.batch([
     db.prepare("DELETE FROM sku_map WHERE master_code = ?").bind(code),
+    db.prepare("DELETE FROM sku_autolink WHERE master_code = ?").bind(code),
     db.prepare("DELETE FROM sku_master WHERE code = ?").bind(code),
   ]);
   return { code };

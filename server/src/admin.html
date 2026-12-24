@@ -511,9 +511,20 @@
   .linkbtn:disabled { color: var(--muted); cursor: default; }
   .msku-unlinked { background: var(--warn-bg); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
   .msku-unlinked strong, .msku-unlinked .linkbtn { color: var(--warn); }
-  .msku-sugs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-  .msku-sug { flex: 1 1 280px; background: var(--panel); border-radius: 8px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-  .msku-sug > div { min-width: 0; overflow-wrap: anywhere; }
+  .lk-switch { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; }
+  .lk-switch input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+  #lk-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .lk-wrong { border-color: var(--warn); }
+  .lk-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .lk-row .thumb { flex: none; width: 48px; height: 48px; }
+  .lk-main { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .lk-main .name { font-weight: 600; }
+  .lk-main .sub, .lk-why { font-size: 13px; color: var(--muted); }
+  .lk-why { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  .lk-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .lk-acts .btn { min-height: 44px; }
+  @media (min-width: 900px) { .lk-acts { flex: 0 0 360px; justify-content: flex-end; } }
+  @media (max-width: 760px) { .lk-main { flex-basis: 200px; } .lk-why { flex-basis: 100%; } .lk-why:empty { display: none; } }
   .msku-filters { align-items: end; }
   .msku-filters > label { flex: 0 1 180px; }
   .msku-filters > .msku-search { flex: 1 1 260px; max-width: 380px; }
@@ -523,16 +534,13 @@
   #msku-table tbody tr { cursor: pointer; }
   #msku-table tbody tr:hover, #msku-table tbody tr:focus-visible { background: var(--code); outline: none; }
   #msku-table .mcode { font-weight: 700; overflow-wrap: anywhere; }
-  #msku-table .sub, .msku-sug .sub { font-size: 12px; color: var(--muted); }
-  .msku-sug .name { font-size: 13px; font-weight: 600; }
+  #msku-table .sub { font-size: 12px; color: var(--muted); }
   #msku-table .counts { font-size: 12.5px; color: var(--muted); }
   #msku-table td.mskuphone { display: none; }
   #msku-table td.mskuphoto { width: 80px; padding-right: 0; }
   @media (min-width: 761px) { #msku-table td { vertical-align: middle; } }
   #msku-table .thumb.none, .msku-link .thumb.none, .msku-hero .thumb.none { display: inline-flex; align-items: center; justify-content: center; text-align: center; border-style: dashed; }
   #msku-table .thumb.none::after, .msku-link .thumb.none::after, .msku-hero .thumb.none::after { content: "No photo yet"; font-size: 10.5px; line-height: 1.2; color: var(--muted); }
-  .msku-sug .thumb { width: 44px; height: 44px; }
-  .msku-sug > div:not(.thumb) { flex: 1; }
   /* One master SKU: a full page on a computer, a sheet from the bottom on a phone. The same form is used in both. */
   .mpage-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
   .msku-hero { display: flex; gap: 14px; align-items: center; }
@@ -671,9 +679,6 @@
     #msku-table td.mskuphone { display: block; font-size: 12.5px; color: var(--muted); }
     #msku-table td.mskuright { grid-column: 3; grid-row: 1; text-align: right; }
     .msku-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .msku-sug:nth-child(n+2) { display: none; }
-    .msku-sug { flex-wrap: wrap; }
-    .msku-sug .btn { flex: 1 1 100%; }
     .msku-filters > label { flex: 1 1 140px; }
     .msku-head .row { width: 100%; }
     .msku-head .row .btn { flex: 1 1 auto; }
@@ -1189,6 +1194,7 @@
       <div class="row" role="tablist" aria-label="SKU views" style="margin:14px 0 12px">
         <button class="btn small" type="button" role="tab" data-skuview="masters" aria-selected="true">Master SKUs</button>
         <button class="btn secondary small" type="button" role="tab" data-skuview="list" aria-selected="false">Seller SKUs <span class="pill warn" id="sku-unmapped"></span></button>
+        <button class="btn secondary small" type="button" role="tab" data-skuview="linking" aria-selected="false">Linking <span class="pill warn" id="lk-count"></span></button>
         <button class="btn secondary small" type="button" role="tab" data-skuview="top" aria-selected="false">Top performers</button>
       </div>
 
@@ -1196,9 +1202,8 @@
         <section class="msku-unlinked" id="msku-unlinked" hidden>
           <div class="row" style="justify-content:space-between;align-items:center">
             <strong id="msku-unlinked-title"></strong>
-            <button class="linkbtn" id="msku-unlinked-all" type="button">Link them one by one →</button>
+            <button class="linkbtn" id="msku-unlinked-all" type="button">Open Linking →</button>
           </div>
-          <div class="msku-sugs" id="msku-sugs"></div>
         </section>
         <div class="row msku-filters">
           <label class="msku-search">Search <input id="msku-search" type="search" placeholder="Master SKU, product or seller SKU"></label>
@@ -1235,6 +1240,11 @@
           <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
           <p class="hint" id="sku-more"></p>
         </section>
+      </div>
+
+      <div data-skupanel="linking" hidden>
+        <label class="lk-switch"><input type="checkbox" id="lk-on"> Link new SKUs automatically</label>
+        <div id="lk-body"></div>
       </div>
 
       <div data-skupanel="top" hidden>
@@ -4465,7 +4475,7 @@
         el("td", null, [box]), el("td", null, [el("div", { class: "withphoto" }, [thumb(s.image, s.sku), el("div", null, [el("code", { text: s.sku }),
           s.listingId ? el("div", { class: "sub", text: ID_NAMES[s.platform] + " " + s.listingId }) : null])])]),
         el("td", null, [input,
-          s.suggestion ? el("button", { class: "btn secondary small", type: "button", text: "Use " + s.suggestion, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } }) : null,
+          s.guess ? el("button", { class: "btn secondary small", type: "button", title: s.guess.why, text: "Use " + s.guess.code, onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.guess.code); }); } }) : null,
           s.master ? null : el("button", { class: "btn secondary small", type: "button", text: "New…", onclick: function () { openNewMaster([s]); } })]),
         el("td", { class: "num" }, [priceBox(s)]), el("td", { class: "num", text: rupees(cost) }), marginCell(s.price, cost),
         two(s.firm, s.platform), el("td", { class: "num", text: String(s.orders) }), el("td", { class: "skuproduct", text: s.product || "—" })
@@ -4553,19 +4563,82 @@
     var unlinked = skuData.skus.filter(function (s) { return !s.master; });
     $("#msku-unlinked").hidden = !unlinked.length;
     $("#msku-unlinked-title").textContent = plural(unlinked.length, "seller SKU is", "seller SKUs are") + " not linked to a master SKU yet";
-    $("#msku-sugs").replaceChildren.apply($("#msku-sugs"), unlinked.filter(function (s) { return s.suggestion; }).slice(0, 3).map(function (s) {
-      return el("div", { class: "msku-sug" }, [thumb(s.image, s.sku),
-        el("div", null, [el("div", { class: "name", text: s.sku }), el("div", { class: "sub", text: [s.platform, s.firm, plural(s.orders, "order", "orders")].join(" · ") })]),
-        el("button", { class: "btn secondary small", type: "button", text: "Link to " + s.suggestion + "?", onclick: function (ev) { act(ev.target, function () { return mapTo([s], s.suggestion); }); } })
-      ]);
-    }));
+    renderLinking();
   }
+
+  /* Linking: seller SKUs linked by themselves, waiting for a tap, with no match, and links that look wrong. */
+  var linkingAll = {};
+  function linkingRow(s, middle, buttons) {
+    return el("div", { class: "lk-row" }, [thumb(s.image, s.sku),
+      el("div", { class: "lk-main" }, [el("div", { class: "name", text: s.sku }),
+        el("div", { class: "sub", text: [s.platform, s.firm, s.price == null ? null : rupees(s.price), plural(s.orders, "order", "orders")].filter(Boolean).join(" · ") }),
+        s.product ? el("div", { class: "sub", text: s.product.length > 80 ? s.product.slice(0, 80) + "…" : s.product }) : null]),
+      el("div", { class: "lk-why" }, middle), el("div", { class: "lk-acts" }, buttons)]);
+  }
+  function linkButton(text, items, code, first) {
+    return el("button", { class: "btn small" + (first ? "" : " secondary"), type: "button", text: text, onclick: function (ev) { act(ev.target, function () { return mapTo(items, code); }); } });
+  }
+  function linkingGroup(id, title, hint, rows, none) {
+    var all = linkingAll[id], shown = all ? rows : rows.slice(0, 5);
+    return el("section", { class: "card" + (id === "wrong" ? " lk-wrong" : "") }, [
+      el("h3", { style: "margin:0", text: title }), el("p", { class: "hint", style: "margin:2px 0 8px", text: rows.length ? hint : none })
+    ].concat(shown.map(function (r) { return r(); }), rows.length > shown.length ? [el("button", { class: "btn secondary small", style: "margin-top:12px", type: "button", text: "Show all " + rows.length,
+      onclick: function () { linkingAll[id] = true; renderLinking(); } })] : []));
+  }
+  function renderLinking() {
+    $("#lk-on").checked = skuData.autolink;
+    var ask = [], none = [], auto = [], wrong = {};
+    skuData.skus.forEach(function (s) {
+      if (!s.master) (s.guess ? ask : none).push(s);
+      else if (s.auto) auto.push(s);
+      if (s.better) { var k = s.master + "\n" + s.better.code; (wrong[k] = wrong[k] || []).push(s); }
+    });
+    auto.sort(function (a, b) { return a.auto.at < b.auto.at ? 1 : a.auto.at > b.auto.at ? -1 : 0; });
+    var groups = Object.keys(wrong).map(function (k) { return wrong[k]; }).sort(function (a, b) { return b.length - a.length; });
+    var wrongCount = groups.reduce(function (n, g) { return n + g.length; }, 0), waiting = ask.length + none.length;
+    $("#lk-count").textContent = String(waiting + wrongCount); $("#lk-count").hidden = !(waiting + wrongCount);
+    var wrongRow = function (g) { return function () {
+      var from = g[0].master, to = g[0].better.code, key = "wrong " + from + "\n" + to;
+      if (g.length === 1) return linkingRow(g[0], [pill("Now " + from, "warn"), el("div", { text: g[0].better.why })], [linkButton("Move to " + to, g, to, true), keepButton(g)]);
+      return el("div", null, [el("div", { class: "lk-row" }, [
+        el("div", { class: "lk-main" }, [el("div", { class: "name", text: g.length + " seller SKUs on " + from + " look like " + to }),
+          linkingAll[key] ? null : el("div", { class: "sub", text: g.slice(0, 2).map(function (s) { return s.sku; }).join(", ") + (g.length > 2 ? " and " + (g.length - 2) + " more" : "") })]),
+        el("div", { class: "lk-acts" }, [
+          el("button", { class: "btn secondary small", type: "button", text: linkingAll[key] ? "Hide" : "See all", onclick: function () { linkingAll[key] = !linkingAll[key]; renderLinking(); } }),
+          linkButton("Move " + g.length + " to " + to, g, to, true)])
+      ])].concat(linkingAll[key] ? g.map(function (s) { return linkingRow(s, [el("div", { text: s.better.why })], [linkButton("Move", [s], to), keepButton([s])]); }) : []));
+    }; };
+    $("#lk-body").replaceChildren.apply($("#lk-body"), [
+      groups.length ? linkingGroup("wrong", "Links that look wrong · " + wrongCount, "The app learns from your links, so fix these first. Nothing moves until you tap.", groups.map(wrongRow)) : null,
+      linkingGroup("ask", "Needs your tap · " + ask.length, "The app has a guess but is not sure.", ask.map(function (s) { return function () {
+        var g = s.guess;
+        return linkingRow(s, [el("div", null, [pill(g.code, "warn"), g.other ? " " : null, g.other ? pill(g.other, "muted") : null]), el("div", { text: (s.undone ? "You unlinked this one. " : "") + g.why })],
+          [linkButton(g.other ? g.code : "Link", [s], g.code, true), g.other ? linkButton(g.other, [s], g.other) : null, otherButton("Other", s)]);
+      }; }), "Nothing is waiting."),
+      linkingGroup("auto", "Linked automatically · " + auto.length, "Two or more signs agreed. Undo any that is wrong and it stays undone.", auto.map(function (s) { return function () {
+        return linkingRow(s, [pill(s.master, "ok"), el("div", { text: s.auto.why }), el("div", { text: "Linked " + when(s.auto.at) })], [linkButton("Undo", [s], "")]);
+      }; }), "None yet. New seller SKUs are checked every 15 minutes."),
+      linkingGroup("none", "No match · " + none.length, "Nothing like these is linked yet. Once you link one, others like it are offered to you.", none.map(function (s) { return function () {
+        return linkingRow(s, [], [otherButton("Choose master", s), el("button", { class: "btn secondary small", type: "button", text: "New master", onclick: function () { openNewMaster([s]); } })]);
+      }; }), "Every other seller SKU has a match.")
+    ].filter(Boolean));
+  }
+  function otherButton(text, s) { return el("button", { class: "btn secondary small", type: "button", text: text, "aria-label": text + " for " + s.sku, onclick: function () { openRelink([s]); } }); }
+  function keepButton(items) {
+    return el("button", { class: "btn secondary small", type: "button", text: "It is right", onclick: function (ev) { act(ev.target, function () {
+      return skuSave("POST", "/skus/keep", { items: items.map(function (s) { return { platform: s.platform, firm: s.firm, sku: s.sku }; }) }, "Kept on " + items[0].master + ".");
+    }); } });
+  }
+  $("#lk-on").addEventListener("change", function () {
+    var on = this.checked;
+    act(this, function () { return skuSave("PUT", "/skus/autolink", { on: on }, on ? "New seller SKUs with a sure match are linked by themselves." : "Nothing is linked by itself now."); });
+  });
   function showSkuView(view) {
     $all("[data-skuview]").forEach(function (x) { var on = x.dataset.skuview === view; x.setAttribute("aria-selected", String(on)); x.className = "btn small" + (on ? "" : " secondary"); });
     $all("[data-skupanel]").forEach(function (x) { x.hidden = x.dataset.skupanel !== view; });
     if (view === "top") act(null, loadTop);
   }
-  $("#msku-unlinked-all").addEventListener("click", function () { $("#sku-show").value = "unmapped"; showSkuView("list"); renderSkuList(); });
+  $("#msku-unlinked-all").addEventListener("click", function () { showSkuView("linking"); });
   $("#msku-search").addEventListener("input", function () { if (skuData) renderMasters(); });
   ["#msku-platform", "#msku-firm"].forEach(function (id) { $(id).addEventListener("change", function () { if (skuData) renderMasters(); }); });
   $("#msku-new").addEventListener("click", function () { if (skuData) openNewMaster([]); });
@@ -4788,6 +4861,8 @@
     $("#msku-links-more").hidden = shown.length >= list.length;
     $("#msku-links-more").textContent = "Show all " + list.length;
   }
+  /** Whether the guess for a seller SKU is the master SKU now open. */
+  function guessed(s) { return Boolean(s.guess && s.guess.code === mskuEditing); }
   function tickedSkus() { return linkedTo(mskuEditing).filter(function (s) { return mskuTicked.has(skuKey(s)); }); }
   function renderTicked() {
     var n = tickedSkus().length;
@@ -4799,7 +4874,10 @@
   /* Relink: moves seller SKUs from this master SKU to the correct one. */
   var relinkSkus = [], relinkTo = null;
   /** The master SKU offered first: the one every picked SKU fits better, if there is one. */
-  function relinkBest() { var b = relinkSkus.length ? relinkSkus[0].better : null; return b && relinkSkus.every(function (s) { return s.better === b; }) ? b : null; }
+  function relinkBest() { 
+    var of = function (s) { var g = s.better || s.guess; return g ? g.code : null; }, b = relinkSkus.length ? of(relinkSkus[0]) : null;
+    return b && relinkSkus.every(function (s) { return of(s) === b; }) ? b : null;
+  }
   function openRelink(skus) {
     if (!skus.length) return;
     relinkSkus = skus; relinkTo = relinkBest();
@@ -4814,7 +4892,7 @@
     if (matchMedia("(pointer: fine)").matches) $("#msku-relink-search").focus();
   }
   function renderRelink() {
-    var query = $("#msku-relink-search").value.trim().toLowerCase(), best = relinkBest(), from = findMaster(mskuEditing);
+    var query = $("#msku-relink-search").value.trim().toLowerCase(), best = relinkBest(), from = findMaster(relinkSkus[0].master);
     var list = skuData.masters.filter(function (m) { return m !== from; }).map(function (m) { return { m: m, st: masterStats(m, true) }; }).filter(function (r) {
       return !query || [r.m.code, productName(r.m.product), r.m.colour].join(" ").toLowerCase().indexOf(query) >= 0;
     }).sort(function (a, b) { return (b.m.code === best) - (a.m.code === best) || b.st.orders - a.st.orders || a.m.code.localeCompare(b.m.code); });
@@ -4833,11 +4911,14 @@
     relinkNote();
   }
   function relinkNote() {
-    var from = findMaster(mskuEditing), to = relinkTo && findMaster(relinkTo), n = relinkSkus.reduce(function (a, s) { return a + s.orders; }, 0), save = $("#msku-relink-save");
-    save.disabled = !to; save.textContent = to ? "Relink to " + to.code : "Pick a master SKU";
-    $("#msku-relink-note").textContent = !to ? "Now linked to " + mskuEditing + "." : "Now linked to " + mskuEditing + ". " +
+    var from = findMaster(relinkSkus[0].master), to = relinkTo && findMaster(relinkTo), n = relinkSkus.reduce(function (a, s) { return a + s.orders; }, 0), save = $("#msku-relink-save");
+    save.disabled = !to;
+    var now = from ? "Now linked to " + from.code + "." : "Not linked yet.";
+    save.textContent = to ? (from ? "Relink to " : "Link to ") + to.code : "Pick a master SKU";
+    $("#msku-relink-title").textContent = from ? "Relink to the correct master SKU" : "Link to a master SKU";
+    $("#msku-relink-note").textContent = !to ? now : now + " " +
       (n === 1 ? "Its order will count under " : "All " + n + " orders will count under ") + to.code + ", past ones too." +
-      (from.effectiveCost === to.effectiveCost ? "" : " Cost per piece changes from " + (from.effectiveCost == null ? "none" : rupees(from.effectiveCost)) + " to " + (to.effectiveCost == null ? "none" : rupees(to.effectiveCost)) + " in profit figures.");
+      (!from || from.effectiveCost === to.effectiveCost ? "" : " Cost per piece changes from " + (from.effectiveCost == null ? "none" : rupees(from.effectiveCost)) + " to " + (to.effectiveCost == null ? "none" : rupees(to.effectiveCost)) + " in profit figures.");
   }
   $("#msku-relink-search").addEventListener("input", renderRelink);
   $("#msku-relink-new").addEventListener("click", function () { $("#msku-relink").close(); openNewMaster(relinkSkus); });
@@ -4853,10 +4934,10 @@
       if (s.master && s.master.toUpperCase() === code) return false;
       // Typing also finds SKUs linked elsewhere, to move them here.
       return query ? [s.sku, s.product, s.firm, s.platform].join(" ").toLowerCase().indexOf(query) >= 0 : !s.master;
-    }).sort(function (a, b) { return (b.suggestion === mskuEditing) - (a.suggestion === mskuEditing) || b.orders - a.orders; }).slice(0, 12);
+    }).sort(function (a, b) { return guessed(b) - guessed(a) || b.orders - a.orders; }).slice(0, 12);
     var box = $("#msku-link-results");
     box.replaceChildren.apply(box, list.map(function (s) {
-      return el("div", { class: "msku-item" }, [thumb(s.image, s.sku), skuLine(s, s.master ? "now on " + s.master : s.suggestion === mskuEditing ? "suggested" : null),
+      return el("div", { class: "msku-item" }, [thumb(s.image, s.sku), skuLine(s, s.master ? "now on " + s.master : guessed(s) ? "suggested" : null),
         el("button", { class: "btn secondary small", type: "button", text: s.master ? "Move here" : "Link", onclick: function (ev) { act(ev.target, function () { return mapTo([s], mskuEditing); }); } })]);
     }));
     if (!list.length) box.append(el("p", { class: "hint", style: "margin:0;padding:8px 10px", text: query ? "No seller SKU matches." : "Every seller SKU is linked. Type to find one linked elsewhere." }));

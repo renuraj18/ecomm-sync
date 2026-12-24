@@ -157,6 +157,16 @@ export async function saveProfitRates(db: D1Database, input: unknown): Promise<P
   return rates;
 }
 
+/** On unless turned off on the SKUs tab: new seller SKUs with a sure match are linked by themselves. */
+export async function getSkuAutolink(db: D1Database): Promise<boolean> {
+  return (await getSetting<boolean>(db, "sku_autolink")) !== false;
+}
+
+export async function saveSkuAutolink(db: D1Database, on: boolean): Promise<{ autolink: boolean }> {
+  await putSetting(db, "sku_autolink", on);
+  return { autolink: on };
+}
+
 export async function getSheetId(db: D1Database): Promise<string | null> {
   return getSetting<string>(db, "sheet_id");
 }
