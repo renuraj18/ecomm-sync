@@ -20,6 +20,21 @@ export const IMAGE_OF_ORDER = `COALESCE(
   (SELECT i.url FROM orders o JOIN order_images i ON i.firm = o.firm AND i.sub_order_id = o.sub_order_id
     WHERE o.firm = orders.firm AND o.platform = orders.platform AND TRIM(o.sku) = TRIM(orders.sku) LIMIT 1))`;
 
+/** Names one seller SKU of one platform and firm, whatever the spacing and case of the SKU. */
+export const photoKey = (s: { platform: string; firm: string; sku: string }) => `${s.platform}\n${s.firm}\n${s.sku.trim().toLowerCase()}`;
+
+/** A photo of every seller SKU that has one, by photoKey. */
+export async function skuPhotos(db: D1Database): Promise<Map<string, string>> {
+  const { results } = await db
+    .prepare(
+      `SELECT o.platform, o.firm, TRIM(o.sku) AS sku, MAX(i.url) AS url
+       FROM order_images i JOIN orders o ON o.firm = i.firm AND o.sub_order_id = i.sub_order_id
+       WHERE TRIM(COALESCE(o.sku, '')) <> '' GROUP BY o.platform, o.firm, TRIM(o.sku) COLLATE NOCASE`,
+    )
+    .all<{ platform: string; firm: string; sku: string; url: string }>();
+  return new Map(results.map((r) => [photoKey(r), r.url]));
+}
+
 /** The largest photo the admin page takes through the server. */
 const PHOTO_MAX_BYTES = 1_500_000;
 

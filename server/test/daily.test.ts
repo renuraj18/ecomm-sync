@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cameBackList, comingBackDays, dateKey, groupDaily, type DailyRow } from "../src/daily.js";
+import { photoKey } from "../src/images.js";
 
 const row = (extra: Partial<DailyRow> = {}): DailyRow => ({
   platform: "Meesho", firm: "Shanthi Boutique", sub_order_id: "1", sku: "KOL-WINE-M", product: "Kolam saree",
@@ -33,6 +34,15 @@ describe("daily orders", () => {
     expect(groups[0]).toMatchObject({ orders: 3, qty: 4, value: 1800, returnedValue: 800, charges: 80, money: 920, perPiece: 450 });
     expect(groups[0]!.skus[0]).toMatchObject({ sku: "KOL-WINE-M", value: 1800, returnedValue: 800, charges: 80, money: 920, perPiece: 450 });
     expect(totals).toMatchObject({ charges: 80, money: 920 });
+  });
+
+  it("gives each seller SKU its own firm's photo, and none when there is none", () => {
+    const photo = "https://images.meesho.com/images/products/1/a_512.jpg";
+    const photos = new Map([[photoKey({ platform: "Meesho", firm: "Shanthi Boutique", sku: "kol-wine-m " }), photo]]);
+    const { groups } = groupDaily([row(), row({ sub_order_id: "2", firm: "Key2Global" })], masters, [], [], photos);
+    expect(groups[0]!.skus.map((s) => [s.firm, s.image])).toEqual(expect.arrayContaining([["Shanthi Boutique", photo], ["Key2Global", null]]));
+    // The master SKU takes the photo of one of its seller SKUs.
+    expect(groups[0]!.image).toBe(photo);
   });
 
   it("keeps unmapped seller SKUs in their own groups and counts them in the total", () => {

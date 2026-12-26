@@ -1,5 +1,6 @@
 import { formatSheetDate, normalizeDate } from "./dates.js";
 import { UserError } from "./errors.js";
+import { photoKey, skuPhotos } from "./images.js";
 import { MASTER_OF_ORDER } from "./sku-master.js";
 import { IN_TRANSIT, VALUE } from "./today.js";
 import { CAME_BACK, CAME_BACK_ONLY } from "./reports.js";
@@ -52,6 +53,8 @@ export interface DailyLine extends Money {
   platform: string;
   firm: string;
   sku: string;
+  /** Link to the product's photo; null with none. */
+  image: string | null;
   orders: number;
   /** Pieces cancelled. */
   cancelled: number;
@@ -69,6 +72,8 @@ export interface DailyGroup extends Money {
   name: string;
   variety: string;
   colour: string;
+  /** Photo of its most ordered seller SKU that has one; null with none. */
+  image: string | null;
   /** Orders placed in the period, not cancelled. */
   orders: number;
   /** Pieces cancelled. */
@@ -102,7 +107,7 @@ function settle(a: Raw): Money {
 }
 
 /** Groups one day's order lines by master SKU; mapped groups come first, largest first. */
-export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameBackRow[] = [], exchanges: ExchangeRow[] = []) {
+export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameBackRow[] = [], exchanges: ExchangeRow[] = [], photos: Map<string, string> = new Map()) {
   const byCode = new Map(masters.map((m) => [m.code.toUpperCase(), m]));
   const groups = new Map<string, DailyGroup>();
   const rawOf = new Map<object, Raw>();
@@ -120,6 +125,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
         name: code ? (m?.name || code) : (r.product?.trim() || sku),
         variety: code ? (m?.variety ?? "") : "",
         colour: code ? (m?.colour ?? "") : "",
+        image: null,
         orders: 0, cancelled: 0, cameBack: 0, exchanged: 0, netQty: 0, unpriced: 0, skus: [],
         ...settle(RAW()),
       };
@@ -129,7 +135,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
 
     let line = g.skus.find((s) => s.platform === r.platform && s.firm === r.firm && s.sku.toLowerCase() === sku.toLowerCase());
     if (!line) {
-      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, cameBack: 0, exchanged: 0, netQty: 0, ...settle(RAW()) };
+      line = { platform: r.platform, firm: r.firm, sku, image: photos.get(photoKey({ platform: r.platform, firm: r.firm, sku })) ?? null, orders: 0, cancelled: 0, cameBack: 0, exchanged: 0, netQty: 0, ...settle(RAW()) };
       g.skus.push(line);
       rawOf.set(line, RAW());
     }
@@ -190,13 +196,10 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
 
   const list = [...groups.values()].map((g) => {
     const gRaw = rawOf.get(g)!;
-    return {
-      ...g,
-      ...settle(gRaw),
-      skus: g.skus
-        .map((s) => ({ ...s, ...settle(rawOf.get(s)!) }))
-        .sort((a, b) => b.orders - a.orders || b.cameBack - a.cameBack || a.sku.localeCompare(b.sku)),
-    };
+    const skus = g.skus
+      .map((s) => ({ ...s, ...settle(rawOf.get(s)!) }))
+      .sort((a, b) => b.orders - a.orders || b.cameBack - a.cameBack || a.sku.localeCompare(b.sku));
+    return { ...g, ...settle(gRaw), image: skus.find((s) => s.image)?.image ?? null, skus };
   });
   list.sort((a, b) =>
     (a.master === null ? 1 : 0) - (b.master === null ? 1 : 0)
@@ -247,7 +250,7 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
   if (last < key) throw new UserError("The end date is before the start date.");
   if (daysBetween(key, last) + 1 > MAX_DAYS) throw new UserError(`Pick at most ${MAX_DAYS} days.`);
 
-  const [{ results: rows }, { results: masters }, { results: coming }, { results: back }, { results: exchanges }] = await Promise.all([
+  const [{ results: rows }, { results: masters }, { results: coming }, { results: back }, { results: exchanges }, photos] = await Promise.all([
     db
       .prepare(
         `SELECT platform, firm, sub_order_id, sku, product, qty, status, order_date, ${VALUE} AS value, ${MASTER_OF_ORDER} AS master
@@ -276,8 +279,9 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
       )
       .bind(key, last)
       .all<ExchangeRow>(),
+    skuPhotos(db),
   ]);
-  return { from, to, ...groupDaily(rows, masters, back, exchanges), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
+  return { from, to, ...groupDaily(rows, masters, back, exchanges, photos), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
 }
 
 /** Returns that came back between two date keys (yyyymmdd), by the day the site says they reached the seller. */
