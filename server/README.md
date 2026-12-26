@@ -100,7 +100,7 @@ After pickup Flipkart can leave an order out of every list. A Ready to Ship Flip
 
 ## Net quantity and Meesho exchanges
 
-On the Daily orders page **Net qty** is the pieces ordered in the period, less the cancelled ones and less the pieces that came back in it (whenever they were ordered), plus pieces sent out as exchanges. It is what left stock, so it can be below 0. **Net money** follows it: the value of what left, less the value and return charges of what came back. The Reports tab's net orders do not take returns off.
+On the Daily orders page **Net qty** is Qty (every piece ordered in the period), less the cancelled ones and less the pieces that came back in it (whenever they were ordered), plus pieces sent out as exchanges. It is what left stock, so it can be below 0. **Net money** follows it: the value of what left, less the value and return charges of what came back. The Reports tab's net orders do not take returns off.
 
 Meesho lists an exchange (`shipment_type: "exchange"`) under the original sale's sub-order number, with its own date and status. It is kept in `order_exchanges` and never changes the sale. Needs migration `0038_order_exchanges.sql`.
 

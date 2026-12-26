@@ -8,7 +8,7 @@ const row = (extra: Partial<DailyRow> = {}): DailyRow => ({
 const masters = [{ code: "KOL-WINE", colour: "Wine", name: "Kolam saree", variety: "Cotton" }];
 
 describe("daily orders", () => {
-  it("counts orders and totals per master SKU, leaving out cancelled ones from orders, qty and value", () => {
+  it("counts orders and totals per master SKU, leaving out cancelled ones from orders and value but not from qty", () => {
     const rows = [
       row({ sub_order_id: "1", qty: 2, value: 1000 }),
       row({ sub_order_id: "2", value: 500 }),
@@ -16,8 +16,8 @@ describe("daily orders", () => {
     ];
     const { groups, totals } = groupDaily(rows, masters);
     expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ master: "KOL-WINE", name: "Kolam saree", variety: "Cotton", colour: "Wine", orders: 2, cancelled: 1, qty: 3, value: 1500 });
-    expect(totals).toMatchObject({ orders: 2, cancelled: 1, qty: 3, value: 1500, unmapped: 0 });
+    expect(groups[0]).toMatchObject({ master: "KOL-WINE", name: "Kolam saree", variety: "Cotton", colour: "Wine", orders: 2, cancelled: 1, qty: 4, value: 1500 });
+    expect(totals).toMatchObject({ orders: 2, cancelled: 1, qty: 4, value: 1500, unmapped: 0 });
   });
 
   it("gives each master SKU and seller SKU its price per piece, came back value, return charges and net money", () => {
@@ -89,7 +89,7 @@ describe("daily orders", () => {
     ];
     // One of the pieces back is the same-day return; the 5 of another SKU were ordered earlier.
     const { groups, totals } = groupDaily(rows, masters, [back("KOL-WINE-M", 1), back("KOL-WINE-S", 5)]);
-    expect(groups[0]).toMatchObject({ qty: 4, cameBack: 6, netQty: -2 });
+    expect(groups[0]).toMatchObject({ qty: 5, cancelled: 1, cameBack: 6, netQty: -2, perPiece: 250 });
     expect(groups[0]!.skus.map((s) => [s.sku, s.netQty])).toEqual([["KOL-WINE-M", 3], ["KOL-WINE-S", -5]]);
     expect(totals.netQty).toBe(-2);
   });

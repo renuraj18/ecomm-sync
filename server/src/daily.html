@@ -189,7 +189,7 @@
           </thead>
           <tbody id="rows"></tbody>
         </table>
-        <p class="note">Qty is the pieces ordered in the period. Cancelled orders are left out of Qty and Value, and counted under Cancelled. Value leaves out lines with no price. Returns is the pieces that reached you back in the period, whenever they were ordered. Net qty is the pieces ordered, less cancelled and less returns, plus pieces sent out as exchanges: take it off your stock (a minus number means more came back than went out). A SKU that only had returns shows 0 under Qty. Net money goes with Net qty: the value less the value of the pieces that came back (shown under Returns) and their return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
+        <p class="note">Qty is every piece ordered in the period, cancelled ones too. Net qty is Qty less Cancelled less Returns, plus pieces sent out as exchanges: take it off your stock (a minus number means more came back than went out). Cancelled orders are left out of Value and Price per piece. Value leaves out lines with no price. Returns is the pieces that reached you back in the period, whenever they were ordered. A SKU that only had returns shows 0 under Qty. Net money goes with Net qty: the value less the value of the pieces that came back (shown under Returns) and their return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
       </section>
     </main>
   </div>
@@ -465,7 +465,7 @@
     total.appendChild(el("td", { "class": "num" }, num(t.cancelled)));
     total.appendChild(backCell(t));
     total.appendChild(netCell(t));
-    total.appendChild(el("td", { "class": "num hide-sm" }, t.qty ? money(t.value / t.qty) : "—"));
+    total.appendChild(el("td", { "class": "num hide-sm" }, t.qty > t.cancelled ? money(t.value / (t.qty - t.cancelled)) : "—"));
     total.appendChild(el("td", { "class": "num" }, money(t.value) + (t.unpriced ? " *" : "")));
     total.appendChild(el("td", { "class": "num" }, money(t.charges)));
     total.appendChild(el("td", { "class": "num" }, money(t.money)));

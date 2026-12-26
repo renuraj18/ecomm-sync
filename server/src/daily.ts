@@ -34,7 +34,7 @@ export interface DailyMaster {
 
 /** The money side of a group or a seller SKU. */
 export interface Money {
-  /** Pieces counted. */
+  /** Every piece ordered, cancelled ones included. */
   qty: number;
   value: number;
   /** Value of the pieces that came back in the period. */
@@ -43,7 +43,7 @@ export interface Money {
   charges: number;
   /** Goes with netQty: the value of the pieces that left, less the value and return charges of the ones that came back. */
   money: number;
-  /** Value per piece; null with no pieces. */
+  /** Value per piece not cancelled; null with none. */
   perPiece: number | null;
 }
 
@@ -53,6 +53,7 @@ export interface DailyLine extends Money {
   firm: string;
   sku: string;
   orders: number;
+  /** Pieces cancelled. */
   cancelled: number;
   /** Pieces of this SKU that came back as returns in the period, to add back to stock. */
   cameBack: number;
@@ -70,6 +71,7 @@ export interface DailyGroup extends Money {
   colour: string;
   /** Orders placed in the period, not cancelled. */
   orders: number;
+  /** Pieces cancelled. */
   cancelled: number;
   /** Pieces that came back as returns in the period (any order day). */
   cameBack: number;
@@ -80,8 +82,9 @@ export interface DailyGroup extends Money {
   unpriced: number;
   skus: DailyLine[];
 }
-type Raw = { qty: number; value: number; outValue: number; returnedValue: number; charges: number };
-const RAW = (): Raw => ({ qty: 0, value: 0, outValue: 0, returnedValue: 0, charges: 0 });
+// qty: the pieces not cancelled.
+type Raw = { qty: number; cancelled: number; value: number; outValue: number; returnedValue: number; charges: number };
+const RAW = (): Raw => ({ qty: 0, cancelled: 0, value: 0, outValue: 0, returnedValue: 0, charges: 0 });
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const money = (n: number) => Math.round(n * 100) / 100;
@@ -89,7 +92,7 @@ const money = (n: number) => Math.round(n * 100) / 100;
 /** Raw figures settled into money: what left less what came back and its return charges, and the value per piece. */
 function settle(a: Raw): Money {
   return {
-    qty: a.qty,
+    qty: a.qty + a.cancelled,
     value: money(a.value),
     returnedValue: money(a.returnedValue),
     charges: money(a.charges),
@@ -161,8 +164,11 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
     // Raw figures are kept on the group and line until the end, then settled.
     const gRaw = rawOf.get(g)!, lRaw = rawOf.get(line)!;
     if (r.status === "Cancelled") {
-      g.cancelled++;
-      line.cancelled++;
+      const pieces = r.qty ?? 1;
+      g.cancelled += pieces;
+      line.cancelled += pieces;
+      gRaw.cancelled += pieces;
+      lRaw.cancelled += pieces;
       continue;
     }
     const pieces = r.qty ?? 1;
