@@ -184,12 +184,12 @@
         <table id="table" hidden>
           <thead>
             <tr>
-              <th>Master SKU</th><th>Product</th><th class="num">Qty</th><th class="num">Came back</th><th class="num">Net qty</th><th class="num hide-sm">Price per piece</th><th class="num">Value</th><th class="num">Return charges</th><th class="num">Net money</th><th class="num">Cancelled</th>
+              <th>Master SKU</th><th>Product</th><th class="num">Qty</th><th class="num">Returns</th><th class="num">Net qty</th><th class="num hide-sm">Price per piece</th><th class="num">Value</th><th class="num">Return charges</th><th class="num">Net money</th><th class="num">Cancelled</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
-        <p class="note">Qty is the pieces ordered in the period. Cancelled orders are left out of Qty and Value, and counted under Cancelled. Value leaves out lines with no price. Came back is the pieces returned to you in the period, whenever they were ordered. Net qty is the pieces ordered, less cancelled and less came back, plus pieces sent out as exchanges: take it off your stock (a minus number means more came back than went out). A SKU that only had returns shows 0 under Qty. Net money goes with Net qty: the value less the value of the pieces that came back (shown under Came back) and their return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
+        <p class="note">Qty is the pieces ordered in the period. Cancelled orders are left out of Qty and Value, and counted under Cancelled. Value leaves out lines with no price. Returns is the pieces that reached you back in the period, whenever they were ordered. Net qty is the pieces ordered, less cancelled and less returns, plus pieces sent out as exchanges: take it off your stock (a minus number means more came back than went out). A SKU that only had returns shows 0 under Qty. Net money goes with Net qty: the value less the value of the pieces that came back (shown under Returns) and their return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
       </section>
     </main>
   </div>
@@ -401,7 +401,7 @@
     var t = data.totals;
     var cards = $("#cards"); cards.textContent = ""; cards.hidden = false;
     cards.appendChild(stat(num(t.qty), "Qty"));
-    cards.appendChild(stat(num(t.netQty), "Net qty", "", num(t.cameBack) + " came back"));
+    cards.appendChild(stat(num(t.netQty), "Net qty", "", "after " + num(t.cameBack) + (t.cameBack === 1 ? " return" : " returns")));
     cards.appendChild(stat(money(t.value), "Value"));
     cards.appendChild(stat(money(t.money), "Net money", "", "after returns"));
     var back = data.cameBack || { items: [], customer: 0, rto: 0, charges: 0 };
