@@ -47,7 +47,7 @@ const group = (type: "forward" | "exchange", o: { id: string; created: string; s
   awb: o.awb, packet_id: o.packet, shipment_type: type, grouping_key: "x",
   orders: [{
     order_num: SUB.split("_")[0], created_iso: o.created,
-    sub_orders: [{ shipment_type: type, id: o.id, sub_order_num: SUB, name: "Shirt set", quantity: 1, variation: o.size, product_sku: "SHIRT-1" }],
+    sub_orders: [{ shipment_type: type, id: o.id, sub_order_num: SUB, name: "Shirt set", quantity: 1, variation: o.size, product_sku: "SHIRT-1", price: 650 }],
   }],
 });
 const body = (...groups: unknown[]) => ({ data: { count: groups.length, groups } });
@@ -75,7 +75,7 @@ describe("Meesho exchanges", () => {
     await read(db, "shipped", sale, swap(2, "222"));
     expect(order(sql)).toEqual([{ order_date: "03-Dec-2026", size: "XL", status: "Shipped", awb: "111" }]);
     expect((await dailyOrders(db, { from: "03-Dec-2026" })).totals).toMatchObject({ orders: 1, netQty: 1 });
-    expect((await dailyOrders(db, { from: "10-Dec-2026" })).totals).toMatchObject({ orders: 0, exchanged: 1, netQty: 1 });
+    expect((await dailyOrders(db, { from: "10-Dec-2026" })).totals).toMatchObject({ orders: 0, exchanged: 1, netQty: 1, money: 650 });
     expect(sql.prepare("SELECT sub_order_id FROM order_codes WHERE code = '222'").get()).toEqual({ sub_order_id: SUB });
   });
 

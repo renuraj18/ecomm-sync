@@ -1,7 +1,7 @@
 import { formatSheetDate, normalizeDate } from "./dates.js";
 import { UserError } from "./errors.js";
 import { MASTER_OF_ORDER } from "./sku-master.js";
-import { IN_TRANSIT, IS_RETURN, VALUE } from "./today.js";
+import { IN_TRANSIT, VALUE } from "./today.js";
 import { CAME_BACK, CAME_BACK_ONLY } from "./reports.js";
 
 /**
@@ -20,15 +20,9 @@ export interface DailyRow {
   qty: number | null;
   status: string | null;
   order_date: string | null;
-  /** The day the return was raised (order_returns); a same-day return came back on the day it was placed. */
-  return_date: string | null;
   /** Null when the order has no price. */
   value: number | null;
   master: string | null;
-  /** 1 when the order was returned, on any day. */
-  is_return?: number | null;
-  /** Courier and customer return charges on the order. */
-  charges?: number | null;
 }
 
 export interface DailyMaster {
@@ -38,16 +32,16 @@ export interface DailyMaster {
   variety: string | null;
 }
 
-/** The money side of a group or a seller SKU, over the orders counted (not cancelled, not returned the same day). */
+/** The money side of a group or a seller SKU. */
 export interface Money {
   /** Pieces counted. */
   qty: number;
   value: number;
-  /** Value of the counted orders that were returned later. */
+  /** Value of the pieces that came back in the period. */
   returnedValue: number;
-  /** Return charges on the order lines, same-day returns included. */
+  /** Return charges on the pieces that came back in the period. */
   charges: number;
-  /** Value less returned value and return charges. */
+  /** Goes with netQty: the value of the pieces that left, less the value and return charges of the ones that came back. */
   money: number;
   /** Value per piece; null with no pieces. */
   perPiece: number | null;
@@ -60,7 +54,6 @@ export interface DailyLine extends Money {
   sku: string;
   orders: number;
   cancelled: number;
-  returned: number;
   /** Pieces of this SKU that came back as returns in the period, to add back to stock. */
   cameBack: number;
   /** Pieces sent out as exchanges raised in the period. */
@@ -75,11 +68,9 @@ export interface DailyGroup extends Money {
   name: string;
   variety: string;
   colour: string;
-  /** Orders placed that day, less the ones returned the same day. */
+  /** Orders placed in the period, not cancelled. */
   orders: number;
   cancelled: number;
-  /** Placed and delivered back on the same day; already left out of orders, qty and value. */
-  returned: number;
   /** Pieces that came back as returns in the period (any order day). */
   cameBack: number;
   /** Pieces sent out as exchanges raised in the period. */
@@ -89,20 +80,20 @@ export interface DailyGroup extends Money {
   unpriced: number;
   skus: DailyLine[];
 }
-type Raw = { qty: number; value: number; returnedValue: number; charges: number };
-const RAW = (): Raw => ({ qty: 0, value: 0, returnedValue: 0, charges: 0 });
+type Raw = { qty: number; value: number; outValue: number; returnedValue: number; charges: number };
+const RAW = (): Raw => ({ qty: 0, value: 0, outValue: 0, returnedValue: 0, charges: 0 });
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const money = (n: number) => Math.round(n * 100) / 100;
 
-/** Raw figures settled into money: the value less returns and return charges, and the value per piece. */
+/** Raw figures settled into money: what left less what came back and its return charges, and the value per piece. */
 function settle(a: Raw): Money {
   return {
     qty: a.qty,
     value: money(a.value),
     returnedValue: money(a.returnedValue),
     charges: money(a.charges),
-    money: money(a.value - a.returnedValue - a.charges),
+    money: money(a.outValue - a.returnedValue - a.charges),
     perPiece: a.qty ? money(a.value / a.qty) : null,
   };
 }
@@ -126,7 +117,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
         name: code ? (m?.name || code) : (r.product?.trim() || sku),
         variety: code ? (m?.variety ?? "") : "",
         colour: code ? (m?.colour ?? "") : "",
-        orders: 0, cancelled: 0, returned: 0, cameBack: 0, exchanged: 0, netQty: 0, unpriced: 0, skus: [],
+        orders: 0, cancelled: 0, cameBack: 0, exchanged: 0, netQty: 0, unpriced: 0, skus: [],
         ...settle(RAW()),
       };
       groups.set(key, g);
@@ -135,7 +126,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
 
     let line = g.skus.find((s) => s.platform === r.platform && s.firm === r.firm && s.sku.toLowerCase() === sku.toLowerCase());
     if (!line) {
-      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, returned: 0, cameBack: 0, exchanged: 0, netQty: 0, ...settle(RAW()) };
+      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, cameBack: 0, exchanged: 0, netQty: 0, ...settle(RAW()) };
       g.skus.push(line);
       rawOf.set(line, RAW());
     }
@@ -149,6 +140,10 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
     line.cameBack += pieces;
     g.netQty -= pieces;
     line.netQty -= pieces;
+    for (const raw of [rawOf.get(g)!, rawOf.get(line)!]) {
+      raw.returnedValue += r.value ?? 0;
+      raw.charges += r.charge ?? 0;
+    }
   }
 
   for (const r of exchanges) {
@@ -157,6 +152,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
     line.exchanged += r.qty;
     g.netQty += r.qty;
     line.netQty += r.qty;
+    for (const raw of [rawOf.get(g)!, rawOf.get(line)!]) raw.outValue += r.value ?? 0;
   }
 
   for (const r of rows) {
@@ -169,33 +165,20 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
       line.cancelled++;
       continue;
     }
-    // A same-day return counts here too: it is taken off again when it comes back.
     const pieces = r.qty ?? 1;
     g.netQty += pieces;
     line.netQty += pieces;
-    // Return charges are costs whether the order was returned on its day or later.
-    const charge = r.charges ?? 0;
-    gRaw.charges += charge;
-    lRaw.charges += charge;
-    // Returned on the day it was placed: listed, and subtracted from the day's orders.
-    if (r.status === "Returned" && r.return_date && r.return_date === r.order_date) {
-      g.returned++;
-      line.returned++;
-      continue;
-    }
+    const value = r.value ?? 0;
+    gRaw.outValue += value;
+    lRaw.outValue += value;
     g.orders++;
     line.orders++;
-    const value = r.value ?? 0;
     gRaw.qty += pieces;
     lRaw.qty += pieces;
     if (r.value === null || r.value === undefined) g.unpriced++;
     else {
       gRaw.value += value;
       lRaw.value += value;
-    }
-    if (r.is_return) {
-      gRaw.returnedValue += value;
-      lRaw.returnedValue += value;
     }
   }
 
@@ -221,7 +204,6 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
     totals: {
       orders: sum((g) => g.orders),
       cancelled: sum((g) => g.cancelled),
-      returned: sum((g) => g.returned),
       cameBack: sum((g) => g.cameBack),
       exchanged: sum((g) => g.exchanged),
       netQty: sum((g) => g.netQty),
@@ -262,9 +244,7 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
   const [{ results: rows }, { results: masters }, { results: coming }, { results: back }, { results: exchanges }] = await Promise.all([
     db
       .prepare(
-        `SELECT platform, firm, sub_order_id, sku, product, qty, status, order_date, ${VALUE} AS value, ${MASTER_OF_ORDER} AS master,
-           (${IS_RETURN}) AS is_return, COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) AS charges,
-           (SELECT r.date FROM order_returns r WHERE r.firm = orders.firm AND r.sub_order_id = orders.sub_order_id) AS return_date
+        `SELECT platform, firm, sub_order_id, sku, product, qty, status, order_date, ${VALUE} AS value, ${MASTER_OF_ORDER} AS master
          FROM orders WHERE ${DATE_KEY} BETWEEN ? AND ?`,
       )
       .bind(key, last)
@@ -284,7 +264,7 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
     cameBackRows(db, key, last),
     db
       .prepare(
-        `SELECT platform, orders.firm, sku, product, x.qty, ${MASTER_OF_ORDER} AS master FROM order_exchanges x
+        `SELECT platform, orders.firm, sku, product, x.qty, CASE WHEN price > 0 THEN price * x.qty END AS value, ${MASTER_OF_ORDER} AS master FROM order_exchanges x
          JOIN orders ON orders.firm = x.firm AND orders.sub_order_id = x.sub_order_id
          WHERE x.cancelled = 0 AND ${keyOf("x.date")} BETWEEN ? AND ?`,
       )
@@ -298,7 +278,7 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
 export function cameBackRows(db: D1Database, key: string, last: string) {
   return db
     .prepare(
-      `SELECT platform, firm, sku, product, size, qty, ${MASTER_OF_ORDER} AS master, return_type,
+      `SELECT platform, firm, sku, product, size, qty, ${VALUE} AS value, ${MASTER_OF_ORDER} AS master, return_type,
          CASE WHEN courier_return_charge IS NULL AND customer_return_charge IS NULL THEN NULL
            ELSE COALESCE(courier_return_charge, 0) + COALESCE(customer_return_charge, 0) END AS charge
        FROM orders WHERE status IS NOT 'Cancelled' AND ${CAME_BACK_ONLY} AND ${keyOf(CAME_BACK)} BETWEEN ? AND ?`,
@@ -322,6 +302,8 @@ export interface ExchangeRow {
   sku: string | null;
   product: string | null;
   qty: number;
+  /** The sale's price: the customer paid it and gets no refund on an exchange. */
+  value?: number | null;
   master: string | null;
 }
 
@@ -332,6 +314,7 @@ export interface CameBackRow {
   product: string | null;
   size: string | null;
   qty?: number | null;
+  value?: number | null;
   master?: string | null;
   return_type: string | null;
   /** Return charge on the line; null when the site gave none. */

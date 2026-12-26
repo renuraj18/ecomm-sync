@@ -3,7 +3,7 @@ import { cameBackList, comingBackDays, dateKey, groupDaily, type DailyRow } from
 
 const row = (extra: Partial<DailyRow> = {}): DailyRow => ({
   platform: "Meesho", firm: "Shanthi Boutique", sub_order_id: "1", sku: "KOL-WINE-M", product: "Kolam saree",
-  qty: 1, status: "Pending", order_date: "10-Dec-2026", return_date: null, value: 500, master: "KOL-WINE", ...extra,
+  qty: 1, status: "Pending", order_date: "10-Dec-2026", value: 500, master: "KOL-WINE", ...extra,
 });
 const masters = [{ code: "KOL-WINE", colour: "Wine", name: "Kolam saree", variety: "Cotton" }];
 
@@ -20,29 +20,19 @@ describe("daily orders", () => {
     expect(totals).toMatchObject({ orders: 2, cancelled: 1, qty: 3, value: 1500, unmapped: 0 });
   });
 
-  it("gives each master SKU and seller SKU its price per piece, returned value, return charges and net money", () => {
+  it("gives each master SKU and seller SKU its price per piece, came back value, return charges and net money", () => {
     const rows = [
       row({ sub_order_id: "1", qty: 2, value: 1000 }),
-      row({ sub_order_id: "2", value: 500, status: "Returned", return_date: "11-Dec-2026", is_return: 1, charges: 60 }),
-      row({ sub_order_id: "3", value: 300, status: "Returned", return_date: "10-Dec-2026", is_return: 1, charges: 20 }),
+      row({ sub_order_id: "2", value: 500, status: "Returned" }),
+      row({ sub_order_id: "3", value: 300, status: "Returned" }),
     ];
-    const { groups, totals } = groupDaily(rows, masters);
-    // Same-day return: left out of value, but its charge is still a cost.
-    expect(groups[0]).toMatchObject({ orders: 2, qty: 3, value: 1500, returnedValue: 500, charges: 80, money: 920, perPiece: 500 });
-    expect(groups[0]!.skus[0]).toMatchObject({ sku: "KOL-WINE-M", value: 1500, returnedValue: 500, charges: 80, money: 920, perPiece: 500 });
+    // Came back in the period: the same-day return, and an older order.
+    const back = (value: number, charge: number) => ({ platform: "Meesho", firm: "Shanthi Boutique", sku: "KOL-WINE-M", product: null, size: null, qty: 1, value, master: "KOL-WINE", return_type: null, charge });
+    const { groups, totals } = groupDaily(rows, masters, [back(300, 20), back(500, 60)]);
+    // 1800 left, 800 came back with 80 of charges.
+    expect(groups[0]).toMatchObject({ orders: 3, qty: 4, value: 1800, returnedValue: 800, charges: 80, money: 920, perPiece: 450 });
+    expect(groups[0]!.skus[0]).toMatchObject({ sku: "KOL-WINE-M", value: 1800, returnedValue: 800, charges: 80, money: 920, perPiece: 450 });
     expect(totals).toMatchObject({ charges: 80, money: 920 });
-  });
-
-  it("lists orders returned on the day they were placed and subtracts them", () => {
-    const rows = [
-      row({ sub_order_id: "1", qty: 2, value: 1000 }),
-      row({ sub_order_id: "2", value: 500, status: "Returned", return_date: "10-Dec-2026" }),
-      row({ sub_order_id: "3", value: 500, status: "Returned", return_date: "11-Dec-2026" }),
-    ];
-    const { groups, totals } = groupDaily(rows, masters);
-    expect(groups[0]).toMatchObject({ orders: 2, returned: 1, qty: 3, value: 1500 });
-    expect(groups[0]!.skus[0]).toMatchObject({ orders: 2, returned: 1 });
-    expect(totals).toMatchObject({ orders: 2, returned: 1 });
   });
 
   it("keeps unmapped seller SKUs in their own groups and counts them in the total", () => {
@@ -55,7 +45,7 @@ describe("daily orders", () => {
     expect(groups.map((g) => g.master)).toEqual(["KOL-WINE", null]);
     expect(groups[1]).toMatchObject({ name: "New listing", orders: 2, unpriced: 1, value: 200 });
     expect(groups[1]!.skus).toEqual([
-      expect.objectContaining({ platform: "Meesho", firm: "Shanthi Boutique", sku: "NEW-SKU", orders: 2, cancelled: 0, returned: 0 }),
+      expect.objectContaining({ platform: "Meesho", firm: "Shanthi Boutique", sku: "NEW-SKU", orders: 2, cancelled: 0 }),
     ]);
     expect(totals).toMatchObject({ orders: 3, unmapped: 2, unpriced: 1, value: 700 });
   });
@@ -90,16 +80,16 @@ describe("daily orders", () => {
     expect(r.totals.cameBack).toBe(1);
   });
 
-  it("takes cancelled and came back pieces off the net quantity, a same-day return only once", () => {
+  it("takes cancelled and came back pieces off the net quantity", () => {
     const back = (sku: string, qty: number) => ({ platform: "Meesho", firm: "Shanthi Boutique", sku, product: null, size: null, qty, master: "KOL-WINE", return_type: null, charge: null });
     const rows = [
       row({ sub_order_id: "1", qty: 3 }),
       row({ sub_order_id: "2", status: "Cancelled" }),
-      row({ sub_order_id: "3", status: "Returned", return_date: "10-Dec-2026" }),
+      row({ sub_order_id: "3", status: "Returned" }),
     ];
     // One of the pieces back is the same-day return; the 5 of another SKU were ordered earlier.
     const { groups, totals } = groupDaily(rows, masters, [back("KOL-WINE-M", 1), back("KOL-WINE-S", 5)]);
-    expect(groups[0]).toMatchObject({ qty: 3, cameBack: 6, netQty: -2 });
+    expect(groups[0]).toMatchObject({ qty: 4, cameBack: 6, netQty: -2 });
     expect(groups[0]!.skus.map((s) => [s.sku, s.netQty])).toEqual([["KOL-WINE-M", 3], ["KOL-WINE-S", -5]]);
     expect(totals.netQty).toBe(-2);
   });
@@ -113,7 +103,7 @@ describe("daily orders", () => {
   it("gives an empty result for a day with no orders", () => {
     expect(groupDaily([], masters)).toEqual({
       groups: [],
-      totals: { orders: 0, cancelled: 0, returned: 0, cameBack: 0, exchanged: 0, netQty: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
+      totals: { orders: 0, cancelled: 0, cameBack: 0, exchanged: 0, netQty: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
     });
   });
 
