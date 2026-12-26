@@ -257,6 +257,14 @@ async function saveReturnDates(db: D1Database, firm: string, patches: OrderPatch
   }
 }
 
+/** Exchanges sent out for an order. One that was cancelled stays cancelled when an older response is read again. */
+async function saveExchanges(db: D1Database, firm: string, patches: OrderPatch[]): Promise<void> {
+  const save = db.prepare(`INSERT INTO order_exchanges (firm, id, sub_order_id, date, qty, cancelled) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (firm, id) DO UPDATE SET cancelled = 1 WHERE excluded.cancelled = 1 AND order_exchanges.cancelled = 0`);
+  const stmts = patches.flatMap(({ subOrderId, exchange: x }) => (x ? [save.bind(firm, x.id, subOrderId, x.date, x.qty, x.cancelled ? 1 : 0)] : []));
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+}
+
 /** An older response read again never replaces a newer one. */
 async function saveClaims(db: D1Database, firm: string, patches: OrderPatch[]): Promise<void> {
   const stmts = patches.flatMap(({ subOrderId, claim: c }) =>
@@ -279,7 +287,9 @@ async function saveClaims(db: D1Database, firm: string, patches: OrderPatch[]): 
 export async function applyPatches(db: D1Database, firm: string, all: OrderPatch[]): Promise<number> {
   if (all.length === 0) return 0;
   const existing = await loadOrders(db, firm, [...new Set(all.map((p) => p.subOrderId))]);
-  const patches = all.filter((p) => !p.knownOnly || existing.has(p.subOrderId));
+  // An exchange can arrive in the same response as the sale it belongs to.
+  const known = new Set([...existing.keys(), ...all.flatMap((p) => (p.knownOnly ? [] : [p.subOrderId]))]);
+  const patches = all.filter((p) => !p.knownOnly || known.has(p.subOrderId));
   const changed = new Map<string, OrderRow>();
   for (const p of patches) {
     const current = changed.get(p.subOrderId) ?? existing.get(p.subOrderId) ?? emptyOrder(firm, p.subOrderId);
@@ -297,6 +307,7 @@ export async function applyPatches(db: D1Database, firm: string, all: OrderPatch
   await saveExtra(db, firm, patches, "returnExpected", "order_expected", "date");
   await saveExtra(db, firm, patches, "returnReceived", "order_received", "date");
   await saveClaims(db, firm, patches);
+  await saveExchanges(db, firm, patches);
   return rows.length;
 }
 

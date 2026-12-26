@@ -57,8 +57,18 @@ export interface OrderPatch {
   returnExpected?: string | null;
   /** The claim's details; kept apart from the order (order_claims). */
   claim?: ClaimInfo;
+  /** Set when the line is an exchange of the order, not the order itself; kept apart (order_exchanges). */
+  exchange?: ExchangeInfo;
   /** Product photo link; kept apart from the order (order_images). */
   image?: string | null;
+}
+
+/** A piece sent out in exchange for the one the customer returns. */
+export interface ExchangeInfo {
+  id: string;
+  date: string | null;
+  qty: number;
+  cancelled: boolean;
 }
 
 export interface ClaimInfo {

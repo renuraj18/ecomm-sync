@@ -90,10 +90,30 @@ describe("daily orders", () => {
     expect(r.totals.cameBack).toBe(1);
   });
 
+  it("takes cancelled and came back pieces off the net quantity, a same-day return only once", () => {
+    const back = (sku: string, qty: number) => ({ platform: "Meesho", firm: "Shanthi Boutique", sku, product: null, size: null, qty, master: "KOL-WINE", return_type: null, charge: null });
+    const rows = [
+      row({ sub_order_id: "1", qty: 3 }),
+      row({ sub_order_id: "2", status: "Cancelled" }),
+      row({ sub_order_id: "3", status: "Returned", return_date: "10-Dec-2026" }),
+    ];
+    // One of the pieces back is the same-day return; the 5 of another SKU were ordered earlier.
+    const { groups, totals } = groupDaily(rows, masters, [back("KOL-WINE-M", 1), back("KOL-WINE-S", 5)]);
+    expect(groups[0]).toMatchObject({ qty: 3, cameBack: 6, netQty: -2 });
+    expect(groups[0]!.skus.map((s) => [s.sku, s.netQty])).toEqual([["KOL-WINE-M", 3], ["KOL-WINE-S", -5]]);
+    expect(totals.netQty).toBe(-2);
+  });
+
+  it("counts an exchange piece as sent out, but not as an order", () => {
+    const x = { platform: "Meesho", firm: "Shanthi Boutique", sku: "KOL-WINE-M", product: null, qty: 1, master: "KOL-WINE" };
+    const { groups } = groupDaily([row()], masters, [], [x]);
+    expect(groups[0]).toMatchObject({ orders: 1, qty: 1, exchanged: 1, netQty: 2 });
+  });
+
   it("gives an empty result for a day with no orders", () => {
     expect(groupDaily([], masters)).toEqual({
       groups: [],
-      totals: { orders: 0, cancelled: 0, returned: 0, cameBack: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
+      totals: { orders: 0, cancelled: 0, returned: 0, cameBack: 0, exchanged: 0, netQty: 0, qty: 0, value: 0, returnedValue: 0, charges: 0, money: 0, unpriced: 0, unmapped: 0 },
     });
   });
 

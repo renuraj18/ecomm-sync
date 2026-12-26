@@ -222,12 +222,17 @@ function collect(node: unknown, ctx: Fields, out: Fields[], depth = 0): void {
   }
 }
 
+/** A line of the orders tabs that sends out a replacement, not the sale itself. */
+const isExchange = (f: Fields): boolean => str(f.get("shipmenttype"))?.toLowerCase() === "exchange";
+
 /** Order lines inside an order line (sub-orders of an order) are returned, the parent is not. */
 function dedupeById(lines: Fields[]): Fields[] {
   const byId = new Map<string, Fields>();
   for (const f of lines) {
-    const id = str(pick(f, KEYS.subOrder));
-    if (!id) continue;
+    const subOrder = str(pick(f, KEYS.subOrder));
+    if (!subOrder) continue;
+    // An exchange has the sub-order number of the original sale: never mix the two.
+    const id = isExchange(f) ? `${subOrder} ${str(pick(f, ["id"])) ?? "exchange"}` : subOrder;
     const prev = byId.get(id) ?? new Map<string, Scalar>();
     const merged: Fields = new Map([...prev, ...f]);
     keepNotDownloaded(merged, prev, f);
@@ -299,7 +304,27 @@ function plainText(value: string | null): string | null {
   return text.slice(0, 700) || null;
 }
 
+/**
+ * An exchange of an order already sold. It says nothing about the sale's own date, size or
+ * status (a cancelled exchange leaves the sale standing); only its label codes are kept
+ * on the order, so scanning the parcel still finds it.
+ */
+function exchangePatch(f: Fields, status: string | null): OrderPatch {
+  const subOrderId = str(pick(f, KEYS.subOrder))!;
+  const id = str(pick(f, ["id"]));
+  return {
+    subOrderId,
+    knownOnly: true,
+    shipmentCode: str(pick(f, KEYS.awb)),
+    packetId: str(pick(f, ["packetid"])),
+    ...(id && {
+      exchange: { id, date: normalizeDate(pick(f, KEYS.orderDate)), qty: num(pick(f, KEYS.qty)) ?? 1, cancelled: status === "Cancelled" },
+    }),
+  };
+}
+
 function toPatch(f: Fields, page: PageKind): OrderPatch {
+  if (page.kind === "orders" && isExchange(f)) return exchangePatch(f, page.status);
   const patch: OrderPatch = {
     subOrderId: str(pick(f, KEYS.subOrder))!,
     sku: str(pick(f, KEYS.sku)),

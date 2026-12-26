@@ -96,6 +96,8 @@
   .dcol small { display: block; margin-top: 4px; white-space: nowrap; }
   .stat.link { cursor: pointer; }
   .stat.link:hover { border-color: var(--accent); }
+  td.net { font-weight: 700; }
+  td.net small { display: block; font-weight: 400; color: var(--muted); }
   td.back { color: var(--info); font-weight: 700; }
   @media (max-width: 640px) { th.hide-sm, td.hide-sm { display: none; } }
 </style>
@@ -182,12 +184,12 @@
         <table id="table" hidden>
           <thead>
             <tr>
-              <th>Master SKU</th><th>Product</th><th class="num">Orders</th><th class="num hide-sm">Qty</th><th class="num hide-sm">Price per piece</th><th class="num">Value</th><th class="num">Came back</th><th class="num">Returned same day</th><th class="num">Return charges</th><th class="num">Net money</th><th class="num">Cancelled</th>
+              <th>Master SKU</th><th>Product</th><th class="num">Orders</th><th class="num hide-sm">Qty</th><th class="num">Came back</th><th class="num">Net qty</th><th class="num hide-sm">Price per piece</th><th class="num">Value</th><th class="num">Returned same day</th><th class="num">Return charges</th><th class="num">Net money</th><th class="num">Cancelled</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
-        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Came back is the pieces returned to you in the period, whenever they were ordered: add them back to stock. A SKU that only had returns shows 0 orders. Net money is the value less the value of orders returned later and the return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
+        <p class="note">Orders are order lines (sub-orders). Orders returned on the day they were placed are listed as Returned same day and subtracted from Orders, Qty and Value. Cancelled orders are left out of those totals too. Value leaves out lines with no price. Came back is the pieces returned to you in the period, whenever they were ordered. Net qty is the pieces ordered, less cancelled and less came back, plus pieces sent out as exchanges: take it off your stock (a minus number means more came back than went out). A SKU that only had returns shows 0 orders. Net money is the value less the value of orders returned later and the return charges. Click a master SKU to show its seller SKUs; click again to hide them.</p>
       </section>
     </main>
   </div>
@@ -216,6 +218,13 @@
   // Price per piece: value over pieces; a dash when no piece has a price yet.
   function perPiece(x) { return x.perPiece == null ? "—" : money(x.perPiece); }
   function num(n) { return Number(n || 0).toLocaleString("en-IN"); }
+
+  // What left stock; exchange pieces sent out are named, as no other column shows them.
+  function netCell(x) {
+    var td = el("td", { "class": "num net" }, num(x.netQty));
+    if (x.exchanged) td.appendChild(el("small", null, "incl. " + num(x.exchanged) + (x.exchanged === 1 ? " exchange" : " exchanges")));
+    return td;
+  }
 
   // Sheet date (10-Dec-2026) ↔ input value (2026-12-10).
   function toIso(sheet) {
@@ -386,6 +395,7 @@
     var cards = $("#cards"); cards.textContent = ""; cards.hidden = false;
     cards.appendChild(stat(num(t.orders), "Orders"));
     cards.appendChild(stat(num(t.qty), "Qty"));
+    cards.appendChild(stat(num(t.netQty), "Net qty", "", num(t.cameBack) + " came back"));
     cards.appendChild(stat(money(t.value), "Value"));
     var back = data.cameBack || { items: [], customer: 0, rto: 0, charges: 0 };
     var backTile = stat(num(back.items.length), "Returns", "", num(back.customer) + " customer \u00b7 " + num(back.rto) + " courier \u00b7 " + money(back.charges));
@@ -412,9 +422,10 @@
       tr.appendChild(nameCell);
       tr.appendChild(el("td", { "class": "num" }, num(g.orders)));
       tr.appendChild(el("td", { "class": "num hide-sm" }, num(g.qty)));
+      tr.appendChild(el("td", { "class": "num" + (g.cameBack ? " back" : "") }, num(g.cameBack)));
+      tr.appendChild(netCell(g));
       tr.appendChild(el("td", { "class": "num hide-sm" }, perPiece(g)));
       tr.appendChild(el("td", { "class": "num" }, money(g.value) + (g.unpriced ? " *" : "")));
-      tr.appendChild(el("td", { "class": "num" + (g.cameBack ? " back" : "") }, num(g.cameBack)));
       tr.appendChild(el("td", { "class": "num" }, num(g.returned)));
       tr.appendChild(el("td", { "class": "num" }, money(g.charges)));
       tr.appendChild(el("td", { "class": "num" }, money(g.money)));
@@ -431,9 +442,10 @@
           sub.appendChild(el("td", null, s.platform + " · " + s.firm));
           sub.appendChild(el("td", { "class": "num" }, num(s.orders)));
           sub.appendChild(el("td", { "class": "num hide-sm" }, num(s.qty)));
+          sub.appendChild(el("td", { "class": "num" + (s.cameBack ? " back" : "") }, num(s.cameBack)));
+          sub.appendChild(netCell(s));
           sub.appendChild(el("td", { "class": "num hide-sm" }, perPiece(s)));
           sub.appendChild(el("td", { "class": "num" }, money(s.value)));
-          sub.appendChild(el("td", { "class": "num" + (s.cameBack ? " back" : "") }, num(s.cameBack)));
           sub.appendChild(el("td", { "class": "num" }, num(s.returned)));
           sub.appendChild(el("td", { "class": "num" }, money(s.charges)));
           sub.appendChild(el("td", { "class": "num" }, money(s.money)));
@@ -448,9 +460,10 @@
     total.appendChild(el("td", null, num(data.groups.length) + " master SKUs"));
     total.appendChild(el("td", { "class": "num" }, num(t.orders)));
     total.appendChild(el("td", { "class": "num hide-sm" }, num(t.qty)));
+    total.appendChild(el("td", { "class": "num" }, num(t.cameBack)));
+    total.appendChild(netCell(t));
     total.appendChild(el("td", { "class": "num hide-sm" }, t.qty ? money(t.value / t.qty) : "—"));
     total.appendChild(el("td", { "class": "num" }, money(t.value) + (t.unpriced ? " *" : "")));
-    total.appendChild(el("td", { "class": "num" }, num(t.cameBack)));
     total.appendChild(el("td", { "class": "num" }, num(t.returned)));
     total.appendChild(el("td", { "class": "num" }, money(t.charges)));
     total.appendChild(el("td", { "class": "num" }, money(t.money)));
@@ -458,7 +471,7 @@
     body.appendChild(total);
     if (t.unpriced) {
       var note = el("tr", { "class": "sub" });
-      note.appendChild(el("td", { "colspan": "11" }, "* " + num(t.unpriced) + " order lines have no price, so the value leaves them out."));
+      note.appendChild(el("td", { "colspan": "12" }, "* " + num(t.unpriced) + " order lines have no price, so the value leaves them out."));
       body.appendChild(note);
     }
   }

@@ -63,6 +63,10 @@ export interface DailyLine extends Money {
   returned: number;
   /** Pieces of this SKU that came back as returns in the period, to add back to stock. */
   cameBack: number;
+  /** Pieces sent out as exchanges raised in the period. */
+  exchanged: number;
+  /** Pieces ordered (not cancelled) and sent as exchanges, less pieces that came back: what left stock. Below 0 when more came back. */
+  netQty: number;
 }
 
 export interface DailyGroup extends Money {
@@ -78,6 +82,10 @@ export interface DailyGroup extends Money {
   returned: number;
   /** Pieces that came back as returns in the period (any order day). */
   cameBack: number;
+  /** Pieces sent out as exchanges raised in the period. */
+  exchanged: number;
+  /** Pieces ordered (not cancelled) and sent as exchanges, less pieces that came back: what left stock. Below 0 when more came back. */
+  netQty: number;
   unpriced: number;
   skus: DailyLine[];
 }
@@ -100,7 +108,7 @@ function settle(a: Raw): Money {
 }
 
 /** Groups one day's order lines by master SKU; mapped groups come first, largest first. */
-export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameBackRow[] = []) {
+export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameBackRow[] = [], exchanges: ExchangeRow[] = []) {
   const byCode = new Map(masters.map((m) => [m.code.toUpperCase(), m]));
   const groups = new Map<string, DailyGroup>();
   const rawOf = new Map<object, Raw>();
@@ -118,7 +126,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
         name: code ? (m?.name || code) : (r.product?.trim() || sku),
         variety: code ? (m?.variety ?? "") : "",
         colour: code ? (m?.colour ?? "") : "",
-        orders: 0, cancelled: 0, returned: 0, cameBack: 0, unpriced: 0, skus: [],
+        orders: 0, cancelled: 0, returned: 0, cameBack: 0, exchanged: 0, netQty: 0, unpriced: 0, skus: [],
         ...settle(RAW()),
       };
       groups.set(key, g);
@@ -127,7 +135,7 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
 
     let line = g.skus.find((s) => s.platform === r.platform && s.firm === r.firm && s.sku.toLowerCase() === sku.toLowerCase());
     if (!line) {
-      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, returned: 0, cameBack: 0, ...settle(RAW()) };
+      line = { platform: r.platform, firm: r.firm, sku, orders: 0, cancelled: 0, returned: 0, cameBack: 0, exchanged: 0, netQty: 0, ...settle(RAW()) };
       g.skus.push(line);
       rawOf.set(line, RAW());
     }
@@ -139,6 +147,16 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
     const pieces = r.qty ?? 1;
     g.cameBack += pieces;
     line.cameBack += pieces;
+    g.netQty -= pieces;
+    line.netQty -= pieces;
+  }
+
+  for (const r of exchanges) {
+    const { g, line } = place(r);
+    g.exchanged += r.qty;
+    line.exchanged += r.qty;
+    g.netQty += r.qty;
+    line.netQty += r.qty;
   }
 
   for (const r of rows) {
@@ -151,6 +169,10 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
       line.cancelled++;
       continue;
     }
+    // A same-day return counts here too: it is taken off again when it comes back.
+    const pieces = r.qty ?? 1;
+    g.netQty += pieces;
+    line.netQty += pieces;
     // Return charges are costs whether the order was returned on its day or later.
     const charge = r.charges ?? 0;
     gRaw.charges += charge;
@@ -163,7 +185,6 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
     }
     g.orders++;
     line.orders++;
-    const pieces = r.qty ?? 1;
     const value = r.value ?? 0;
     gRaw.qty += pieces;
     lRaw.qty += pieces;
@@ -202,6 +223,8 @@ export function groupDaily(rows: DailyRow[], masters: DailyMaster[], back: CameB
       cancelled: sum((g) => g.cancelled),
       returned: sum((g) => g.returned),
       cameBack: sum((g) => g.cameBack),
+      exchanged: sum((g) => g.exchanged),
+      netQty: sum((g) => g.netQty),
       qty: sum((g) => g.qty),
       value: money(sum((g) => g.value)),
       returnedValue: money(sum((g) => g.returnedValue)),
@@ -236,7 +259,7 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
   if (last < key) throw new UserError("The end date is before the start date.");
   if (daysBetween(key, last) + 1 > MAX_DAYS) throw new UserError(`Pick at most ${MAX_DAYS} days.`);
 
-  const [{ results: rows }, { results: masters }, { results: coming }, { results: back }] = await Promise.all([
+  const [{ results: rows }, { results: masters }, { results: coming }, { results: back }, { results: exchanges }] = await Promise.all([
     db
       .prepare(
         `SELECT platform, firm, sub_order_id, sku, product, qty, status, order_date, ${VALUE} AS value, ${MASTER_OF_ORDER} AS master,
@@ -259,8 +282,16 @@ export async function dailyOrders(db: D1Database, query: { from?: string | null;
       .bind(key, last)
       .all<ComingRow>(),
     cameBackRows(db, key, last),
+    db
+      .prepare(
+        `SELECT platform, orders.firm, sku, product, x.qty, ${MASTER_OF_ORDER} AS master FROM order_exchanges x
+         JOIN orders ON orders.firm = x.firm AND orders.sub_order_id = x.sub_order_id
+         WHERE x.cancelled = 0 AND ${keyOf("x.date")} BETWEEN ? AND ?`,
+      )
+      .bind(key, last)
+      .all<ExchangeRow>(),
   ]);
-  return { from, to, ...groupDaily(rows, masters, back), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
+  return { from, to, ...groupDaily(rows, masters, back, exchanges), comingBack: comingBackDays(coming, from, to), cameBack: cameBackList(back) };
 }
 
 /** Returns that came back between two date keys (yyyymmdd), by the day the site says they reached the seller. */
@@ -282,6 +313,16 @@ export async function cameBackDay(db: D1Database, day: string | null, now = Date
   if (!d) throw new UserError("That is not a date.");
   const { results } = await cameBackRows(db, dateKey(d), dateKey(d));
   return { date: d, ...cameBackList(results) };
+}
+
+/** A piece sent out in exchange for one the customer returns. */
+export interface ExchangeRow {
+  platform: string;
+  firm: string;
+  sku: string | null;
+  product: string | null;
+  qty: number;
+  master: string | null;
 }
 
 export interface CameBackRow {

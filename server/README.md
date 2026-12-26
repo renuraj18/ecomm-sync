@@ -98,6 +98,12 @@ Order ids link to the seller site (`sellerPage` in `src/admin.html`). Amazon ope
 
 After pickup Flipkart can leave an order out of every list. A Ready to Ship Flipkart order that syncs have not seen on any list for 45 minutes has been picked up (Seller Hub shows it In Transit), so it is marked **Shipped** provisionally, like Meesho and Amazon orders that leave their ready lists; a later Ready to Ship read moves it back, and a cancellation or a real In Transit / Completed read replaces it. A Pending order not seen for 45 minutes keeps its status and shows **Check on Flipkart** instead of an urgency, and is left out of the Overdue and due-for-pickup figures (`src/listed.ts`). Needs migration `0020_order_listed.sql` and the extension reloaded, so that unchanged lists are still sent.
 
+## Net quantity and Meesho exchanges
+
+On the Daily orders page **Net qty** is the pieces ordered in the period, less the cancelled ones and less the pieces that came back in it (whenever they were ordered), plus pieces sent out as exchanges. It is what left stock, so it can be below 0. The Reports tab's net orders do not take returns off.
+
+Meesho lists an exchange (`shipment_type: "exchange"`) under the original sale's sub-order number, with its own date and status. It is kept in `order_exchanges` and never changes the sale. Needs migration `0038_order_exchanges.sql`.
+
 ## Return charts
 
 The Returns tab charts returns raised in each of the last four weeks and the average return charge, from the day each return was raised (`order_returns`). Counts are shown, not return rates: Meesho returns often carry no order date to compare against.
