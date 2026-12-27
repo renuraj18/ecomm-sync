@@ -560,7 +560,10 @@
   .msku-linkhead { display: none; }
   .msku-link { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .msku-link:last-child { border-bottom: 0; }
-  .msku-link input[type="checkbox"], .msku-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  label.sku-all { display: flex; gap: 6px; align-items: center; white-space: nowrap; font: inherit; color: inherit; cursor: pointer; }
+  label.msku-all { display: flex; gap: 10px; align-items: center; width: fit-content; min-height: 40px; margin-top: 4px; padding: 0 10px; font-weight: 600; cursor: pointer; }
+  label.msku-all[hidden] { display: none; }
+  .msku-all input, .msku-link input[type="checkbox"], .msku-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
   .msku-link .name, .msku-pick .name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
   .msku-link .sub, .msku-pick .sub { font-size: 12px; color: var(--muted); font-weight: 400; }
   .msku-link .fig { display: none; }
@@ -1237,7 +1240,7 @@
             <button class="btn secondary small" id="sku-bulk-unmap" type="button">Unlink</button>
           </div>
           <datalist id="sku-codes"></datalist>
-          <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><input type="checkbox" id="sku-all" aria-label="Tick all shown"></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
+          <div class="scroll" style="margin-top:12px"><table id="sku-table"><thead><tr><th><label class="sku-all"><input type="checkbox" id="sku-all"> Select all</label></th><th>SKU</th><th>Master SKU</th><th class="num">Selling price</th><th class="num">Cost</th><th class="num">Price − cost</th><th>Firm</th><th class="num">Orders</th><th>Product</th></tr></thead><tbody></tbody></table></div>
           <p class="hint" id="sku-more"></p>
         </section>
       </div>
@@ -1309,8 +1312,9 @@
             </div>
             <div class="msku-chips" id="msku-link-platforms" style="margin-top:8px"></div>
             <input type="search" id="msku-links-search" placeholder="Find in these" aria-label="Find a linked seller SKU" style="width:100%;margin-top:8px">
-            <p class="hint" id="msku-relink-hint" style="margin:8px 0 0">Linked to the wrong master SKU? Use Relink. Tick several to relink them together.</p>
+            <p class="hint" id="msku-relink-hint" style="margin:8px 0 0">Linked to the wrong master SKU? Use Relink. Tick several, or Select all, to relink them together.</p>
             <div class="msku-tickbar" id="msku-tickbar" hidden><strong id="msku-ticked"></strong><button class="btn small" type="button" id="msku-relink-ticked">Relink ticked</button><button class="linkbtn" type="button" id="msku-untick">Clear</button></div>
+            <label class="msku-all" id="msku-all-row"><input type="checkbox" id="msku-all"> <span id="msku-all-text"></span></label>
             <div class="msku-list" id="msku-links" style="margin-top:8px"></div>
             <button class="linkbtn" type="button" id="msku-links-more" hidden></button>
             </div>
@@ -4824,8 +4828,15 @@
     return el("div", null, [el("div", { class: "name", text: s.sku }),
       el("div", { class: "sub", text: [s.platform, s.firm, s.price == null ? null : rupees(s.price), plural(s.orders, "order", "orders"), extra].filter(Boolean).join(" · ") })]);
   }
+  /** The open master SKU's seller SKUs that match the platform and search picked. */
+  function matchingLinks() {
+    var query = $("#msku-links-search").value.trim().toLowerCase();
+    return linkedTo(mskuEditing).filter(function (s) {
+      return (!mskuLinkPlatform || s.platform === mskuLinkPlatform) && (!query || [s.sku, s.firm, s.product].join(" ").toLowerCase().indexOf(query) >= 0);
+    });
+  }
   function renderLinks() {
-    var all = linkedTo(mskuEditing), query = $("#msku-links-search").value.trim().toLowerCase(), counts = {};
+    var all = linkedTo(mskuEditing), counts = {};
     all.forEach(function (s) { counts[s.platform] = (counts[s.platform] || 0) + 1; });
     var platforms = Object.keys(counts).sort();
     if (mskuLinkPlatform && !counts[mskuLinkPlatform]) mskuLinkPlatform = "";
@@ -4835,9 +4846,7 @@
       return el("button", { class: "chip", type: "button", "aria-pressed": String(mskuLinkPlatform === c[0]), text: c[1], onclick: function () { mskuLinkPlatform = c[0]; mskuLinksAll = false; renderLinks(); } });
     }));
     $("#msku-links-search").hidden = all.length < 8;
-    var list = all.filter(function (s) {
-      return (!mskuLinkPlatform || s.platform === mskuLinkPlatform) && (!query || [s.sku, s.firm, s.product].join(" ").toLowerCase().indexOf(query) >= 0);
-    });
+    var list = matchingLinks();
     var shown = mskuLinksAll ? list : list.slice(0, 20), box = $("#msku-links");
     var cost = (findMaster(mskuEditing) || {}).effectiveCost;
     box.replaceChildren.apply(box, shown.length ? [el("div", { class: "msku-linkhead" }, [el("span"), el("span"), el("span", { text: "Seller SKU" }), el("span", { class: "num", text: "Sells at" }),
@@ -4867,7 +4876,19 @@
   function renderTicked() {
     var n = tickedSkus().length;
     $("#msku-tickbar").hidden = !n; $("#msku-ticked").textContent = n + " ticked";
+    var list = matchingLinks(), on = list.filter(function (s) { return mskuTicked.has(skuKey(s)); }).length;
+    $("#msku-all-row").hidden = list.length < 2;
+    $("#msku-all-text").textContent = "Select all " + list.length;
+    $("#msku-all").checked = list.length > 0 && on === list.length;
+    $("#msku-all").indeterminate = on > 0 && on < list.length;
   }
+  // Ticks every seller SKU that matches, and shows them all, so nothing is ticked out of sight.
+  $("#msku-all").addEventListener("change", function () {
+    var on = this.checked;
+    matchingLinks().forEach(function (s) { if (on) mskuTicked.add(skuKey(s)); else mskuTicked.delete(skuKey(s)); });
+    if (on) mskuLinksAll = true;
+    renderLinks();
+  });
   $("#msku-untick").addEventListener("click", function () { mskuTicked.clear(); renderLinks(); });
   $("#msku-relink-ticked").addEventListener("click", function () { openRelink(tickedSkus()); });
 
