@@ -57,8 +57,7 @@ describe("Marketplace facts", () => {
     const ads = readFacts("https://seller.flipkart.com/fed-ads/api", FK, {
       data: { getData: { businessAccount: { adAccount: { campaignList: { list: [{ id: "X", name: "PLA", status: "DAILY_BUDGET_MET", budget: 300, budgetType: "DAILY_BUDGET", metricsInfo: { cost: 1101, totalConvertedRevenue: 821, totalConvertedUnits: 1 } }] } } } } },
     });
-    const [card] = groupFacts(ads.map((f) => ({ ...f, firm: "A", data: JSON.stringify(f.data), at: "2026-12-07T10:00:00Z" })));
-    expect(card!.summary).toMatchObject({ spend: 1101, revenue: 821, orders: 1, roi: 0.75 });
+    expect(ads).toMatchObject([{ key: "X", data: { spend: 1101, revenue: 821, orders: 1 } }]);
   });
 
   it("reads Amazon stock by the page's filter", () => {

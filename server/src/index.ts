@@ -1,3 +1,4 @@
+import { adsReport, saveCampaignDays } from "./ads.js";
 import { IMAGE_HOSTS, photoResponse } from "./images.js";
 import ADMIN_HTML from "./admin.html";
 import BOARD_HTML from "./board.html";
@@ -234,6 +235,7 @@ async function handleCapture(req: Request, env: Env, device: Device): Promise<Re
     // Saved even when the response is already stored: unchanged figures are still current.
     const facts = readFacts(apiUrl, c.pageUrl, parseJsonSafe(c.text));
     await saveFacts(env.DB, device.firm, facts, new Date().toISOString());
+    await saveCampaignDays(env.DB, device.firm, facts, new Date().toISOString());
     await saveOrderPayments(env.DB, device.firm, readOrderPayments(apiUrl, c.pageUrl, parseJsonSafe(c.text)), new Date().toISOString());
     // The catalog ID / FSN / ASIN of each seller SKU in it, for the SKU master.
     await saveListings(env.DB, device.firm, readListings(c.pageUrl, parseJsonSafe(c.text)), new Date().toISOString());
@@ -483,7 +485,8 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
     return json(await dailyOrders(env.DB, { from: url.searchParams.get("from"), to: url.searchParams.get("to") }));
   }
   if (p === "/photo" && m === "GET") return photoResponse(url.searchParams.get("u"));
-  const section = p.match(/^\/market\/(stock|payments|ads)$/);
+  if (p === "/ads" && m === "GET") return json(await adsReport(env.DB));
+  const section = p.match(/^\/market\/(stock|payments)$/);
   if (section && m === "GET") {
     return json(await marketSection(env.DB, section[1] as Section, { includePaused: url.searchParams.get("paused") === "1" }));
   }
@@ -599,7 +602,9 @@ async function handleAdminApi(req: Request, env: Env, url: URL): Promise<Respons
       const parsed = parseJsonSafe(c.body);
       if (parsed === null) continue;
       const { patches, prices } = extract(parsed, c.page_url);
-      await saveFacts(env.DB, c.firm, readFacts(c.api_url, c.page_url, parsed), c.created_at);
+      const facts = readFacts(c.api_url, c.page_url, parsed);
+      await saveFacts(env.DB, c.firm, facts, c.created_at);
+      await saveCampaignDays(env.DB, c.firm, facts, c.created_at);
       await saveOrderPayments(env.DB, c.firm, readOrderPayments(c.api_url, c.page_url, parsed), c.created_at);
       await saveListings(env.DB, c.firm, readListings(c.page_url, parsed), c.created_at);
       changed += await applyPatches(env.DB, c.firm, patches);

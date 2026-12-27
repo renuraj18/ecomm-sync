@@ -138,13 +138,15 @@ Money settled to the bank goes by payment date; payouts below zero are never sen
 
 ## Stock, payments and ads
 
-The **Stock**, **Payments** and **Ads** tabs show each marketplace's own summary figures per firm (`src/market-facts.ts`). A full sync reads them by opening the panel's own pages; nothing is clicked for them, and nothing reaches the Google Sheet. They need extension 0.8.0 or later.
+The **Stock** and **Payments** tabs show each marketplace's own summary figures per firm; the **Ads** tab builds on the same figures (`src/market-facts.ts`). A full sync reads them by opening the panel's own pages; nothing is clicked for them, and nothing reaches the Google Sheet. They need extension 0.8.0 or later.
 
 | | Meesho | Flipkart | Amazon |
 |---|---|---|---|
 | Stock | counts, out-of-stock products | counts | counts, first 50 out-of-stock products |
 | Payments | payout days, 30-day totals | upcoming payout days, outstanding, the bank payouts of the last 90 days | online and cash on delivery payout periods of about three months, balances |
 | Ads | totals, first page of campaigns | campaigns (totals added up) | campaigns on advertising.amazon.in (totals added up), with the filters and dates saved there |
+
+The **Ads** tab shows ads cost (with 18% GST) beside orders placed, by day, week or month (`src/ads.ts`). Meesho gives only running totals per campaign, so the first and last totals read each day are kept in `ad_campaign_days` (migration `0039_ad_campaign_days.sql`, which also fills it from the campaign lists still saved) and a day's spend is the difference between two midnights. Days before those reads come from Meesho's payouts. Flipkart's service charges count on the day they show up, and those already there at the first read are left out; Amazon's campaign spend is shared over the days between reads. Run `pnpm db:migrate:remote` before deploying.
 
 ## SKU master
 

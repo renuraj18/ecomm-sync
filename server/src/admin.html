@@ -212,6 +212,56 @@
   .pl-fix p { margin: 0; color: var(--muted); }
   .pl-fix button { font: inherit; font-weight: 600; min-height: 44px; padding: 0; border: 0; background: none; color: light-dark(#00774a, #3ee0a8); text-decoration: underline; cursor: pointer; }
   @media (max-width: 600px) { .pl .card { padding: 16px; } .pl th, .pl td { font-size: 13px; padding: 9px 4px; } .pl-hero { padding: 18px 16px; } .pl-hero > div:first-child b { font-size: 38px; } }
+  /* Ads: cost and orders by day, week or month. */
+  .ad-cards { display: flex; gap: 10px; }
+  .ad-card { flex: 1 1 0; min-width: 0; font: inherit; text-align: left; color: var(--fg); background: var(--panel); border: 2px solid var(--line); border-radius: 16px; padding: 14px clamp(9px, 1.4vw, 18px); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .ad-card span { display: block; color: var(--muted); }
+  .ad-card .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+  .ad-card strong { color: var(--fg); }
+  .ad-card b { display: block; font-size: clamp(20px, 2.4vw, 30px); line-height: 1.35; }
+  .ad-card[aria-pressed="true"] { background: var(--hero); border-color: var(--hero); color: #fff; }
+  .ad-card[aria-pressed="true"] strong { color: #fff; }
+  .ad-card[aria-pressed="true"] span { color: #d5eee3; }
+  .ad-page .ad-tip { margin: 8px 0 12px; min-height: 42px; }
+  .ad-chart { padding-left: 54px; font-size: 13px; }
+  .ad-plot { position: relative; margin-top: 20px; }
+  .ad-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .ad-line.base { border-color: color-mix(in srgb, var(--fg) 30%, var(--panel)); }
+  .ad-line small { position: absolute; right: 100%; top: -10px; margin-right: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ad-mid { position: absolute; left: 0; top: 184px; }
+  .ad-bars { position: relative; display: flex; }
+  .ad-bars button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+  .ad-bars button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+  .ad-bars button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  .ad-spend, .ad-orders { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 160px; }
+  .ad-orders { height: 120px; margin-top: 64px; }
+  .ad-spend small { font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; background: var(--panel); border-radius: 4px; padding: 0 3px; margin: 0 -20px 3px; }
+  .ad-stack { width: 72%; max-width: 40px; display: flex; flex-direction: column-reverse; gap: 1px; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .ad-stack i { display: block; flex: none; }
+  .ad-from { background: light-dark(#6a4ce2, #9887ef); }
+  .ad-other { background: light-dark(#b5b9be, #5d6268); }
+  .ad-x { display: flex; justify-content: center; height: 20px; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .ad-bars button[aria-pressed="true"] .ad-x { font-weight: 700; color: var(--fg); }
+  .ad-page .card h3 { font-size: 15px; margin: 24px 0 4px; }
+  .ad-page .note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  .ad-page .pl-warn { margin-top: 16px; }
+  .ad-page #ad-more { margin-top: 12px; }
+  .ad-page .chip { min-height: 44px; }
+  .ad-page .iconbtn { width: 44px; height: 44px; }
+  .ad-page .ad-name { font-size: 20px; margin: 0; }
+  .ad-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px 24px; margin-top: 16px; }
+  .ad-tiles > div { border-top: 2px solid var(--fg); padding-top: 8px; }
+  .ad-tiles b { display: block; font-size: 24px; line-height: 1.3; }
+  .ad-tiles span, .ad-tiles small { color: var(--muted); font-size: 13px; }
+  .ad-page th, .ad-page td { text-align: right; white-space: nowrap; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ad-page th { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .ad-page th:first-child, .ad-page td:first-child { text-align: left; }
+  .ad-page td.main { font-weight: 600; }
+  .ad-notes { border-top: 1px solid var(--line); padding-top: 12px; }
+  .ad-page .ad-notes h2 { font-size: 15px; margin: 0 0 4px; }
+  .ad-page .ad-notes p { margin: 0 0 6px; color: var(--muted); }
+  .ad-notes strong { color: var(--fg); }
+  @media (max-width: 700px) { .ad-spend small.wide { display: none; } .ad-x.alt { visibility: hidden; } .ad-page .card { padding: 16px; } .ad-chart { padding-left: 46px; } }
   /* Weekly return charts. */
   .retcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
   .retcard { --tone: #ff1f56; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; background: linear-gradient(to bottom right, color-mix(in srgb, var(--tone) 14%, var(--panel)), var(--panel)); }
@@ -1175,9 +1225,9 @@
 
     <div data-panel="ads" hidden>
       <div class="ov2">
-        <div class="tabbar"><div><h2>Ads</h2><p class="hint">Meesho, Flipkart and Amazon, as of the last full sync.</p></div>
-          <button class="btn secondary" type="button" data-market="ads">Refresh</button></div>
-        <div class="firmlist" id="ads-body"></div>
+        <div class="tabbar"><div><h2>Ads cost</h2><p class="hint" id="ads-read">What you pay for ads, with 18% GST.</p></div>
+          <button class="btn secondary" type="button" id="ads-refresh">Refresh</button></div>
+        <div class="firmlist ad-page" id="ads-body"></div>
       </div>
     </div>
 
@@ -1793,6 +1843,7 @@
     if (MARKET[name]) act(null, function () { return loadMarket(name); });
     if (name === "reports") act(null, loadReport);
     if (name === "profit") act(null, loadProfit);
+    if (name === "ads") act(null, loadAds);
     if (name === "packing") { act(null, async function () { showCounts((await api("GET", "/packing")).counts); }); readyToScan(); }
     if (name === "sync" || name === "overview") refreshBrowsers();
     if (name === "sync") loadMissingPrices();
@@ -4183,7 +4234,7 @@
       .concat(report.periods.map(function (p) { return [p.label.replace("\u2013", "-"), p.orders, p.cancelled, p.returned, p.net, p.value, p.unpriced, p.partial ? "yes" : ""]; })));
   });
 
-  /* Stock, payments and ads: one card for each firm on each marketplace. */
+  /* Stock and payments: one card for each firm on each marketplace. */
   function tile(label, value, note, tone) {
     return el("div", { class: "stat " + (tone || "") }, [el("div", { class: "k", text: label }), el("div", { class: "v", text: value }), note ? el("div", { class: "s", text: note }) : null]);
   }
@@ -4260,28 +4311,6 @@
         shown.length ? table(full ? ["Date", "Status", "Order amount", "Ads cost", "Other", "Net"] : ["Date", "Status", "Amount"], shown.slice().reverse().map(function (d) {
           var detail = full ? [cell(rupees(d.orders)), cell(d.ads ? "\u2212" + rupees(d.ads) : null), cell(d.other ? rupees(d.other) : null)] : [];
           return el("tr", null, [cell(dayLabel(d.date)), el("td", null, [pill(d.state === "paid" ? "Paid" : "Coming", d.state === "paid" ? "ok" : "info")])].concat(detail, cell(rupees(d.net))));
-        })) : null
-      ];
-    },
-    ads: function (f) {
-      var period = f.platform === "flipkart" ? "Flipkart's figures are for the dates its ads page showed (usually the last 7 days)."
-        : f.platform === "amazon" ? "Amazon's figures are for the dates and filters set on its ads page."
-        : "Totals are for the period Meesho's page showed (usually 30 days). Campaign figures run from each campaign's start; only the first page of campaigns is read.";
-      var a = f.summary, live = function (c) { return c.status === "LIVE" ? 0 : 1; };
-      var campaigns = f.campaigns.slice().sort(function (x, y) { return live(x) - live(y) || y.start.localeCompare(x.start); });
-      var best = f.campaigns.filter(function (c) { return c.spend > 0; }).sort(function (x, y) { return y.roi - x.roi; }).slice(0, 6);
-      return [
-        el("p", { class: "hint", text: period }),
-        a ? el("div", { class: "tiles" }, [
-          tile("Spent on ads", rupees(a.spend), f.platform === "meesho" ? "Before GST" : null, "red"), tile("Sales from ads", rupees(a.revenue), "What buyers paid, not profit", "green"),
-          tile("₹1 on ads brought", rupees(a.roi), "In sales", "green"), tile("Orders from ads", a.orders.toLocaleString("en-IN")),
-          tile("Views", a.views.toLocaleString("en-IN")), tile("Clicks", a.clicks.toLocaleString("en-IN"))]) : el("p", { class: "hint", text: "No ad totals read yet." }),
-        best.length ? el("h3", { text: "Which campaign works best (sales per ₹1)" }) : null,
-        best.length ? bars(best.map(function (c) { return { label: c.name.slice(0, 18), value: c.roi, text: "₹" + c.roi }; })) : null,
-        campaigns.length ? table(["Campaign", "Status", "Budget", "Spent", "Sales", "Orders", "₹1 brought", "Cost per order"], campaigns.map(function (c) {
-          return el("tr", null, [two(c.name, [c.start && dayLabel(c.start), c.catalogs ? c.catalogs + " catalog(s)" : null].filter(Boolean).join(" · ")),
-            el("td", null, [pill(c.status === "LIVE" ? "Running" : c.status.charAt(0) + c.status.slice(1).toLowerCase().replace(/_/g, " "), c.status === "LIVE" ? "ok" : "muted")]),
-            cell(rupees(c.budget) + (c.daily ? " a day" : "")), cell(rupees(c.spend)), cell(rupees(c.revenue)), cell(c.orders), cell(rupees(c.roi)), cell(c.orders ? rupees(c.cpo) : null)]);
         })) : null
       ];
     }
@@ -4378,6 +4407,186 @@
   }
   $all("[data-market]").forEach(function (b) { b.addEventListener("click", function () { act(b, function () { return loadMarket(b.dataset.market); }); }); });
   $("#pay-paused").addEventListener("change", function () { act(null, function () { return loadMarket("payments"); }); });
+
+  /* The Ads tab: ads cost and orders by day, week or month. The server sends days; the page adds them up. */
+  var ads = { r: null, view: "day", firm: "", site: "", sel: null, all: false };
+  var AD_SITES = ["Meesho", "Flipkart", "Amazon"], AD_SHOWN = { day: 30, week: 8, month: 12 };
+  function adShift(iso, days) { return new Date(Date.parse(iso) + days * 86400000).toISOString().slice(0, 10); }
+  function adDay(iso, how) { return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", Object.assign({ timeZone: "UTC" }, how)); }
+  function adPeriods(view) {
+    var today = ads.r.today, list = [], start, end, i;
+    if (view === "day") for (i = AD_SHOWN.day - 1; i >= 0; i--) {
+      start = adShift(today, -i);
+      list.push({ from: start, to: start, x: plDate(start), short: adDay(start, { weekday: "short", day: "numeric", month: "short" }) + (i ? "" : " (so far)"),
+        name: (i ? "" : "Today, ") + adDay(start, { weekday: "long", day: "numeric", month: "long" }) });
+    }
+    if (view === "week") for (i = AD_SHOWN.week - 1; i >= 0; i--) {
+      start = adShift(today, -((new Date(today).getUTCDay() + 6) % 7) - i * 7); end = adShift(start, 6);
+      var dates = plDate(start) + " to " + plDate(end);
+      list.push({ from: start, to: end, x: plDate(start), short: dates + (i ? "" : " (now)"), name: (i ? "Week of " : "This week, ") + dates });
+    }
+    if (view === "month") for (i = AD_SHOWN.month - 1; i >= 0; i--) {
+      var month = plMonth(today, -i);
+      list.push({ from: month + "-01", to: plMonthEnd(month), x: adDay(month + "-01", { month: "short" }), short: plMonthName(month) + (i ? "" : " (now)"), name: (i ? "" : "This month, ") + plMonthName(month) });
+    }
+    return list;
+  }
+  /** One period's figures for the cells given. Cost per order leaves out ads from before orders were collected. */
+  function adSum(p, cells) {
+    var r = ads.r, t = { ads: 0, Meesho: 0, Flipkart: 0, Amazon: 0, orders: 0, value: 0, adOrders: 0, adSales: 0, knownAds: 0, orderAds: 0, hasOrders: p.to >= r.ordersFrom, known: false, late: false };
+    cells.forEach(function (c) {
+      var from = c.platform === "Meesho" && r.meesho.filter(function (m) { return m.firm === c.firm; }).map(function (m) { return m.from; })[0];
+      if (from && p.to >= from) { t.known = true; if (p.from < from) t.late = from; }
+      for (var d = p.from; d <= p.to && d <= r.today; d = adShift(d, 1)) {
+        var x = c.days[d];
+        if (!x) continue;
+        t.ads += x[0]; t[c.platform] += x[0]; t.orders += x[1]; t.value += x[2]; t.adOrders += x[3]; t.adSales += x[4];
+        if (d >= r.ordersFrom) t.orderAds += x[0];
+        if (from && d >= from) t.knownAds += x[0];
+      }
+    });
+    t.adOrders = Math.max(0, t.adOrders);
+    return t;
+  }
+  function adCells(firm, site) { return ads.r.cells.filter(function (c) { return (!firm || c.firm === firm) && (!site || c.platform === site); }); }
+  function adPer(t) { return t.hasOrders && t.orders ? plRs(t.orderAds / t.orders) : "\u2013"; }
+  function adShare(t) { return t.hasOrders && t.value ? (t.orderAds / t.value * 100).toFixed(1) + "%" : "\u2013"; }
+  function adOr(n) { return n ? plRs(n) : "\u2013"; }
+  function adNum(n) { return n.toLocaleString("en-IN"); }
+  function adOrders(n) { return adNum(n) + (n === 1 ? " order" : " orders"); }
+  function adSay(t) {
+    return plRs(t.ads) + " on ads. " + (t.hasOrders ? adOrders(t.orders) + " placed" + (t.known ? ", " + adNum(t.adOrders) + " from ads" : "") + "." + (t.orders ? " Ads cost " + adPer(t) + " per order." : "") : "Orders were not collected yet.");
+  }
+  /** A round top for an axis, so its middle is round too. */
+  function adTop(v) {
+    var p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1))));
+    return Math.max(2, [1, 2, 3, 4, 5, 6, 8, 10].map(function (k) { return k * p; }).filter(function (x) { return x >= v; })[0]);
+  }
+  function adTable(heads, rows) {
+    return el("div", { class: "scroll", tabindex: "0", role: "group", "aria-label": heads[0] + " table" }, [el("table", null, [el("thead", null, [el("tr", null, heads.map(function (h) { return el("th", { scope: "col", text: h }); }))]),
+      el("tbody", null, rows.map(function (r) { return el("tr", null, r.map(function (c, i) { return el("td", { class: i === 1 ? "main" : "" }, [c instanceof Node ? c : String(c)]); })); }))])]);
+  }
+  async function loadAds() { ads.r = await api("GET", "/ads"); renderAds(); }
+  /** Draws the tab again, keeping the keyboard on the control just used. */
+  function renderAds(focus) {
+    var r = ads.r, cells = adCells(ads.firm, ads.site), from = r.today;
+    // Weeks and months start where the figures do.
+    r.cells.forEach(function (c) { Object.keys(c.days).forEach(function (d) { if (d < from) from = d; }); });
+    var list = adPeriods(ads.view).filter(function (p) { return p.to >= from; });
+    var totals = list.map(function (p) { return adSum(p, cells); });
+    var sel = list.findIndex(function (p) { return p.from === ads.sel; });
+    if (sel < 0) sel = list.length - 1;
+    var p = list[sel], t = totals[sel], prev = totals[sel - 1];
+    var redo = function (change, id) { return function () { Object.assign(ads, change); renderAds(id); }; };
+
+    var cards = [["day", "Daily", "Today", "Yesterday"], ["week", "Weekly", "This week", "Last week"], ["month", "Monthly", "This month", "Last month"]].map(function (v) {
+      var last = adPeriods(v[0]).slice(-2), old = adSum(last[0], cells), now = adSum(last[1], cells);
+      return el("button", { class: "ad-card", id: "ad-" + v[0], type: "button", "aria-pressed": String(ads.view === v[0]), onclick: redo({ view: v[0], sel: null, all: false }, "ad-" + v[0]) }, [
+        el("span", { class: "top" }, [el("strong", { text: v[1] }), el("span", { text: v[2] })]), el("b", { text: plRs(now.ads) }),
+        el("span", { text: adOrders(now.orders) + (now.orders ? ", " + adPer(now) + " each" : "") }), el("span", { text: v[3] + " " + plRs(old.ads) })]);
+    });
+    var chips = function (key, label, names) {
+      return el("div", { role: "group", "aria-label": label }, names.map(function (n, i) {
+        var change = {}, id = "ad-" + key + i; change[key] = i ? n : "";
+        var chip = plChip(n, ads[key] === change[key], redo(change, id)); chip.id = id;
+        return chip;
+      }));
+    };
+
+    // Two charts on the same dates, each on its own scale: spending above, orders below.
+    var H = 160, O = 120, topA = adTop(Math.max.apply(null, totals.map(function (x) { return x.ads; }))), topO = adTop(Math.max.apply(null, totals.map(function (x) { return x.orders; })));
+    var peak = totals.reduce(function (a, x, i) { return x.ads > totals[a].ads ? i : a; }, 0);
+    var tip = el("p", { class: "ad-tip", "aria-live": "polite" });
+    var show = function (i) { tip.replaceChildren(el("strong", { text: list[i].name }), ": " + adSay(totals[i])); };
+    var stack = function (box, parts, unit) {
+      return el("span", { class: box }, [el("span", { class: "ad-stack" }, parts.filter(function (x) { return x[1] > 0; }).map(function (x) {
+        return el("i", { class: x[0], style: "height:" + Math.max(2, x[1] * unit) + "px" });
+      }))]);
+    };
+    var bars = list.map(function (b, i) {
+      var x = totals[i], fromAds = Math.min(x.adOrders, x.orders), key = i === sel || (i === peak && Math.abs(peak - sel) > 1);
+      var spend = stack("ad-spend", AD_SITES.map(function (s) { return ["mp-" + s.toLowerCase(), x[s]]; }), H / topA);
+      if (x.ads > 0 && (key || ads.view !== "day")) spend.prepend(el("small", { class: key ? "" : "wide", text: plRs(x.ads) }));
+      return el("button", { type: "button", id: "ad-bar" + i, "aria-pressed": String(i === sel), "aria-label": b.name + ": " + adSay(x), onclick: redo({ sel: b.from }, "ad-bar" + i),
+        onmouseenter: function () { show(i); }, onfocus: function () { show(i); }, onmouseleave: function () { show(sel); }, onblur: function () { show(sel); } }, [
+        spend, stack("ad-orders", [["ad-from", fromAds], ["ad-other", x.orders - fromAds]], O / topO),
+        el("span", { class: "ad-x" + (ads.view !== "day" && list.length > 6 && i !== sel && (list.length - 1 - i) % 2 ? " alt" : ""), text: ads.view !== "day" || (list.length - 1 - i) % 7 === 0 ? b.x : "" })]);
+    });
+    var lines = function (top, height, at) {
+      return [1, .5, 0].map(function (q) { return el("span", { class: "ad-line" + (q ? "" : " base"), "aria-hidden": "true", style: "top:" + (at + height - height * q) + "px" }, [el("small", { text: adNum(top * q) })]); });
+    };
+    show(sel);
+    var firstKnown = r.meesho.map(function (m) { return m.from; }).sort()[0];
+    var chart = el("section", { class: "card" }, [
+      el("div", { class: "pl-head" }, [el("h2", { text: "Spending and orders, " + { day: "day by day", week: "week by week", month: "month by month" }[ads.view] }),
+        el("div", { class: "pl-key" }, [["mp-meesho", "Meesho"], ["mp-flipkart", "Flipkart"], ["mp-amazon", "Amazon"], ["ad-from", "Orders from ads"], ["ad-other", "Other orders"]].map(function (k) { return el("span", null, [el("i", { class: k[0] }), k[1]]); }))]),
+      tip,
+      el("div", { class: "ad-chart" }, [el("strong", { text: "Ads cost, \u20b9", "aria-hidden": "true" })].concat(
+        [el("div", { class: "ad-plot" }, lines(topA, H, 0).concat(lines(topO, O, 224), [el("strong", { class: "ad-mid", text: "Orders placed", "aria-hidden": "true" }), el("div", { class: "ad-bars" }, bars)]))])),
+      el("p", { class: "note", text: "Tap a bar to see that " + ads.view + " in detail below." + (list[0].from < r.ordersFrom ? " Orders are complete from " + plDate(r.ordersFrom) + ", when the app began collecting them." : "")
+        + (firstKnown && list[0].from < firstKnown ? " Orders from ads are known for Meesho from " + plDate(firstKnown) + "; earlier orders are all shown grey." : "") })]);
+
+    var since = t.late ? " since " + plDate(t.late) : "";
+    var tiles = [["Ads cost", plRs(t.ads), prev ? plRs(prev.ads) + " the " + ads.view + " before" : ""],
+      ["Orders placed", t.hasOrders ? adNum(t.orders) : "\u2013", !t.hasOrders ? "Not collected yet" : t.known ? adNum(t.adOrders) + " from ads" + since : "From ads: not known"],
+      ["Ads cost per order", adPer(t), "Over all orders placed"],
+      ["Share of sales", adShare(t), t.hasOrders ? plRs(t.orderAds) + " of " + plRs(t.value) : ""],
+      ["\u20b91 on ads brought", t.knownAds > 0 ? "\u20b9" + (Math.max(0, t.adSales) / t.knownAds).toFixed(1) : "\u2013", t.known ? "In Meesho sales" + since + ", not profit" : firstKnown ? "Known for Meesho from " + plDate(firstKnown) : "Known for Meesho only"]];
+
+    var campaigns = ads.site && ads.site !== "Meesho" ? [] : r.campaigns.filter(function (c) { return !ads.firm || c.firm === ads.firm; }).map(function (c) {
+      var x = { c: c, ads: 0, orders: 0, sales: 0 };
+      Object.keys(c.days).forEach(function (d) { if (d >= p.from && d <= p.to) { x.ads += c.days[d][0]; x.orders += c.days[d][1]; x.sales += c.days[d][2]; } });
+      return x;
+    }).filter(function (x) { return x.ads >= 1; }).sort(function (a, b) { return b.ads - a.ads; });
+    var lead = campaigns[0], took = lead && t.ads ? lead.ads / t.ads : 0;
+    var arrow = function (step, label, path) {
+      var to = list[sel + step], id = "ad-" + label.toLowerCase();
+      var b = el("button", { class: "btn secondary iconbtn", id: id, type: "button", "aria-label": label, onclick: to ? redo({ sel: to.from }, id) : function () {} });
+      b.disabled = !to;
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
+      return b;
+    };
+    var detail = el("section", { class: "card" }, [
+      el("div", { class: "pl-head" }, [el("h2", { class: "ad-name", text: p.name }), el("div", { class: "pl-group" }, [arrow(-1, "Earlier", "M15 6l-6 6 6 6"), arrow(1, "Later", "M9 6l6 6-6 6")])]),
+      el("div", { class: "ad-tiles" }, tiles.map(function (x) { return el("div", null, [el("span", { text: x[0] }), el("b", { text: x[1] }), el("small", { text: x[2] })]); })),
+      took >= .4 && campaigns.length > 1 ? el("p", { class: "pl-warn", text: lead.c.name + " (" + lead.c.firm + ") took " + plRs(lead.ads) + " of the " + plRs(t.ads) + " spent: " + Math.round(took * 100) + "%. It brought " + adOrders(Math.max(0, lead.orders)) + (lead.orders > 0 ? ", at " + plRs(lead.ads / lead.orders) + " each." : ".") }) : null,
+      el("h3", { text: "Campaigns that spent" }),
+      campaigns.length ? adTable(["Campaign", "Spent", "Orders", "Cost per order", "Sales", "\u20b91 brought", "Budget", "Now"], campaigns.map(function (x) {
+        var c = x.c, some = x.orders > 0;
+        return [el("div", null, [el("div", { class: "name", text: c.name }), el("div", { class: "sub", text: c.firm + ", Meesho" })]), plRs(x.ads), Math.max(0, x.orders), some ? plRs(x.ads / x.orders) : "\u2013", some ? plRs(x.sales) : "\u2013", some ? "\u20b9" + (x.sales / x.ads).toFixed(1) : "\u2013",
+          c.budget ? plRs(c.budget) + (c.daily ? " a day" : "") : "\u2013", c.status === "LIVE" ? "Running" : c.status ? c.status.charAt(0) + c.status.slice(1).toLowerCase().replace(/_/g, " ") : "\u2013"];
+      })) : null,
+      el("p", { class: "note", text: campaigns.length ? "Meesho counts an order from ads on the day it links it, which can be later than the click." + (t.late ? " Campaign figures here start on " + plDate(t.late) + "." : "")
+        : ads.site && ads.site !== "Meesho" ? "Only Meesho gives campaign figures by day." : t.known ? "No campaign spent anything." : firstKnown ? "Campaign spend by day is known from " + plDate(firstKnown) + "." : "No campaigns read yet." }),
+      el("h3", { text: "By firm and marketplace" }),
+      adTable(["Marketplace", "Ads cost", "Orders placed", "From ads", "Ads cost per order", "Share of sales"], cells.slice().sort(function (a, b) {
+        return a.firm.localeCompare(b.firm) || AD_SITES.indexOf(a.platform) - AD_SITES.indexOf(b.platform);
+      }).map(function (c) {
+        var x = adSum(p, [c]);
+        return [c.firm + ", " + c.platform, adOr(x.ads), x.hasOrders ? adNum(x.orders) : "\u2013", x.known ? adNum(x.adOrders) : "\u2013", x.ads ? adPer(x) : "\u2013", x.ads ? adShare(x) : "\u2013"];
+      }))]);
+
+    var rows = list.map(function (b, i) {
+      var x = totals[i];
+      return [b.short, plRs(x.ads), adOr(x.Meesho), adOr(x.Flipkart), adOr(x.Amazon), x.hasOrders ? adNum(x.orders) : "\u2013", x.known ? adNum(x.adOrders) : "\u2013", adPer(x), adShare(x)];
+    }).reverse();
+    var every = el("section", { class: "card" }, [el("h2", { text: "Every " + ads.view }),
+      adTable([{ day: "Day", week: "Week", month: "Month" }[ads.view], "Ads cost", "Meesho", "Flipkart", "Amazon", "Orders placed", "From ads", "Ads cost per order", "Share of sales"], ads.all ? rows : rows.slice(0, 10)),
+      rows.length > 10 ? el("button", { class: "btn secondary", id: "ad-more", type: "button", text: ads.all ? "Show fewer" : "Show all " + rows.length, onclick: redo({ all: !ads.all }, "ad-more") }) : null]);
+
+    var u = r.undated, sure = function (name, text) { return el("p", null, [el("strong", { text: name + ": " }), text]); };
+    var notes = el("section", { class: "ad-notes" }, [el("h2", { text: "How sure these figures are" }),
+      sure("Meesho", firstKnown ? "each day's spend is worked out from the campaign totals read during the day, from " + plDate(firstKnown) + ". Before that, each payout's ads are shared over the days it covers." : "each payout's ads are shared over the days it covers."),
+      sure("Flipkart", (u.flipkart ? "its payouts already showed " + plRs(u.flipkart) + " of service charges, most likely ads, on " + plDate(u.flipkartSince) + ", with no dates. They are left out here, but Profit and loss counts them. " : "") + "New charges count on the day they show up."),
+      sure("Amazon", "no daily figures, so a campaign's spend is shared evenly over its days." + (u.amazon ? " " + plRs(u.amazon) + " of older campaigns is left out, because its days are not known." : ""))]);
+
+    var read = r.meesho.map(function (m) { return m.readAt; }).sort()[0];
+    $("#ads-read").textContent = "What you pay for ads, with 18% GST." + (read ? " Meesho last read " + when(read) + "." : " Meesho's campaigns have not been read yet.");
+    $("#ads-body").replaceChildren(el("div", { class: "ad-cards", role: "group", "aria-label": "Show by" }, cards),
+      el("div", { class: "pl-pick" }, [chips("firm", "Firm", ["All firms"].concat(r.firms)), chips("site", "Marketplace", ["All marketplaces"].concat(AD_SITES))]), chart, detail, every, notes);
+    if (focus && document.getElementById(focus)) document.getElementById(focus).focus({ preventScroll: true });
+  }
+  $("#ads-refresh").addEventListener("click", function (e) { act(e.currentTarget, loadAds); });
 
   /* The SKUs tab. */
   var skuData = null, SKU_ROWS = 200, skuPicked = new Set(), skuShown = [], skuForNew = [];

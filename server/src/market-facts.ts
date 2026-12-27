@@ -402,7 +402,6 @@ export interface FactRow {
 const SECTIONS = {
   stock: ["stock-count", "stock-out"],
   payments: ["pay-day", "pay-total", "pay-cards"],
-  ads: ["ads-summary", "ads-campaign"],
 } as const;
 export type Section = keyof typeof SECTIONS;
 
@@ -414,15 +413,6 @@ const latest = <T extends { at: string }>(rows: T[]): T[] => {
   const newest = rows.reduce((a, r) => Math.max(a, Date.parse(r.at)), 0);
   return rows.filter((r) => newest - Date.parse(r.at) <= SAME_READ_MS);
 };
-
-/** Flipkart and Amazon have no overall ad totals that are read, so their campaigns are added up. */
-function addUp(campaigns: Obj[]) {
-  if (!campaigns.length) return null;
-  const sum = (k: string) => money(campaigns.reduce((a, c) => a + num(c[k]), 0));
-  const spend = sum("spend");
-  const revenue = sum("revenue");
-  return { spend, revenue, orders: sum("orders"), clicks: sum("clicks"), views: sum("views"), roi: spend ? money(revenue / spend) : 0 };
-}
 
 /**
  * Payment days, oldest first. Amazon's payout types are added up by date. Flipkart and Amazon send
@@ -454,7 +444,6 @@ export function groupFacts(rows: FactRow[]) {
     const of = (kind: Fact["kind"]) => mine.filter((r) => r.kind === kind);
     const one = (kind: Fact["kind"], key = "") => of(kind).find((r) => r.key === key)?.data ?? null;
     const counts = Object.fromEntries(of("stock-count").map((r) => [r.key, num(r.data.value)]));
-    const campaigns = latest(of("ads-campaign")).map((r) => r.data);
     return {
       firm,
       platform,
@@ -464,8 +453,6 @@ export function groupFacts(rows: FactRow[]) {
       days: payoutDays(platform, of("pay-day")),
       totals: Object.fromEntries(of("pay-total").map((r) => [r.key, num(r.data.net)])),
       cards: one("pay-cards"),
-      summary: one("ads-summary") ?? (platform === "meesho" ? null : addUp(campaigns)),
-      campaigns,
     };
   });
 }

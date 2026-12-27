@@ -34,7 +34,7 @@ export const ORDERS_SINCE = "02-Dec-2026";
 /** Orders this old have mostly had their returns, so they show how many come back. */
 const SETTLED_AGE = { from: 14, to: 27 };
 /** Ads are billed with GST on top of the spend Amazon shows. */
-const GST = 1.18;
+export const GST = 1.18;
 /** A total first read with no dates is taken as this many days' worth, up to that read. */
 const FIRST_READ_DAYS = 30;
 /** Used only when no order has a saved cost to take an average from. */
@@ -79,12 +79,22 @@ export function meeshoAds(payDays: { date: string; state: string; net: number; a
  * Flipkart's service charges (most likely ads) as the running total still to be
  * taken. The total drops when a payout that was on its way (`due`) has gone.
  */
-export function flipkartCharges(reads: { day: number; total: number; due: Record<string, number> }[]): ByDay {
+export function flipkartCharges(reads: FlipkartRead[]): ByDay {
+  const byDay = flipkartNewCharges(reads);
+  const first = [...reads].sort((a, b) => a.day - b.day)[0];
+  if (first) spread(byDay, first.total, first.day - FIRST_READ_DAYS + 1, first.day);
+  return byDay;
+}
+
+export interface FlipkartRead { day: number; total: number; due: Record<string, number> }
+
+/** Only the charges added after the first read. */
+export function flipkartNewCharges(reads: FlipkartRead[]): ByDay {
   const byDay: ByDay = new Map();
   const sorted = [...reads].sort((a, b) => a.day - b.day);
   sorted.forEach((read, i) => {
     const before = sorted[i - 1];
-    if (!before) return spread(byDay, read.total, read.day - FIRST_READ_DAYS + 1, read.day);
+    if (!before) return;
     const gone = Object.entries(before.due).reduce((n, [date, amount]) => n + (isoDay(date) < read.day && !(date in read.due) ? amount : 0), 0);
     const spent = read.total - (before.total - gone);
     if (spent > 0.005) spread(byDay, spent, before.day + 1, read.day);
